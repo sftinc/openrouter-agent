@@ -427,6 +427,182 @@ export class PgSessionStore implements SessionStore {
 - Do **not** persist `system` messages. The loop strips them before `set`, but you should treat that as a defense in depth, not a license to store them.
 - Errors thrown from any of the three methods will bubble up through `Agent.run` and surface as the run's `agent:end` `error` stop reason; if `set` throws, the run's downstream events have already been emitted but the persistence write is lost — design for at-least-once with an idempotent overwrite (both sketches above are idempotent overwrites).
 
+## Scoping sessions to a user (multi-tenant pattern)
+
+`SessionStore` is deliberately agnostic about *who* a session belongs to: its three methods see only an opaque `sessionId`. Different applications model multi-tenancy differently — a session per user, a shared session across collaborators, no tenancy at all — and the library does not pick a model for you.
+
+If you need to ensure that one user cannot resume another user's session — even if they guess the `sessionId` — implement it in your application layer. The recommended pattern is a client-aware `SessionStore` constructed **per request**, with the authenticated user's id baked into its constructor. The agent then interacts only with that scoped store, so no code path inside `agent.run` can "forget" to enforce ownership.
+
+A runnable in-memory variant of this pattern lives at [`examples/scoped-sessions/server.ts`](../../examples/scoped-sessions/server.ts) (`npm run demo:scoped-sessions`).
+
+### Client-aware store (recommended)
+
+Bake the client id into the SQL itself. Reads and writes are filtered by `client_id`; mismatched ids return `null` (read) or are silently dropped (write/delete), which is indistinguishable from "session does not exist":
+
+```ts
+import type { SessionStore, SessionRecord, Message } from "@sftinc/openrouter-agent";
+import type { Pool } from "pg";
+
+// Schema:
+//   create table agent_sessions (
+//     session_id text primary key,
+//     client_id  text not null,
+//     messages   jsonb not null,
+//     created_at timestamptz not null default now(),
+//     updated_at timestamptz not null default now()
+//   );
+//   create index on agent_sessions (client_id);
+
+export class ScopedPgSessionStore implements SessionStore {
+  constructor(
+    private readonly pool: Pool,
+    private readonly clientId: string,
+  ) {}
+
+  async get(sessionId: string): Promise<SessionRecord | null> {
+    const { rows } = await this.pool.query<{
+      messages: Message[]; created_at: Date; updated_at: Date;
+    }>(
+      `select messages, created_at, updated_at
+         from agent_sessions
+        where session_id = $1 and client_id = $2`,
+      [sessionId, this.clientId],
+    );
+    if (rows.length === 0) return null;
+    return {
+      messages: rows[0].messages,
+      createdAt: rows[0].created_at.toISOString(),
+      updatedAt: rows[0].updated_at.toISOString(),
+    };
+  }
+
+  async set(sessionId: string, messages: Message[]): Promise<void> {
+    // The `where` on the conflict update makes the write a no-op if a row
+    // already exists under this session_id with a different client_id — a
+    // stolen session id cannot be overwritten by another user.
+    await this.pool.query(
+      `insert into agent_sessions (session_id, client_id, messages, updated_at)
+         values ($1, $2, $3::jsonb, now())
+       on conflict (session_id) do update
+         set messages   = excluded.messages,
+             updated_at = excluded.updated_at
+         where agent_sessions.client_id = excluded.client_id`,
+      [sessionId, this.clientId, JSON.stringify(messages)],
+    );
+  }
+
+  async delete(sessionId: string): Promise<void> {
+    await this.pool.query(
+      `delete from agent_sessions where session_id = $1 and client_id = $2`,
+      [sessionId, this.clientId],
+    );
+  }
+}
+```
+
+### Wiring per request
+
+```ts
+app.post("/chat", async (req, reply) => {
+  const clientId = req.auth.userId;
+  const agent = new Agent({
+    ...baseConfig,
+    sessionStore: new ScopedPgSessionStore(pool, clientId),
+  });
+  try {
+    const result = await agent.run(req.body.input, { sessionId: req.body.sessionId });
+    return reply.send(result);
+  } catch (err) {
+    if (err instanceof SessionBusyError) {
+      return reply.code(409).send({ error: err.code, sessionId: err.sessionId });
+    }
+    throw err;
+  }
+});
+```
+
+Because `clientId` is captured at store construction time, no agent code path could pass the wrong one — the agent never sees it.
+
+### Listing, quotas, bulk delete
+
+These are direct queries against your backing table, not operations on the `SessionStore` interface. The agent is uninvolved.
+
+```ts
+// "My recent conversations"
+async function listMySessions(clientId: string) {
+  const { rows } = await pool.query(
+    `select session_id, created_at, updated_at,
+            jsonb_array_length(messages) as message_count
+       from agent_sessions
+      where client_id = $1
+      order by updated_at desc
+      limit 50`,
+    [clientId],
+  );
+  return rows;
+}
+
+// Pre-flight quota check
+async function assertUnderQuota(clientId: string) {
+  const { rows } = await pool.query<{ n: number }>(
+    "select count(*)::int as n from agent_sessions where client_id = $1",
+    [clientId],
+  );
+  if (rows[0].n >= MAX_SESSIONS_PER_CLIENT) throw new Error("quota exceeded");
+}
+
+// "Delete all my data"
+async function deleteAllSessions(clientId: string) {
+  await pool.query("delete from agent_sessions where client_id = $1", [clientId]);
+}
+```
+
+### When you can't modify the backing store (decorator)
+
+If you must use a `SessionStore` you didn't write — and can't add a `client_id` column — you can still enforce scoping by maintaining a side table that maps `sessionId -> clientId`. Wrap the inner store and consult the side table on every call:
+
+```ts
+class ScopedSessionStore implements SessionStore {
+  constructor(
+    private readonly inner: SessionStore,
+    private readonly clientId: string,
+    private readonly owners: {
+      get(sessionId: string): Promise<string | null>;
+      set(sessionId: string, clientId: string): Promise<void>;
+      delete(sessionId: string): Promise<void>;
+    },
+  ) {}
+
+  async get(sessionId: string): Promise<SessionRecord | null> {
+    const owner = await this.owners.get(sessionId);
+    if (owner !== null && owner !== this.clientId) return null;
+    return this.inner.get(sessionId);
+  }
+
+  async set(sessionId: string, messages: Message[]): Promise<void> {
+    const owner = await this.owners.get(sessionId);
+    if (owner === null) await this.owners.set(sessionId, this.clientId);
+    else if (owner !== this.clientId) return;            // silent no-op
+    return this.inner.set(sessionId, messages);
+  }
+
+  async delete(sessionId: string): Promise<void> {
+    const owner = await this.owners.get(sessionId);
+    if (owner !== this.clientId) return;
+    await this.inner.delete(sessionId);
+    await this.owners.delete(sessionId);
+  }
+}
+```
+
+The client-aware store is simpler and one round-trip per call; the decorator is two. Prefer the client-aware shape when you control the schema.
+
+### Security notes
+
+- **The agent does not authenticate.** Your normal auth layer must populate `clientId` from a session cookie, bearer token, or signed claim before the store is constructed. The store is the *enforcement* point, not the *authentication* point.
+- **Use unguessable `sessionId`s.** `crypto.randomUUID()` is sufficient. Scoping is authorization, not confidentiality — predictable ids would let one user enumerate another's even if reads are blocked.
+- **Scope is enforced at the store, not the database.** Anything bypassing your `SessionStore` (a SQL console, a separate microservice with raw DB access) is outside the wrapper's scope. Use database-level controls for those paths.
+
 ## Internal helpers
 
 There are no internal helpers under `src/session/`. The folder contains exactly four source files:
