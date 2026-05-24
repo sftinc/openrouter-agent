@@ -2,7 +2,7 @@
  * Scoped sessions — per-client authorization in userland.
  *
  * Demonstrates the pattern documented in docs/api/session.md
- * ("Scoping sessions to a user"): a client-aware SessionStore is built
+ * ("Scoping sessions to a user"): a client-scoped SessionStore is built
  * per request with the authenticated user's id baked in. The agent
  * interacts only with that scoped store, so reads/writes for a session
  * owned by another client are indistinguishable from "session does not
@@ -42,7 +42,7 @@ setOpenRouterClient({
 })
 
 /**
- * Client-aware in-memory SessionStore.
+ * Client-scoped in-memory SessionStore.
  *
  * Backing storage is a single static Map shared across instances (this
  * is the "database" for the demo). Each instance is bound to one
@@ -53,7 +53,7 @@ setOpenRouterClient({
  * instance and never leaves it — the agent never sees it, so no code
  * path could pass the wrong one.
  */
-class ScopedInMemorySessionStore implements SessionStore {
+class ClientScopedInMemorySessionStore implements SessionStore {
 	private static readonly db = new Map<
 		string,
 		{ ownerId: string; record: SessionRecord }
@@ -62,7 +62,7 @@ class ScopedInMemorySessionStore implements SessionStore {
 	constructor(private readonly clientId: string) {}
 
 	async get(sessionId: string): Promise<SessionRecord | null> {
-		const entry = ScopedInMemorySessionStore.db.get(sessionId)
+		const entry = ClientScopedInMemorySessionStore.db.get(sessionId)
 		if (!entry) return null
 		if (entry.ownerId !== this.clientId) return null // not yours
 		return {
@@ -73,10 +73,10 @@ class ScopedInMemorySessionStore implements SessionStore {
 	}
 
 	async set(sessionId: string, messages: Message[]): Promise<void> {
-		const existing = ScopedInMemorySessionStore.db.get(sessionId)
+		const existing = ClientScopedInMemorySessionStore.db.get(sessionId)
 		if (existing && existing.ownerId !== this.clientId) return // mismatched owner — silent no-op
 		const nowIso = new Date().toISOString()
-		ScopedInMemorySessionStore.db.set(sessionId, {
+		ClientScopedInMemorySessionStore.db.set(sessionId, {
 			ownerId: this.clientId,
 			record: {
 				messages: [...messages],
@@ -87,9 +87,9 @@ class ScopedInMemorySessionStore implements SessionStore {
 	}
 
 	async delete(sessionId: string): Promise<void> {
-		const existing = ScopedInMemorySessionStore.db.get(sessionId)
+		const existing = ClientScopedInMemorySessionStore.db.get(sessionId)
 		if (!existing || existing.ownerId !== this.clientId) return
-		ScopedInMemorySessionStore.db.delete(sessionId)
+		ClientScopedInMemorySessionStore.db.delete(sessionId)
 	}
 }
 
@@ -102,7 +102,7 @@ function agentFor(clientId: string): Agent {
 		systemPrompt:
 			'You are concise and helpful. Answer in one short sentence. ' +
 			'If you do not know something from prior turns, say so plainly.',
-		sessionStore: new ScopedInMemorySessionStore(clientId),
+		sessionStore: new ClientScopedInMemorySessionStore(clientId),
 	})
 }
 
@@ -129,7 +129,7 @@ const bobTurn = await agentFor('bob').run(
 console.log('[bob]  ', bobTurn.content)
 
 // 3. Verify at the store layer that the isolation is real.
-const aliceView = await new ScopedInMemorySessionStore('alice').get(sessionId)
-const bobView = await new ScopedInMemorySessionStore('bob').get(sessionId)
+const aliceView = await new ClientScopedInMemorySessionStore('alice').get(sessionId)
+const bobView = await new ClientScopedInMemorySessionStore('bob').get(sessionId)
 console.log('\n[alice sees]', aliceView?.messages.length ?? 0, 'messages under', sessionId)
 console.log('[bob sees]  ', bobView?.messages.length ?? 0, 'messages under', sessionId)

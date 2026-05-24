@@ -431,11 +431,11 @@ export class PgSessionStore implements SessionStore {
 
 `SessionStore` is deliberately agnostic about *who* a session belongs to: its three methods see only an opaque `sessionId`. Different applications model multi-tenancy differently — a session per user, a shared session across collaborators, no tenancy at all — and the library does not pick a model for you.
 
-If you need to ensure that one user cannot resume another user's session — even if they guess the `sessionId` — implement it in your application layer. The recommended pattern is a client-aware `SessionStore` constructed **per request**, with the authenticated user's id baked into its constructor. The agent then interacts only with that scoped store, so no code path inside `agent.run` can "forget" to enforce ownership.
+If you need to ensure that one user cannot resume another user's session — even if they guess the `sessionId` — implement it in your application layer. The recommended pattern is a client-scoped `SessionStore` constructed **per request**, with the authenticated user's id baked into its constructor. The agent then interacts only with that scoped store, so no code path inside `agent.run` can "forget" to enforce ownership.
 
 A runnable in-memory variant of this pattern lives at [`examples/scoped-sessions/server.ts`](../../examples/scoped-sessions/server.ts) (`npm run demo:scoped-sessions`).
 
-### Client-aware store (recommended)
+### Client-scoped store (recommended)
 
 Bake the client id into the SQL itself. Reads and writes are filtered by `client_id`; mismatched ids return `null` (read) or are silently dropped (write/delete), which is indistinguishable from "session does not exist":
 
@@ -453,7 +453,7 @@ import type { Pool } from "pg";
 //   );
 //   create index on agent_sessions (client_id);
 
-export class ScopedPgSessionStore implements SessionStore {
+export class ClientScopedPgSessionStore implements SessionStore {
   constructor(
     private readonly pool: Pool,
     private readonly clientId: string,
@@ -507,7 +507,7 @@ app.post("/chat", async (req, reply) => {
   const clientId = req.auth.userId;
   const agent = new Agent({
     ...baseConfig,
-    sessionStore: new ScopedPgSessionStore(pool, clientId),
+    sessionStore: new ClientScopedPgSessionStore(pool, clientId),
   });
   try {
     const result = await agent.run(req.body.input, { sessionId: req.body.sessionId });
@@ -562,7 +562,7 @@ async function deleteAllSessions(clientId: string) {
 If you must use a `SessionStore` you didn't write — and can't add a `client_id` column — you can still enforce scoping by maintaining a side table that maps `sessionId -> clientId`. Wrap the inner store and consult the side table on every call:
 
 ```ts
-class ScopedSessionStore implements SessionStore {
+class ClientScopedSessionStore implements SessionStore {
   constructor(
     private readonly inner: SessionStore,
     private readonly clientId: string,
@@ -595,7 +595,7 @@ class ScopedSessionStore implements SessionStore {
 }
 ```
 
-The client-aware store is simpler and one round-trip per call; the decorator is two. Prefer the client-aware shape when you control the schema.
+The client-scoped store is simpler and one round-trip per call; the decorator is two. Prefer the client-scoped shape when you control the schema.
 
 ### Security notes
 
