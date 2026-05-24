@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0](https://github.com/sftinc/openrouter-agent/compare/v1.4.0...v1.5.0) (2026-05-24)
+
+
+### Added
+
+* **examples:** add scoped-sessions example for per-client authorization ([112a3cf](https://github.com/sftinc/openrouter-agent/commit/112a3cf8759436d0de0c13116645a53801957fde))
+
+
+### Changed
+
+* **session:** rename Scoped* classes to ClientScoped* ([f157265](https://github.com/sftinc/openrouter-agent/commit/f157265323b9474230d261d4b65c28dc95109c3f))
+
 ## [1.4.0](https://github.com/sftinc/openrouter-agent/compare/v1.3.1...v1.4.0) (2026-05-06)
 
 
