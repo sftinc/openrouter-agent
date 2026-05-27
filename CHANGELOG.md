@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0](https://github.com/sftinc/openrouter-agent/compare/v1.5.0...v1.6.0) (2026-05-27)
+
+
+### Added
+
+* **agent:** add applyCacheControl transform for prompt caching ([c2d9436](https://github.com/sftinc/openrouter-agent/commit/c2d9436efb5296f3ebaabd42b4701de66114e2f7))
+* **agent:** apply cache_control transform in the run loop ([7de96c5](https://github.com/sftinc/openrouter-agent/commit/7de96c5bc9721f6adea6a3227346e299741d4daf))
+* **agent:** expose AgentConfig.cache for prompt caching ([ecb0a19](https://github.com/sftinc/openrouter-agent/commit/ecb0a1953350050c13e786dc0b7a077c384738fa))
+
 ## [1.5.0](https://github.com/sftinc/openrouter-agent/compare/v1.4.0...v1.5.0) (2026-05-24)
 
 
