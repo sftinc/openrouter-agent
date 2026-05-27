@@ -20,3 +20,4 @@ export { AgentRun } from "./AgentRun.js";
 export { runLoop } from "./loop.js";
 export type { RunLoopConfig, RunLoopOptions } from "./loop.js";
 export type { AgentDisplayHooks, AgentEvent, EventDisplay, EventEmit } from "./events.js";
+export type { CacheConfig, CacheControl, CacheControlInput } from "./applyCacheControl.js";

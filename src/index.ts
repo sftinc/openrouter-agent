@@ -222,7 +222,7 @@ export { INNER_RESULT_KEY } from "./agent/index.js";
  * - {@link AgentRun} — the handle returned from `agent.run`; satisfies both
  *   `PromiseLike<Result>` and `AsyncIterable<AgentEvent>`.
  */
-export type { AgentConfig, AgentRunOptions } from "./agent/index.js";
+export type { AgentConfig, AgentRunOptions, CacheConfig, CacheControl, CacheControlInput } from "./agent/index.js";
 /**
  * Session layer.
  *

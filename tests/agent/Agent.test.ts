@@ -717,6 +717,40 @@ describe('Agent', () => {
 		expect(childEventTypes).toContain('agent:start')
 		expect(childEventTypes).toContain('agent:end')
 	})
+
+	test('AgentConfig.cache flows to the chat-call request body', async () => {
+		fetchSpy.mockResolvedValue(mockOkSse('ok'))
+
+		const agent = new Agent({
+			name: 'writer',
+			description: 'drafts prose',
+			systemPrompt: 'stable prompt',
+			tools: [
+				new Tool({
+					name: 't',
+					description: '',
+					inputSchema: z.object({}),
+					execute: async () => '',
+				}),
+			],
+			cache: { systemPrompt: true, tools: true },
+		})
+
+		await agent.run('hi')
+
+		expect(fetchSpy.mock.calls).toHaveLength(1)
+		const body = JSON.parse(fetchSpy.mock.calls[0]![1]!.body as string)
+		expect(body.messages[0]).toEqual({
+			role: 'system',
+			content: [
+				{ type: 'text', text: 'stable prompt', cache_control: { type: 'ephemeral' } },
+			],
+		})
+		expect(body.tools).toHaveLength(1)
+		expect(body.tools[0]).toMatchObject({
+			cache_control: { type: 'ephemeral' },
+		})
+	})
 })
 
 describe("Agent — function-form systemPrompt", () => {

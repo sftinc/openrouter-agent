@@ -24,6 +24,7 @@ import { InMemorySessionStore, SessionBusyError } from "../session/index.js";
 import type { AgentDisplayHooks } from "./events.js";
 import { runLoop, type RunLoopConfig, type RunLoopOptions } from "./loop.js";
 import { AgentRun } from "./AgentRun.js";
+import type { CacheConfig } from "./applyCacheControl.js";
 
 /**
  * Configuration shape passed to the {@link Agent} constructor.
@@ -169,6 +170,30 @@ export interface AgentConfig<Input> {
    * Set `maxAttempts: 1` to disable retries.
    */
   retry?: RetryConfig;
+  /**
+   * Enable prompt caching for the agent's owned static content. Both
+   * sub-fields default to off when unset. When enabled, the agent rewrites
+   * the outgoing request so OpenRouter (and the upstream Anthropic
+   * provider) caches the corresponding block.
+   *
+   * Each sub-field accepts either `boolean` (sugar) or an explicit
+   * `{ type: "ephemeral" }` shape; the boolean form covers the common case.
+   * Currently honored only by Anthropic Claude models; silently ignored by
+   * other providers.
+   *
+   * @example
+   * ```ts
+   * new Agent({
+   *   name: "writer",
+   *   description: "drafts prose",
+   *   systemPrompt: "long stable prompt...",
+   *   cache: { systemPrompt: true },
+   * });
+   * ```
+   *
+   * @see {@link CacheConfig}
+   */
+  cache?: CacheConfig;
 }
 
 /**
@@ -300,6 +325,8 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
   private readonly agentDisplay?: AgentConfig<Input>["display"];
   /** Stored retry config; merged per-run with `RunLoopOptions.retry`. */
   private readonly retryConfig?: RetryConfig;
+  /** Cache config; forwarded into the run loop via {@link Agent.buildConfig}. */
+  private readonly cacheConfig?: CacheConfig;
   /**
    * Set of session ids currently running on this Agent instance. Used to
    * enforce single-flight per session and surface {@link SessionBusyError}.
@@ -454,6 +481,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
     this.openrouter = getOpenRouterClient() ?? new OpenRouterClient({});
     this.agentDisplay = config.display;
     this.retryConfig = config.retry;
+    this.cacheConfig = config.cache;
   }
 
   /**
@@ -558,6 +586,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
       parentRunId,
       display: this.agentDisplay,
       retry: this.retryConfig,
+      cache: this.cacheConfig,
     };
   }
 }
