@@ -80,6 +80,27 @@ console.log(result.usage);       // token + cost totals across the whole run
 
 `setOpenRouterClient(...)` is the simplest path; for tests or multi-tenant servers, construct an `OpenRouterClient` directly and pass it as `client` on either `AgentConfig` or per-run `AgentRunOptions`.
 
+## Prompt caching
+
+When an agent makes repeated requests with a large static prefix — a long system prompt, a stable tool catalog, or both — the provider can serve that prefix from its prompt cache instead of re-processing it on every call. That typically translates into both lower latency and meaningfully lower per-call cost. Opt in with `AgentConfig.cache`:
+
+```ts
+const agent = new Agent({
+  name: "writer",
+  description: "Drafts against a long, stable brief.",
+  systemPrompt: "...a long static brief that rarely changes...",
+  tools: [/* a stable tool set */],
+  cache: {
+    systemPrompt: true, // sugar for { type: "ephemeral" }
+    tools: true,
+  },
+});
+```
+
+`cache.systemPrompt: true` rewrites the outgoing system message into Anthropic's content-parts form and attaches a single `cache_control` breakpoint to it; `cache.tools: true` attaches one breakpoint to the last entry of the tools array, which caches the entire tools block. Both sub-fields default to off when unset, and `true` is sugar for the explicit `{ type: "ephemeral" }` form (exposed for forward compatibility). The agent caches the **static prefix only** — it does not cache conversation history; turn-by-turn messages still flow through normally.
+
+Caching is currently honored only by Anthropic Claude models served through OpenRouter. Other providers silently ignore the markers, so the option is safe to leave enabled when routing across providers. See [`cache` and prompt caching](./docs/api/agent.md#cache-and-prompt-caching) for the full field-level reference.
+
 ## Streaming events
 
 `agent.run(input)` returns an `AgentRun` handle that is **both** `PromiseLike<Result>` and `AsyncIterable<AgentEvent>`. You choose how to consume it:

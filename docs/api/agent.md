@@ -99,6 +99,7 @@ Source: `src/agent/Agent.ts:49-90`.
 | `display` | `AgentDisplayHooks` | no | `undefined` | Optional display hooks that decorate `agent:start` and `agent:end` events with human-readable `display` payloads. See [`AgentDisplayHooks`](#agentdisplayhooks). |
 | `asTool` | `{ metadata?: (result: Result, input: Input) => Record<string, unknown> \| undefined } \| undefined` | no | `undefined` | Customizations that fire only when this agent is invoked as a subagent by a parent. `asTool.metadata` computes structured metadata to attach to the outer `tool:end.metadata` field; called once after the inner run resolves. Receives the inner `Result` and the validated input args. Silently ignored when the agent runs at top level (`agent.run(...)` without a parent dispatching it). |
 | `retry` | `RetryConfig` | no | `{ maxAttempts: 3, initialDelayMs: 500, maxDelayMs: 8000, idleTimeoutMs: 60_000, isRetryable: defaultIsRetryable }` | Retry policy for transient LLM-call failures. Retries are scoped to the **pre-first-content-delta** window per turn — once any `message:delta` has been emitted, a subsequent failure is committed (`stopReason: "error"`) and never retried. Set `maxAttempts: 1` to disable retries. See [Retry behavior](#retry-behavior) and [openrouter.md `RetryConfig`](./openrouter.md#retryconfig). |
+| `cache` | `{ systemPrompt?: boolean \| { type: "ephemeral" }; tools?: boolean \| { type: "ephemeral" } }` | no | `undefined` (both sub-fields off) | Enable provider-side prompt caching for the agent's owned static content. See [`cache` and prompt caching](#cache-and-prompt-caching). |
 
 **`display` bubble-up to outer tool events.** When this agent is invoked as a subagent (passed in another agent's `tools` array), the same `display` payload produced by these hooks is also attached to the parent's outer `tool:start` and `tool:end` events. Configure once, applies in both places. UIs that render only outer tool events (the common case) get the rich titles and content automatically. The inner `Result` is bound to its invocation via per-call `metadata` identity (a non-enumerable Symbol attachment), so a single child Agent shared as a tool across concurrent parent runs renders the right `Result` per parent — there is no shared closure that can be raced (`src/agent/Agent.ts:181-200`).
 
@@ -135,6 +136,56 @@ const orchestrator = new Agent({
 ```
 
 The model never sees `metadata`; it's a side-channel for the parent's UI / telemetry / billing.
+
+### `cache` and prompt caching
+
+Source: `src/agent/Agent.ts:173-196`, `src/agent/applyCacheControl.ts:21-59`.
+
+```ts
+cache?: {
+  systemPrompt?: boolean | { type: "ephemeral" };
+  tools?: boolean | { type: "ephemeral" };
+}
+```
+
+Opt-in, agent-owned configuration that asks the upstream provider to cache the request's static prefix on subsequent calls. Both sub-fields default to off when unset; the field as a whole may be omitted entirely. The transform is applied once per LLM request, immediately before the outgoing call — it never mutates the public `Message` / `OpenRouterTool` inputs.
+
+**What each sub-field does:**
+
+- `systemPrompt` — when enabled, the outgoing system message is rewritten from the plain string form into Anthropic's content-parts form and a single `cache_control` breakpoint is attached to the text part. The provider caches the system prompt and reuses it across subsequent requests with the same prefix. No effect on requests that have no system message.
+- `tools` — when enabled, a single `cache_control` breakpoint is attached to the **last** entry of the outgoing tools array. Anthropic's semantic is that one breakpoint caches everything up to and including its position, so this single marker caches the entire tools block. No effect when `tools` is undefined or empty.
+
+**Accepted values per sub-field:**
+
+`true` is sugar for `{ type: "ephemeral" }` — the boolean form covers the common case. The explicit object form is exposed for forward compatibility: today `"ephemeral"` is the only marker type, but the upstream contract is shaped so additional types can be added without a breaking change. `false` and `undefined` both mean off.
+
+**Provider support:**
+
+Currently honored only by Anthropic Claude models (via OpenRouter). Other providers receive the same wire shape but silently ignore the `cache_control` markers, so it is safe to leave enabled when routing across providers — caching simply does not kick in.
+
+**Example:**
+
+```ts
+import { Agent } from "@sftinc/openrouter-agent";
+
+const agent = new Agent({
+  name: "writer",
+  description: "Drafts prose against a long, stable brief.",
+  systemPrompt: "...a long static brief that rarely changes...",
+  tools: [/* a stable tool set */],
+  cache: {
+    systemPrompt: true,           // boolean sugar
+    tools: { type: "ephemeral" }, // equivalent explicit form
+  },
+});
+
+// First call seeds the cache; later calls with the same prefix
+// hit the provider-side cache for the system prompt and tools block.
+await agent.run("Draft the launch announcement.");
+await agent.run("Now do a shorter variant for social.");
+```
+
+The cache is keyed by the provider on the byte-for-byte content of the prefix, so changes to `systemPrompt` or the tools array invalidate the corresponding entry. Conversation history is **not** part of what this config caches.
 
 ### `agent.run(input, options?)`
 
