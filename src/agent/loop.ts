@@ -34,6 +34,8 @@ import {
   RetryableProviderError,
   type RetryConfig,
 } from "../openrouter/retry.js";
+import type { CacheConfig } from "./applyCacheControl.js";
+import { applyCacheControl } from "./applyCacheControl.js";
 
 /**
  * Mapping from OpenRouter `finish_reason` values that indicate a clean,
@@ -119,6 +121,12 @@ export interface RunLoopConfig {
    * Falls through to `DEFAULT_RETRY_CONFIG` when both are unset.
    */
   retry?: RetryConfig;
+  /**
+   * Optional cache configuration. When set, the agent's outgoing request
+   * is rewritten to attach Anthropic-style `cache_control` markers on the
+   * system prompt and/or the last tool definition. See {@link CacheConfig}.
+   */
+  cache?: CacheConfig;
 }
 
 /**
@@ -892,8 +900,13 @@ export async function runLoop(
             turnUsage = undefined;
           }
 
+          const cached = applyCacheControl(
+            wireMessages(),
+            openrouterTools,
+            config.cache
+          );
           for await (const chunk of config.openrouter.completeStream(
-            { ...overrides, messages: wireMessages(), tools: openrouterTools },
+            { ...overrides, messages: cached.messages, tools: cached.tools },
             { signal, retryBudget: budget, retryConfig }
           )) {
             if (!generationId && chunk.id) generationId = chunk.id;

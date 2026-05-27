@@ -1112,6 +1112,87 @@ describe("runLoop", () => {
     expect(preambleAssistant?.content).toBe("preamble");
     expect(preambleAssistant?.tool_calls?.[0]?.function.name).toBe("echo");
   });
+
+  test("cache config rewrites the outgoing request body", async () => {
+    const events: AgentEvent[] = [];
+    const completeStream = vi.fn((_req: unknown, _signal?: AbortSignal) =>
+      mockStream(mockChunks({ content: "ok" }))
+    );
+    const cfg = mkConfig({
+      systemPrompt: "static system prompt",
+      tools: [
+        new Tool({
+          name: "t1",
+          description: "",
+          inputSchema: z.object({}),
+          execute: async () => "",
+        }),
+        new Tool({
+          name: "t2",
+          description: "",
+          inputSchema: z.object({}),
+          execute: async () => "",
+        }),
+      ],
+      cache: { systemPrompt: true, tools: true },
+      openrouter: {
+        completeStream,
+        embed: vi.fn(),
+        transcribe: vi.fn(),
+      } as any,
+    });
+
+    await runLoop(cfg, "hi", {}, collect(events));
+
+    const [req] = completeStream.mock.calls[0];
+    expect(req.messages[0]).toEqual({
+      role: "system",
+      content: [
+        {
+          type: "text",
+          text: "static system prompt",
+          cache_control: { type: "ephemeral" },
+        },
+      ],
+    });
+    expect(req.tools).toHaveLength(2);
+    expect(req.tools[0]).not.toHaveProperty("cache_control");
+    expect(req.tools[1]).toMatchObject({
+      cache_control: { type: "ephemeral" },
+    });
+  });
+
+  test("no cache config leaves the request body unchanged (regression guard)", async () => {
+    const events: AgentEvent[] = [];
+    const completeStream = vi.fn((_req: unknown, _signal?: AbortSignal) =>
+      mockStream(mockChunks({ content: "ok" }))
+    );
+    const cfg = mkConfig({
+      systemPrompt: "static system prompt",
+      tools: [
+        new Tool({
+          name: "t1",
+          description: "",
+          inputSchema: z.object({}),
+          execute: async () => "",
+        }),
+      ],
+      openrouter: {
+        completeStream,
+        embed: vi.fn(),
+        transcribe: vi.fn(),
+      } as any,
+    });
+
+    await runLoop(cfg, "hi", {}, collect(events));
+
+    const [req] = completeStream.mock.calls[0];
+    expect(req.messages[0]).toEqual({
+      role: "system",
+      content: "static system prompt",
+    });
+    expect(req.tools[0]).not.toHaveProperty("cache_control");
+  });
 });
 
 describe("Usage accumulation — multimodal & cost", () => {
