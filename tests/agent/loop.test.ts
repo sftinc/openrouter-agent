@@ -1523,6 +1523,34 @@ describe("runLoop — retry behavior", () => {
     expect(calls).toBe(3);
   });
 
+  test.each([[true, "retrying"], [false, undefined]])("retry event display (hook set: %s)", async (withHook, title) => {
+    let calls = 0;
+    const config = buildBaseConfig({
+      display: withHook ? { retry: () => ({ title: "retrying" }) } : undefined,
+      openrouter: {
+        completeStream: () => {
+          calls++;
+          if (calls < 2) {
+            return (async function* () {
+              throw new Error("ECONNRESET");
+            })();
+          }
+          return mockStream(mockChunks({ content: "hi" }));
+        },
+      },
+    });
+    const events: AgentEvent[] = [];
+    await runLoop(
+      config,
+      "x",
+      { retry: { maxAttempts: 5, initialDelayMs: 0, maxDelayMs: 0 } },
+      (e) => events.push(e),
+    );
+    const retry = events.find((e) => e.type === "retry") as any;
+    expect(retry.display?.title).toBe(title);
+    if (!withHook) expect("display" in retry).toBe(false);
+  });
+
   test("does not retry after a message:delta has been emitted", async () => {
     let calls = 0;
     const config = buildBaseConfig({

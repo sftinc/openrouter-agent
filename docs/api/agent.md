@@ -474,7 +474,7 @@ Source: `src/agent/events.ts:243-262`. Fires **once per failed retryable attempt
 | `attempt` | `number` | One-based; the attempt that just failed. The next attempt will be `attempt + 1`. |
 | `delayMs` | `number` | Computed backoff delay until the next attempt, in milliseconds. Honors `Retry-After` (capped at `maxDelayMs`). |
 | `error` | `{ code?: number; message: string; metadata?: Record<string, unknown> }` | The failure being retried. `code` is the HTTP status when the underlying error was an `OpenRouterError`; absent for transport-level errors. |
-| `display` | `EventDisplay \| undefined` | Resolved display payload from `AgentDisplayHooks.retry`, if configured. |
+| `display` | `EventDisplay \| undefined` | Resolved display payload from `AgentDisplayHooks.retry`. Set only when that hook is configured; otherwise the key is absent. |
 
 Triggers (all must satisfy `isRetryable`, the per-turn retry budget must have remaining attempts, and the abort signal must not be set):
 - `OpenRouterError` with retryable status (default predicate: `408`, `429`, `500`, `502`, `503`, `504`, `524`, `529`).

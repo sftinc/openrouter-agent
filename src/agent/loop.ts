@@ -1091,6 +1091,16 @@ export async function runLoop(
                 message: errAny.message ?? String(info.error),
                 metadata: errAny.metadata,
               },
+              ...(config.display?.retry && {
+                display: resolveAgentDisplay(config.display, input, (d) =>
+                  d.retry!({
+                    turn,
+                    attempt: info.attempt,
+                    delayMs: info.delayMs,
+                    error: { code: errAny.code, message: errAny.message ?? String(info.error) },
+                  })
+                ),
+              }),
             });
           },
         }
