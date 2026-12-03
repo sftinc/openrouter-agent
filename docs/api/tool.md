@@ -24,9 +24,9 @@ The folder's barrel file (`src/tool/index.ts`) re-exports `Tool`, `ToolConfig`, 
 
 | Symbol             | Kind      | File                                | Re-exported at                |
 | ------------------ | --------- | ----------------------------------- | ----------------------------- |
-| `Tool`             | class     | `src/tool/Tool.ts:185`              | `src/index.ts:153`            |
-| `ToolConfig`       | interface | `src/tool/Tool.ts:123`              | `src/index.ts:172`            |
-| `ToolDisplayHooks` | interface | `src/tool/Tool.ts:41`               | `src/index.ts:172`            |
+| `Tool`             | class     | `src/tool/Tool.ts:188`              | `src/index.ts:153`            |
+| `ToolConfig`       | interface | `src/tool/Tool.ts:126`              | `src/index.ts:172`            |
+| `ToolDisplayHooks` | interface | `src/tool/Tool.ts:44`               | `src/index.ts:172`            |
 | `ToolDeps`         | interface | `src/tool/types.ts:66`              | `src/index.ts:172`            |
 | `ToolResult`       | type      | `src/tool/types.ts:30`              | `src/index.ts:172`            |
 
@@ -34,7 +34,7 @@ The folder's barrel file (`src/tool/index.ts`) re-exports `Tool`, `ToolConfig`, 
 
 ## `Tool` class
 
-Source: `src/tool/Tool.ts:185`.
+Source: `src/tool/Tool.ts:188`.
 
 A typed, async function the model is allowed to call. Wraps a user `execute` function with a Zod input schema (auto-converted to JSON Schema for OpenRouter) and optional display hooks for UI. Instances are immutable after construction and may be passed to multiple `Agent`s.
 
@@ -57,12 +57,12 @@ class Tool<Args = unknown> {
 
 | Field         | Type                       | Origin                          | Description                                                                                          |
 | ------------- | -------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `name`        | `string`                   | `ToolConfig.name`               | Stable identifier the model uses to invoke the tool (`src/tool/Tool.ts:189`).                        |
-| `description` | `string`                   | `ToolConfig.description`        | Natural-language description sent to the model (`src/tool/Tool.ts:194`).                             |
-| `inputSchema` | `z.ZodType<Args>`          | `ToolConfig.inputSchema`        | Zod schema for validating model-supplied arguments and generating JSON Schema (`src/tool/Tool.ts:199`). |
-| `display`     | `ToolDisplayHooks<Args>?`  | `ToolConfig.display`            | Optional UI hooks; may be `undefined` (`src/tool/Tool.ts:205`).                                      |
+| `name`        | `string`                   | `ToolConfig.name`               | Stable identifier the model uses to invoke the tool (`src/tool/Tool.ts:192`).                        |
+| `description` | `string`                   | `ToolConfig.description`        | Natural-language description sent to the model (`src/tool/Tool.ts:197`).                             |
+| `inputSchema` | `z.ZodType<Args>`          | `ToolConfig.inputSchema`        | Zod schema for validating model-supplied arguments and generating JSON Schema (`src/tool/Tool.ts:202`). |
+| `display`     | `ToolDisplayHooks<Args>?`  | `ToolConfig.display`            | Optional UI hooks; may be `undefined` (`src/tool/Tool.ts:208`).                                      |
 
-The user-supplied executor is stored privately as `executeFn` (`src/tool/Tool.ts:210`) and reached through `Tool.execute()`.
+The user-supplied executor is stored privately as `executeFn` (`src/tool/Tool.ts:213`) and reached through `Tool.execute()`.
 
 ### Constructor
 
@@ -70,7 +70,7 @@ The user-supplied executor is stored privately as `executeFn` (`src/tool/Tool.ts
 new Tool<Args>(config: ToolConfig<Args>)
 ```
 
-Source: `src/tool/Tool.ts:220`.
+Source: `src/tool/Tool.ts:223`.
 
 Build a tool from a `ToolConfig`. No validation of `name` or `description` is performed here; OpenRouter rejects the request later if either is malformed. Display hooks are stored verbatim.
 
@@ -113,7 +113,7 @@ const echo = new Tool({
 execute(args: Args, deps: ToolDeps): Promise<unknown>
 ```
 
-Source: `src/tool/Tool.ts:244`.
+Source: `src/tool/Tool.ts:247`.
 
 Invoke the tool. Called by the agent loop after validating `args` against `Tool.inputSchema`. May return a string, a `ToolResult` shape, or any value (auto-wrapped as `{ content }`). Throwing or returning `{ error: string }` both signal failure to the loop. Errors thrown inside `execute` propagate to the loop, which converts them into a `tool:end` (error variant) event and a `role: "tool"` error message appended to the conversation so the model can recover.
 
@@ -144,7 +144,7 @@ const out = await echo.execute(
 toOpenRouterTool(): OpenRouterTool
 ```
 
-Source: `src/tool/Tool.ts:270`.
+Source: `src/tool/Tool.ts:273`.
 
 Serialize this tool into the `OpenRouterTool` shape OpenRouter expects in the `tools` array of a completion request. The Zod schema is converted to JSON Schema via Zod 4's built-in `z.toJSONSchema()` with the `target: "draft-7"` option so it round-trips through OpenRouter's parameter validation cleanly (OpenAPI 3.0 uses a JSON Schema dialect derived from draft-7).
 
@@ -187,7 +187,7 @@ const wireShape = echo.toOpenRouterTool();
 
 ## `ToolConfig<Args>`
 
-Source: `src/tool/Tool.ts:123`.
+Source: `src/tool/Tool.ts:126`.
 
 Construction-time configuration for a `Tool`. The generic `Args` captures the input shape derived from the Zod schema and is propagated to the `execute` callback and the `ToolDisplayHooks`.
 
@@ -197,10 +197,10 @@ Construction-time configuration for a `Tool`. The generic `Args` captures the in
 | `description` | `string`                                              | yes      | —           | Natural-language description sent to the model.                                                                                      |
 | `inputSchema` | `z.ZodType<Args>`                                     | yes      | —           | Zod schema for validating arguments and generating JSON Schema.                                                                      |
 | `execute`     | `(args: Args, deps: ToolDeps) => Promise<unknown>`    | yes      | —           | The implementation. Receives validated `args` and `deps`. May return a string, an object, a `ToolResult`, or throw.                  |
-| `display`     | `ToolDisplayHooks<Args>`                              | no       | `undefined` | Optional UI hooks (`start` / `progress` / `success` / `error`) that produce display fragments for the corresponding `tool:start`, `tool:progress`, and `tool:end` events. |
+| `display`     | `ToolDisplayHooks<Args>`                              | no       | `undefined` | Optional UI hooks (`start` / `success` / `error`) that produce display fragments for the corresponding `tool:start` and `tool:end` events. |
 
 **Producers:** the user, when constructing a `Tool`.
-**Consumers:** `new Tool(config)` (`src/tool/Tool.ts:220`).
+**Consumers:** `new Tool(config)` (`src/tool/Tool.ts:223`).
 
 **Example literal:**
 
@@ -223,15 +223,15 @@ const cfg: ToolConfig<{ city: string }> = {
 
 ## `ToolDisplayHooks<Args>`
 
-Source: `src/tool/Tool.ts:41`.
+Source: `src/tool/Tool.ts:44`.
 
-Optional hooks that produce per-phase `EventDisplay` fragments for a tool. The agent loop calls the relevant hook (`start`, `progress`, `success`, or `error`) when emitting a `tool:start`, `tool:progress`, or `tool:end` event (success or error variant) and merges the returned partial onto a base display object. A hook's return value is merged with the display-level `title` default; if the hook omits `title`, the default is used. **If neither supplies a title, no display is emitted for that phase.** Hooks receive the arguments after schema validation (defaults applied, coercions done); when the arguments fail validation (or aren't valid JSON), no hook runs and the events carry no `display`. All hooks are synchronous and must not throw — runtime errors inside a hook are swallowed by the loop's defensive wrapper rather than aborting the run.
+Optional hooks that produce per-phase `EventDisplay` fragments for a tool. The agent loop calls the relevant hook (`start`, `success`, or `error`) when emitting a `tool:start` or `tool:end` event (success or error variant) and merges the returned partial onto a base display object. A hook's return value is merged with the display-level `title` default; if the hook omits `title`, the default is used. **If neither supplies a title, no display is emitted for that phase.** Hooks receive the arguments after schema validation (defaults applied, coercions done); when the arguments fail validation (or aren't valid JSON), no hook runs and the events carry no `display`. All hooks are synchronous and must not throw — runtime errors inside a hook are swallowed by the loop's defensive wrapper rather than aborting the run.
 
 | Field      | Type                                                                                                          | Required | Default     | Description                                                                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `title`    | `string \| ((args: Args) => string)`                                                                          | no       | `undefined` | Default title for every phase. Per-phase hooks can override by returning their own `title`. A string is used verbatim; a function receives validated args.   |
 | `start`    | `(args: Args) => Partial<EventDisplay>`                                                                       | no       | `undefined` | Invoked once just before `execute()` runs. Return a partial `EventDisplay` merged into the `tool:start` event.                                               |
-| `progress` | `(args: Args, meta: { elapsedMs: number }) => Partial<EventDisplay>`                                          | no       | `undefined` | Invoked periodically while `execute()` is in flight (for tools that opt into progress reporting). `meta.elapsedMs` is ms since `start`.                      |
+| `progress` | `(args: Args, meta: { elapsedMs: number }) => Partial<EventDisplay>`                                          | no       | `undefined` | **Deprecated.** Never called; removed in 2.0.0.                                                                                                              |
 | `success`  | `(args: Args, output: unknown, metadata?: Record<string, unknown>) => Partial<EventDisplay>`                  | no       | `undefined` | Invoked after `execute()` resolves successfully. Receives the validated args, the normalized `content` of the result, and any tool-supplied `metadata`.                                      |
 | `error`    | `(args: Args, error: unknown, metadata?: Record<string, unknown>) => Partial<EventDisplay>`                   | no       | `undefined` | Invoked when `execute()` throws or returns `{ error: string }`. Receives the validated args, the error string, and `metadata`. |
 
@@ -246,7 +246,6 @@ import type { ToolDisplayHooks } from "@sftinc/openrouter-agent";
 const display: ToolDisplayHooks<{ city: string }> = {
   title: ({ city }) => `Weather in ${city}`,
   start: ({ city }) => ({ content: `Looking up ${city}...` }),
-  progress: (_args, { elapsedMs }) => ({ content: `Still working (${elapsedMs}ms)` }),
   success: (_args, output) => ({ content: String(output) }),
   error: (_args, err) => ({ content: `Failed: ${err}` }),
 };
@@ -380,11 +379,11 @@ After normalization:
 
 Argument validation and JSON Schema generation both run off of `Tool.inputSchema` (a `z.ZodType<Args>`):
 
-1. **JSON Schema generation.** `Tool.toOpenRouterTool()` (`src/tool/Tool.ts:270-288`) calls `z.toJSONSchema(this.inputSchema, { target: "draft-7", io: "input", override })` (the `override` sets `additionalProperties: false` on objects that don't set their own, and `io: "input"` keeps `.default()` fields out of `required` and lets `.transform()` schemas convert) and embeds the result as the `function.parameters` object of the `OpenRouterTool` advertised to the model. The `draft-7` target is chosen because OpenAPI 3.0 (which OpenRouter's tool-parameter validator inherits from) is derived from JSON Schema draft-7; staying on that draft maximizes round-trip compatibility. **No caching** — the loop re-derives the JSON Schema once per run.
+1. **JSON Schema generation.** `Tool.toOpenRouterTool()` (`src/tool/Tool.ts:273-291`) calls `z.toJSONSchema(this.inputSchema, { target: "draft-7", io: "input", override })` (the `override` sets `additionalProperties: false` on objects that don't set their own, and `io: "input"` keeps `.default()` fields out of `required` and lets `.transform()` schemas convert) and embeds the result as the `function.parameters` object of the `OpenRouterTool` advertised to the model. The `draft-7` target is chosen because OpenAPI 3.0 (which OpenRouter's tool-parameter validator inherits from) is derived from JSON Schema draft-7; staying on that draft maximizes round-trip compatibility. **No caching** — the loop re-derives the JSON Schema once per run.
 
 2. **Runtime argument validation.** The loop parses the model's `tool_call.function.arguments` (a JSON string), then validates the parsed object with `inputSchema` before invoking `execute`. A validation failure short-circuits to a `tool:end` (error variant) event and a `role: "tool"` error message; `execute` is not called.
 
-3. **No name validation in the SDK.** `Tool`'s constructor does not validate `name` or `description` (`src/tool/Tool.ts:213-215`); OpenRouter rejects malformed names server-side. Tool names should match `[A-Za-z0-9_-]+` and be unique within a single agent's tool set.
+3. **No name validation in the SDK.** `Tool`'s constructor does not validate `name` or `description` (`src/tool/Tool.ts:216-218`); OpenRouter rejects malformed names server-side. Tool names should match `[A-Za-z0-9_-]+` and be unique within a single agent's tool set.
 
 The Zod dependency is `zod` (peer-imported via `import { z } from "zod"` at `src/tool/Tool.ts:19`). Schemas can be any `z.ZodType<Args>`: object schemas are typical, but primitives, unions, and discriminated unions all work as long as `z.toJSONSchema` can render them under the `draft-7` target.
 
@@ -392,7 +391,7 @@ The Zod dependency is `zod` (peer-imported via `import { z } from "zod"` at `src
 
 ## Internal helpers
 
-The `tool` folder itself exports no internal-only helpers — the only private member is `Tool#executeFn` (`src/tool/Tool.ts:210`), the user-supplied implementation stored privately so the public surface stays narrow and stable; it is reached through the public `Tool.execute(args, deps)` method.
+The `tool` folder itself exports no internal-only helpers — the only private member is `Tool#executeFn` (`src/tool/Tool.ts:213`), the user-supplied implementation stored privately so the public surface stays narrow and stable; it is reached through the public `Tool.execute(args, deps)` method.
 
 Helpers that the tool layer collaborates with but that live elsewhere (and are **not** part of the public API) include:
 

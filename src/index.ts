@@ -172,7 +172,7 @@ export { Tool } from "./tool/index.js";
  * - {@link ToolConfig} — constructor argument for `new Tool(...)`
  *   (`name`, `description`, `inputSchema`, `execute`, optional `display`).
  * - {@link ToolDisplayHooks} — optional UI metadata bundle
- *   (`title`, `start`, `progress`, `success`, `error`) attached to tool
+ *   (`title`, `start`, `success`, `error`) attached to tool
  *   events so consumers can render structured tool cards.
  * - {@link ToolDeps} — the second argument every `execute` receives:
  *   inner `complete` for nested LLM calls, `emit` for custom events, the

@@ -8,8 +8,8 @@
  *    the tool, with dependencies (LLM completion, abort signal, message
  *    snapshot, etc.) injected via {@link ToolDeps}.
  * 3. Optional {@link ToolDisplayHooks} that shape the human-readable
- *    `display` payloads emitted on `tool:start`, `tool:progress`,
- *    `tool:success`, and `tool:error` agent events.
+ *    `display` payloads emitted on `tool:start`, `tool:success`, and
+ *    `tool:error` agent events.
  *
  * Tool instances are immutable after construction and may be reused across
  * multiple `Agent`s and concurrent runs.
@@ -24,12 +24,15 @@ import type { EventDisplay } from "../agent/events.js";
 /**
  * Optional hooks that produce per-phase {@link EventDisplay} fragments for
  * a tool. The agent loop calls the relevant hook when emitting a
- * `tool:start`, `tool:progress`, `tool:success`, or `tool:error` event and
+ * `tool:start`, `tool:success`, or `tool:error` event and
  * merges the returned partial onto a base display object.
  *
  * A hook's return value is merged with the display-level `title` default. If
  * the hook omits `title`, the default is used. If neither supplies a title,
  * no display is emitted for that phase.
+ *
+ * Every hook gets the arguments after schema validation (defaults applied,
+ * coercions done). When the arguments are invalid no hook runs.
  *
  * All hooks are synchronous and must not throw — runtime errors inside a
  * hook are swallowed by the loop's defensive wrapper rather than aborting
@@ -39,10 +42,8 @@ import type { EventDisplay } from "../agent/events.js";
  *   tool's `inputSchema`).
  */
 export interface ToolDisplayHooks<Args> {
-  // Every hook gets the arguments after schema validation (defaults applied,
-  // coercions done). When the arguments are invalid no hook runs.
   /**
-   * Default title for every phase (start/progress/success/error). Per-phase
+   * Default title for every phase (start/success/error). Per-phase
    * hooks can override it by returning their own `title`. A string is used as
    * the title verbatim; a function receives the validated tool args and must
    * return a string synchronously.
@@ -58,14 +59,15 @@ export interface ToolDisplayHooks<Args> {
    */
   start?: (args: Args) => Partial<EventDisplay>;
   /**
-   * Hook invoked periodically while `execute()` is in flight (for tools
-   * that opt into progress reporting). Receives the args and a meta object
-   * with `elapsedMs` since `start`.
+   * Never called by the loop; removed in 2.0.0. Progress signals come from
+   * `deps.emit`, which emits a `tool:progress` event with no display.
+   *
+   * @deprecated Never called; removed in 2.0.0.
    *
    * @param args The validated input arguments for the call.
-   * @param meta Live progress metadata supplied by the loop.
-   * @param meta.elapsedMs Milliseconds elapsed since the tool started.
-   * @returns A partial display fragment merged into the emitted event.
+   * @param meta Unused; the loop never invokes this hook.
+   * @param meta.elapsedMs Unused.
+   * @returns A partial display fragment, never produced by the loop.
    */
   progress?: (args: Args, meta: { elapsedMs: number }) => Partial<EventDisplay>;
   /**
