@@ -417,15 +417,22 @@ async function executeToolCall(
   });
 
   let result: ToolResult;
+  let message: Message;
   if (!tool) {
     result = { error: `tool "${toolName}" is not registered with this agent` };
+    message = buildToolErrorMessage(toolCall.id, result.error);
   } else {
     try {
       const validated = tool.inputSchema.parse(parsedArgs);
       const raw = await tool.execute(validated, deps);
       result = normalizeToolResult(raw);
+      message =
+        "error" in result
+          ? buildToolErrorMessage(toolCall.id, result.error)
+          : buildToolResultMessage(toolCall.id, result.content);
     } catch (e) {
       result = { error: e instanceof Error ? e.message : String(e) };
+      message = buildToolErrorMessage(toolCall.id, result.error);
     }
   }
 
@@ -434,10 +441,14 @@ async function executeToolCall(
       "error" in result
         ? { error: result.error, metadata: result.metadata }
         : { content: result.content, metadata: result.metadata };
-    // eslint-disable-next-line no-console
-    console.log(
-      `[tool] ${toolName} result: \x1b[32m${JSON.stringify(payload)}\x1b[0m`
-    );
+    try {
+      // eslint-disable-next-line no-console
+      console.log(
+        `[tool] ${toolName} result: \x1b[32m${JSON.stringify(payload)}\x1b[0m`
+      );
+    } catch {
+      // the debug log is best-effort
+    }
   }
 
   if ("error" in result) {
@@ -455,7 +466,7 @@ async function executeToolCall(
       elapsedMs: toolEndedAt - toolStartedAt,
       display: resolveToolDisplay(tool, parsedArgs, (d) => d.error?.(parsedArgs, err, result.metadata)),
     });
-    return { message: buildToolErrorMessage(toolCall.id, err), metadata: result.metadata };
+    return { message, metadata: result.metadata };
   }
 
   const out = result.content;
@@ -472,7 +483,7 @@ async function executeToolCall(
     elapsedMs: toolEndedAt - toolStartedAt,
     display: resolveToolDisplay(tool, parsedArgs, (d) => d.success?.(parsedArgs, out, result.metadata)),
   });
-  return { message: buildToolResultMessage(toolCall.id, out), metadata: result.metadata };
+  return { message, metadata: result.metadata };
 }
 
 /**

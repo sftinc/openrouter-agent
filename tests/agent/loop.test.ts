@@ -1823,3 +1823,36 @@ describe("runLoop — tool schema conversion", () => {
     expect(endOf(events)).toMatchObject({ stopReason: "error", error: { message: "db down" } });
   });
 });
+
+describe("runLoop — unserializable tool results", () => {
+  const toolReturning = (value: unknown) =>
+    new Tool({ name: "big", description: "b", inputSchema: z.object({}), execute: async () => value as any });
+  const bigCall = { id: "c1", type: "function" as const, function: { name: "big", arguments: "{}" } };
+  const run = async (value: unknown) => {
+    const cfg = mkConfig({ tools: [toolReturning(value)] });
+    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+      mockStream(mockChunks({ content: null, finish_reason: "tool_calls", tool_calls: [bigCall] })));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", {}, collect(events));
+    return events;
+  };
+
+  test("a tool result that can't be serialized becomes a tool error", async () => {
+    const events = await run({ n: 1n });
+    const end = events.find((e) => e.type === "tool:end") as any;
+    expect(end.error).toMatch(/BigInt/);
+    expect(endOf(events).stopReason).toBe("done");
+  });
+
+  test("the OPENROUTER_DEBUG tool log never rejects the run", async () => {
+    process.env.OPENROUTER_DEBUG = "1";
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      const events = await run({ content: "ok", metadata: { n: 1n } });
+      expect(events.at(-1)?.type).toBe("agent:end");
+    } finally {
+      delete process.env.OPENROUTER_DEBUG;
+      log.mockRestore();
+    }
+  });
+});
