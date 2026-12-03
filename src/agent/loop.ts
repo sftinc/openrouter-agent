@@ -179,6 +179,10 @@ export interface RunLoopOptions {
   context?: Record<string, unknown>;
 }
 
+/** Drops keys whose value is `undefined`, so an unset field never overrides a default. */
+const withoutUndefined = <T extends object>(o: T | undefined): Partial<T> =>
+  Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>;
+
 /**
  * Generate a fresh run id with the `run-` prefix.
  *
@@ -762,7 +766,7 @@ export async function runLoop(
   const signal = options.signal;
   const overrides: LLMConfig = {
     ...config.client,
-    ...(options.client ?? {}),
+    ...withoutUndefined(options.client),
   };
 
   emit({
@@ -848,7 +852,7 @@ export async function runLoop(
         for await (const chunk of config.openrouter.completeStream(
           {
             ...overrides,
-            ...(opts?.client ?? {}),
+            ...withoutUndefined(opts?.client),
             messages: msgs,
             tools: opts?.tools,
           },

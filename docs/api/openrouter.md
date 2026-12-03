@@ -532,7 +532,7 @@ See also: `LLMConfig`, `EmbeddingsDefaults`, `TranscriptionsDefaults`, `OpenRout
 
 ## `LLMConfig`
 
-The canonical "knobs" shape — every wire-body field except `messages` and `tools`. Used as the override unit at three layers: client defaults, agent defaults, and per-call overrides (later layers win). Source: `src/openrouter/types.ts:29-172`.
+The canonical "knobs" shape — every wire-body field except `messages` and `tools`. Used as the override unit at three layers: client defaults, agent defaults, and per-call overrides (later layers win; a field set to `undefined` is skipped and does not override an earlier layer). Source: `src/openrouter/types.ts:29-172`.
 
 ### Fields
 

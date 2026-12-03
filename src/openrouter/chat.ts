@@ -99,8 +99,8 @@ export class ChatNamespace {
 
 		const body = JSON.stringify({
 			model: "openai/gpt-5.4",
-			...this.chatDefaults,
-			...request,
+			...withoutUndefined(this.chatDefaults),
+			...withoutUndefined(request),
 			stream: true as const,
 		});
 
@@ -188,6 +188,10 @@ export class ChatNamespace {
 		return assembled;
 	}
 }
+
+/** Drops keys whose value is `undefined`, so an unset field never overrides a default. */
+const withoutUndefined = <T extends object>(o: T | undefined): Partial<T> =>
+	Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>;
 
 /**
  * Folds an ordered list of streaming {@link CompletionChunk}s into the

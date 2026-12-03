@@ -23,6 +23,17 @@ describe("ChatNamespace.complete (drainer)", () => {
     vi.restoreAllMocks();
   });
 
+  test("(a) an undefined request field doesn't remove a namespace default", async () => {
+    const chunks: CompletionChunk[] = [
+      { id: "g1", object: "chat.completion.chunk", created: 1, model: "a/b", choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: "stop", native_finish_reason: "stop" }] } as any,
+    ];
+    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream(chunks), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    const chat = new ChatNamespace(new Transport({ apiKey: "sk-test" }), { model: "a/b", temperature: 0.2 });
+    await chat.complete({ messages: [{ role: "user", content: "hi" }], model: undefined });
+    const body = JSON.parse((globalThis.fetch as any).mock.calls[0][1].body);
+    expect(body).toMatchObject({ model: "a/b", temperature: 0.2 });
+  });
+
   test("concatenates content deltas into a single response", async () => {
     const chunks: CompletionChunk[] = [
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-5.4", choices: [{ index: 0, delta: { role: "assistant", content: "Hel" }, finish_reason: null, native_finish_reason: null }] } as any,

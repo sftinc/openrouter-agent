@@ -7,7 +7,7 @@ Check request and response shapes against `docs/openrouter/` before changing wir
 `OpenRouterClient` builds one `Transport` and hands it to three namespaces: `chat`, `embeddings` and `audio.transcriptions`. Each takes its own defaults from `options.chat`, `options.embeddings` and `options.audio.transcriptions`. There is no top-level `model` option.
 
 - **Chat always streams.** `chat.completeStream` posts `stream: true` and yields parsed SSE chunks. `chat.complete` drains that stream and folds the chunks into one response with `assembleCompletionsResponse`.
-- **Chat defaults are a shallow spread:** the fallback model `openai/gpt-5.4`, then the client's chat defaults, then the request. Nested objects such as `reasoning` and `provider` are replaced whole, not merged.
+- **Chat defaults are a shallow spread:** the fallback model `openai/gpt-5.4`, then the client's chat defaults, then the request. A field set to `undefined` in the defaults or the request is skipped, not sent as unset. Nested objects such as `reasoning` and `provider` are replaced whole, not merged.
 - **Embeddings and transcriptions merge per field with `??`.** Fallback models are `openai/text-embedding-3-small` and `openai/gpt-4o-mini-transcribe`.
 - **Registry (`default.ts`):** `setOpenRouterClient` overwrites one module-level client; `getOpenRouterClient` returns `undefined` when none is set. The fallback to a fresh client is in the `Agent` constructor, not here.
 - **`Transport`** owns the base URL (`https://openrouter.ai/api/v1`), the headers (`Authorization`, `HTTP-Referer` from `referer`, `X-OpenRouter-Title` from `title`) and the only read of `OPENROUTER_API_KEY`. Its constructor throws when there is no key.

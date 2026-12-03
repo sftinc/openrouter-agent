@@ -2198,4 +2198,10 @@ describe("abort during a tool batch", () => {
     expect(innerEnd).toBeGreaterThanOrEqual(0);
     expect(innerEnd).toBeLessThan(outerToolEnd);
   });
+
+  test("(b) a run-level client field set to undefined keeps the agent's value", async () => {
+    const cfg = mkConfig();
+    await runLoop(cfg, "hi", { client: { model: undefined } }, () => {});
+    expect((cfg.openrouter.completeStream as any).mock.calls[0][0].model).toBe("anthropic/claude-haiku-4.5");
+  });
 });
