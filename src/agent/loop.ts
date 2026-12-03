@@ -408,6 +408,20 @@ async function executeToolCall(
     argError = `arguments were not valid JSON: ${e instanceof Error ? e.message : String(e)}`;
   }
 
+  let validated: unknown;
+  if (tool && !argError) {
+    try {
+      const r = tool.inputSchema.safeParse(parsedArgs);
+      if (r.success) validated = r.data;
+      else argError = r.error.message;
+    } catch (e) {
+      argError = e instanceof Error ? e.message : String(e);
+    }
+  }
+  // Hooks only run for arguments that passed validation.
+  const hookDisplay = (pick: (d: NonNullable<Tool["display"]>) => Partial<EventDisplay> | undefined) =>
+    argError ? undefined : resolveToolDisplay(tool, validated, pick);
+
   emit({
     type: "tool:start",
     runId,
@@ -415,7 +429,7 @@ async function executeToolCall(
     toolName,
     input: parsedArgs,
     startedAt: toolStartedAt,
-    display: resolveToolDisplay(tool, parsedArgs, (d) => d.start?.(parsedArgs)),
+    display: hookDisplay((d) => d.start?.(validated)),
   });
 
   let result: ToolResult;
@@ -426,7 +440,6 @@ async function executeToolCall(
   } else {
     try {
       if (argError) throw new Error(argError);
-      const validated = tool.inputSchema.parse(parsedArgs);
       const raw = await tool.execute(validated, deps);
       result = normalizeToolResult(raw);
       message =
@@ -467,7 +480,7 @@ async function executeToolCall(
       startedAt: toolStartedAt,
       endedAt: toolEndedAt,
       elapsedMs: toolEndedAt - toolStartedAt,
-      display: resolveToolDisplay(tool, parsedArgs, (d) => d.error?.(parsedArgs, err, result.metadata)),
+      display: hookDisplay((d) => d.error?.(validated, err, result.metadata)),
     });
     return { message, metadata: result.metadata };
   }
@@ -484,7 +497,7 @@ async function executeToolCall(
     startedAt: toolStartedAt,
     endedAt: toolEndedAt,
     elapsedMs: toolEndedAt - toolStartedAt,
-    display: resolveToolDisplay(tool, parsedArgs, (d) => d.success?.(parsedArgs, out, result.metadata)),
+    display: hookDisplay((d) => d.success?.(validated, out, result.metadata)),
   });
   return { message, metadata: result.metadata };
 }

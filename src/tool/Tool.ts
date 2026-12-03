@@ -39,6 +39,8 @@ import type { EventDisplay } from "../agent/events.js";
  *   tool's `inputSchema`).
  */
 export interface ToolDisplayHooks<Args> {
+  // Every hook gets the arguments after schema validation (defaults applied,
+  // coercions done). When the arguments are invalid no hook runs.
   /**
    * Default title for every phase (start/progress/success/error). Per-phase
    * hooks can override it by returning their own `title`. A string is used as
@@ -68,11 +70,10 @@ export interface ToolDisplayHooks<Args> {
   progress?: (args: Args, meta: { elapsedMs: number }) => Partial<EventDisplay>;
   /**
    * Hook invoked after `execute()` resolves successfully. Receives the args,
-   * the raw return value (post-normalization at the loop boundary may
-   * differ), and any tool-supplied `metadata`.
+   * the normalized `content` of the result, and any tool-supplied `metadata`.
    *
    * @param args The validated input arguments for the call.
-   * @param output The raw value returned by `execute()`.
+   * @param output The normalized `content` of the tool's result.
    * @param metadata Optional metadata attached to the {@link ToolResult}.
    * @returns A partial display fragment merged into the emitted event.
    */
@@ -83,11 +84,11 @@ export interface ToolDisplayHooks<Args> {
   ) => Partial<EventDisplay>;
   /**
    * Hook invoked when `execute()` throws or returns `{ error: string }`.
-   * Receives the args, the error value (an `Error` for throws, the string
-   * for returned errors), and any tool-supplied metadata.
+   * Receives the args, the error string, and any tool-supplied metadata.
    *
    * @param args The validated input arguments for the call.
-   * @param error The thrown value or `error` string returned by the tool.
+   * @param error The error string (the thrown error's message, or the
+   *   `error` the tool returned).
    * @param metadata Optional metadata attached to a `{ error, metadata }`
    *   {@link ToolResult}.
    * @returns A partial display fragment merged into the emitted event.

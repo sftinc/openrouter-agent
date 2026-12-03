@@ -171,6 +171,68 @@ describe("runLoop", () => {
     }
   });
 
+  describe("tool display hooks and validated args", () => {
+    async function runWith(tool: Tool<any>, args: string) {
+      const events: AgentEvent[] = [];
+      const client = {
+        completeStream: vi.fn()
+          .mockImplementationOnce(() =>
+            mockStream(mockChunks({
+              content: null,
+              finish_reason: "tool_calls",
+              tool_calls: [{ id: "c1", type: "function", function: { name: "t", arguments: args } }],
+            }))
+          )
+          .mockImplementationOnce(() => mockStream(mockChunks({ content: "done" }))),
+      };
+      await runLoop(mkConfig({ tools: [tool], openrouter: client as any }), "go", {}, collect(events));
+      return events;
+    }
+
+    test("tool display hooks receive validated args", async () => {
+      const start = vi.fn(() => ({ title: "s" }));
+      const success = vi.fn(() => ({ title: "ok" }));
+      const tool = new Tool({
+        name: "t",
+        description: "t",
+        inputSchema: z.object({ n: z.coerce.number(), unit: z.string().default("c") }),
+        display: { start, success },
+        execute: async () => "ok",
+      });
+      await runWith(tool, '{"n":"42"}');
+      expect(start).toHaveBeenCalledWith({ n: 42, unit: "c" });
+      expect((success.mock.calls[0] as any[])[0]).toEqual({ n: 42, unit: "c" });
+    });
+
+    test("no display hook runs for invalid args", async () => {
+      const error = vi.fn(() => ({ title: "e" }));
+      const tool = new Tool({
+        name: "t",
+        description: "t",
+        inputSchema: z.object({ n: z.number() }),
+        display: { title: "t", error },
+        execute: async () => "ok",
+      });
+      const events = await runWith(tool, '{"n":"x"}');
+      expect(error).not.toHaveBeenCalled();
+      expect((events.find((e) => e.type === "tool:start") as any).display).toBeUndefined();
+      expect((events.find((e) => e.type === "tool:end") as any).display).toBeUndefined();
+      expect((events.find((e) => e.type === "tool:end") as any).error).toBeTruthy();
+    });
+
+    test("a schema transform that throws is a tool error", async () => {
+      const tool = new Tool({
+        name: "t",
+        description: "t",
+        inputSchema: z.object({}).transform(() => { throw new Error("bad transform"); }),
+        execute: async () => "ok",
+      });
+      const events = await runWith(tool, "{}");
+      expect((events.find((e) => e.type === "tool:end") as any).error).toBe("bad transform");
+      expect(endOf(events).stopReason).toBe("done");
+    });
+  });
+
   test("tool_calls are dispatched and results fed back", async () => {
     const events: AgentEvent[] = [];
     const tool = new Tool({

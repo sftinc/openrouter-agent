@@ -409,7 +409,7 @@ Source: `src/agent/events.ts:158-173`. Fires when a tool invocation begins.
 | `runId` | `string` | Run id this tool call belongs to. |
 | `toolUseId` | `string` | Stable identifier for this tool invocation. Correlates with the matching `tool:end` and any `tool:progress`. Falls back to `tu-XXXX` when the model didn't supply an id (`src/agent/loop.ts:125-127`). |
 | `toolName` | `string` | Name of the tool as registered on the agent. |
-| `input` | `unknown` | Best-effort parsed JSON args. Falls back to `{}` if `JSON.parse` of the model's `arguments` string failed (`src/agent/loop.ts:325-329`). |
+| `input` | `unknown` | Best-effort parsed JSON args. Falls back to `{}` if `JSON.parse` of the model's `arguments` string failed, in which case the call ends with a tool error without running (`src/agent/loop.ts:325-329`). |
 | `display` | `EventDisplay \| undefined` | Resolved display payload from the tool's `start` hook, if any. |
 | `startedAt` | `number` | Wall-clock epoch ms when the event was emitted. |
 
@@ -460,7 +460,7 @@ Source: `src/agent/events.ts:246-267`. Distinguished from the success variant by
 | `endedAt` | `number` | Wall-clock epoch ms when this `tool:end` was emitted. |
 | `elapsedMs` | `number` | `endedAt - startedAt`. |
 
-A `tool:end` error fires when: (a) the tool was not registered with the agent (`'tool "X" is not registered with this agent'`), (b) `inputSchema.parse` threw, or (c) `Tool.execute` threw / returned `{ error }` (`src/agent/loop.ts:341-352`).
+A `tool:end` error fires when: (a) the tool was not registered with the agent (`'tool "X" is not registered with this agent'`), (b) the arguments weren't valid JSON or failed `inputSchema` validation, or (c) `Tool.execute` threw / returned `{ error }` or its result couldn't be serialized (`src/agent/loop.ts:341-352`).
 
 ### `retry`
 
@@ -619,7 +619,7 @@ When an `Agent` is invoked as a tool, the wrapper `execute` (`src/agent/Agent.ts
 
 | Source | Resulting events | Terminal `stopReason` | Session persisted? |
 | --- | --- | --- | --- |
-| Tool throws / `inputSchema.parse` fails / unknown tool | `tool:end` (error variant); loop continues | `done` (or other) | yes |
+| Tool throws / arguments invalid or fail `inputSchema` validation / unknown tool | `tool:end` (error variant); loop continues | `done` (or other) | yes |
 | Retryable failure before any `message:delta`, with budget remaining | `retry` × N then normal `message:delta` / `message` (turn ultimately succeeds) | `done` (or other) | yes |
 | Retryable failure before any `message:delta`, budget exhausted | `retry` × (N − 1) then `error`; loop breaks | `error` | no |
 | Provider returns `error` chunk after a `message:delta` | `error`; loop breaks (not retried — outside the retry window) | `error` | no |
