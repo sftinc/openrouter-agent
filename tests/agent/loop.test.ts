@@ -1800,6 +1800,23 @@ describe("Result.messages trim", () => {
   });
 });
 
+test("a tool call without an id gets one id everywhere", async () => {
+  const cfg = mkConfig({ tools: [echoTool()] });
+  (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+    mockStream(mockChunks({
+      content: null,
+      finish_reason: "tool_calls",
+      tool_calls: [{ id: undefined as any, type: "function", function: { name: "echo", arguments: "{}" } }],
+    })));
+  const events: AgentEvent[] = [];
+  await runLoop(cfg, "hi", {}, collect(events));
+  const msgs = endOf(events).messages;
+  const id = msgs.find((m: any) => m.role === "assistant" && m.tool_calls)!.tool_calls![0].id;
+  expect(id).toMatch(/^call_/);
+  expect(msgs.find((m: any) => m.role === "tool")!.tool_call_id).toBe(id);
+  expect((events.find((e) => e.type === "tool:start") as any).toolUseId).toBe(id);
+});
+
 describe("cut-off turns", () => {
   async function runCutOff(content: string | null, finish_reason: string) {
     const store = new InMemorySessionStore();

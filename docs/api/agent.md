@@ -407,7 +407,7 @@ Source: `src/agent/events.ts:158-173`. Fires when a tool invocation begins.
 | --- | --- | --- |
 | `type` | `"tool:start"` | Discriminator. |
 | `runId` | `string` | Run id this tool call belongs to. |
-| `toolUseId` | `string` | Stable identifier for this tool invocation. Correlates with the matching `tool:end` and any `tool:progress`. Falls back to `tu-XXXX` when the model didn't supply an id (`src/agent/loop.ts:125-127`). |
+| `toolUseId` | `string` | Stable identifier for this tool invocation. Correlates with the matching `tool:end` and any `tool:progress`. Falls back to a generated `call_…` id when the model didn't supply one; the same id is on the assistant message's tool call and the tool message. |
 | `toolName` | `string` | Name of the tool as registered on the agent. |
 | `input` | `unknown` | Best-effort parsed JSON args. Falls back to `{}` if `JSON.parse` of the model's `arguments` string failed, in which case the call ends with a tool error without running (`src/agent/loop.ts:325-329`). |
 | `display` | `EventDisplay \| undefined` | Resolved display payload from the tool's `start` hook, if any. |
@@ -643,7 +643,6 @@ The following are not exported from the package but document the loop's behavior
 | --- | --- | --- |
 | `FINISH_REASON_TO_STOP` | `src/agent/loop.ts:31-35` | Maps OpenRouter `finish_reason` (`stop`/`length`/`content_filter`) to internal `stopReason`. `tool_calls` is intentionally absent — the loop continues on tool calls. |
 | `newRunId()` | `src/agent/loop.ts:114-116` | Generates `run-XXXX` ids for events. |
-| `newToolUseId(fallback)` | `src/agent/loop.ts:125-127` | Prefers the model's `tool_call.id`; falls back to `tu-XXXX` when missing/empty. |
 | `zeroUsage()` | `src/agent/loop.ts:134-136` | Zero-initialized `Usage` accumulator. |
 | `addUsage(a, b)` | `src/agent/loop.ts:148-161` | Accumulates token/cost totals across turns. `cost` becomes `undefined` when both sides contribute zero (avoids spurious `0`). |
 | `normalizeToolResult(raw)` | `src/agent/loop.ts:177-192` | Coerces a tool's raw return into `{ content }` / `{ error }` shape. Accepts bare strings, `{ error: string }`, `{ content }`, or anything else (treated as opaque content). |

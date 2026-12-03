@@ -187,17 +187,6 @@ function newRunId(): string {
 }
 
 /**
- * Resolve a tool-use id, preferring the id supplied by the model and
- * falling back to a generated `tu-` prefixed one when missing or empty.
- *
- * @param fallback The id from the model's `tool_call.id`. May be empty.
- * @returns A non-empty stable identifier for one tool invocation.
- */
-function newToolUseId(fallback: string): string {
-  return fallback || generateId("tu-");
-}
-
-/**
  * Construct a zero-initialized {@link Usage} accumulator.
  *
  * @returns A `Usage` with all token counts at `0` and no optional fields.
@@ -394,7 +383,7 @@ async function executeToolCall(
   runId: string,
   emit: EventEmit
 ): Promise<{ message: Message; metadata?: Record<string, unknown> }> {
-  const toolUseId = newToolUseId(toolCall.id);
+  const toolUseId = toolCall.id;
   const toolName = toolCall.function.name;
   const tool = toolByName.get(toolName);
   const toolStartedAt = Date.now();
@@ -657,7 +646,7 @@ function assembleToolCalls(buf: Map<number, ToolCallDelta>): ToolCall[] {
   for (const i of indices) {
     const d = buf.get(i)!;
     out.push({
-      id: d.id ?? "",
+      id: d.id || generateId("call_"),
       type: d.type ?? "function",
       function: {
         name: d.function?.name ?? "",
