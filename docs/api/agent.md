@@ -481,7 +481,7 @@ Triggers (all must satisfy `isRetryable`, the per-turn retry budget must have re
 - Transport-level errors before headers (DNS, ECONNRESET, ECONNREFUSED, ETIMEDOUT, TLS).
 - `StreamTruncatedError` (stream ends without `[DONE]` / terminal `finish_reason`) raised from the SSE consumer.
 - `IdleTimeoutError` (no chunk within `idleTimeoutMs`) raised from the SSE consumer.
-- Mid-stream `chunk.error` or `finish_reason: "error"` seen before any `message:delta` has been emitted (translated by the loop into a synthetic retryable error).
+- Mid-stream `chunk.error` or `finish_reason: "error"` seen before any `message:delta` has been emitted, when its `code` is retryable (see `defaultIsRetryable`) or missing (translated by the loop into a synthetic retryable error). A non-retryable code such as `400` or `401` ends the run at once with that code and message.
 
 `AbortError` is **never** retryable. An abort during the backoff sleep gives up immediately and surfaces via the existing aborted path (`stopReason: "aborted"`, no `error` event, no `retry` event for the give-up).
 

@@ -7,7 +7,7 @@ import { Agent } from "../../src/agent/Agent.js";
 import { Tool } from "../../src/tool/Tool.js";
 import type { ToolDeps } from "../../src/tool/index.js";
 import { InMemorySessionStore, type SessionStore } from "../../src/session/index.js";
-import type { CompletionChunk } from "../../src/openrouter/index.js";
+import { OpenRouterError, type CompletionChunk } from "../../src/openrouter/index.js";
 import type { ToolCall, Usage } from "../../src/types/index.js";
 import {
   mockCompletionChunks,
@@ -1597,6 +1597,46 @@ describe("runLoop — retry behavior", () => {
     expect(retryEvents).toHaveLength(1);
     expect(calls).toBe(2);
   });
+
+  // documented shape: top-level error plus a choice finishing "error"; code undefined -> bare finish_reason "error"
+  const errorChunk = (code?: number) => ({
+    id: "gen-e", object: "chat.completion.chunk", created: 1, model: "m",
+    choices: [{ finish_reason: "error", native_finish_reason: "error", delta: {} }],
+    ...(code === undefined ? {} : { error: { code, message: `provider said ${code}` } }),
+  }) as unknown as CompletionChunk;
+
+  test.each([[400, 1, false], [503, 2, true], [undefined, 2, true]])("mid-stream error code %s: %s call(s)", async (code, calls, retried) => {
+    let n = 0;
+    const config = buildBaseConfig({ openrouter: { completeStream: () => (++n === 1 ? mockStream([errorChunk(code)]) : mockStream(mockChunks({ content: "hi" }))) } as any });
+    const events: AgentEvent[] = [];
+    await runLoop(config, "x", { retry: { maxAttempts: 3, initialDelayMs: 0, maxDelayMs: 0 } }, (e) => events.push(e));
+    expect(n).toBe(calls);
+    expect(events.some((e) => e.type === "retry")).toBe(retried);
+    if (code === 400) expect(endOf(events).error).toMatchObject({ code: 400, message: "provider said 400" });
+  });
+
+  test.each([[400, 400, "provider said 400"], [undefined, 502, "Unknown error from provider"]])(
+    "deps.complete rejects on a mid-stream error (code %s)", async (code, expectedCode, expectedMessage) => {
+      let caught: unknown;
+      const ask = new Tool({
+        name: "ask", description: "a", inputSchema: z.object({}),
+        execute: async (_a, deps) => {
+          try { await deps.complete([{ role: "user", content: "q" }]); } catch (e) { caught = e; }
+          return "ok";
+        },
+      });
+      const askCall = { id: "c1", type: "function" as const, function: { name: "ask", arguments: "{}" } };
+      let n = 0;
+      const completeStream = () => {
+        n++;
+        if (n === 1) return mockStream(mockChunks({ tool_calls: [askCall] }));
+        if (n === 2) return mockStream([errorChunk(code)]);
+        return mockStream(mockChunks({ content: "done" }));
+      };
+      await runLoop(mkConfig({ tools: [ask], openrouter: { completeStream } as any }), "go", {}, () => {});
+      expect(caught).toBeInstanceOf(OpenRouterError);
+      expect(caught).toMatchObject({ code: expectedCode, message: expectedMessage });
+    });
 
   test("emits exactly one error event when budget is exhausted (no retry event for give-up)", async () => {
     const config = buildBaseConfig({

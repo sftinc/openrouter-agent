@@ -80,6 +80,10 @@ export interface ToolDeps {
    * @returns The completion's `content` (or `null` on tool-only turns),
    *   {@link Usage} accounting, any `tool_calls` the model produced, and
    *   any `annotations` such as URL citations.
+   * @throws OpenRouterError When the provider reports an error mid-stream:
+   *   the provider's `code`, `message` and `metadata`, or code `502` with
+   *   "Unknown error from provider" for a bare `finish_reason: "error"`. The
+   *   call is not retried, and its usage is still logged.
    */
   complete: (
     messages: Message[],

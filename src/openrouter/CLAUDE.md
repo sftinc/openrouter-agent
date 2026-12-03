@@ -20,7 +20,7 @@ All of it is in `retry.ts`: `withRetry`, `computeBackoffDelay`, `createRetryBudg
 - **This folder retries only the connection stage.** `Transport.fetchWithRetry` wraps the `fetch` call, so it covers non-2xx responses and fetch rejections. `StreamTruncatedError` and `IdleTimeoutError` raised mid-stream leave `chat.complete` and `chat.completeStream` unretried.
 - **Mid-stream retry belongs to `src/agent/loop.ts`**, which wraps the whole stream in its own `withRetry` and passes its `retryBudget` in through `RequestOptions`. Both layers spend the same budget, so attempts don't multiply. Keep accepting a caller's budget.
 - Backoff is exponential with full jitter. `Retry-After` is a floor, and the result is capped again at `maxDelayMs`.
-- `defaultIsRetryable` returns false for `AbortError` and for an `OpenRouterError` whose status is not 408, 429, 500, 502, 503 or 504. Every other `Error` is retryable, including a `TypeError` from `fetch` and a JSON parse error from a bad SSE frame.
+- `defaultIsRetryable` returns false for `AbortError` and for an `OpenRouterError` whose status is not 408, 429, 500, 502, 503 or 504. A `RetryableProviderError` follows the same rule on its `code` (retried when it has none). Every other `Error` is retryable, including a `TypeError` from `fetch` and a JSON parse error from a bad SSE frame.
 
 ## Hazards
 

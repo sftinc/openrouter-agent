@@ -1119,7 +1119,7 @@ Returns `true` for:
 - Any `Error` with no `code` and that is **not** an `AbortError` (treated as a network-level failure: ECONNRESET, ECONNREFUSED, ETIMEDOUT, DNS, TLS).
 - `StreamTruncatedError`.
 - `IdleTimeoutError`.
-- The internal `RetryableProviderError` synthesized by the loop from a mid-stream `chunk.error` or `finish_reason: "error"` that occurred before any `message:delta` was emitted.
+- The internal `RetryableProviderError` synthesized by the loop from a mid-stream `chunk.error` or `finish_reason: "error"` that occurred before any `message:delta` was emitted, when its `code` is one of the retryable statuses above or absent. With any other code (`400`, `401`, `402`, `403`, ...) it returns `false`.
 
 Returns `false` for:
 - `AbortError` (always — user cancellation).
@@ -1168,7 +1168,7 @@ class IdleTimeoutError extends Error {
 
 ### `RetryableProviderError`
 
-Synthetic error class the agent loop throws to mark a mid-stream provider error (`chunk.error` or `finish_reason: "error"`) as retryable. Only the loop emits this; outside callers should treat it the same as any provider-side error. Source: `src/openrouter/retry.ts:363-382`. Re-exported from the package root.
+Synthetic error class the agent loop throws to mark a mid-stream provider error (`chunk.error` or `finish_reason: "error"`) as retryable when its `code` is retryable or missing. Only the loop emits this; outside callers should treat it the same as any provider-side error. Source: `src/openrouter/retry.ts:367-386`. Re-exported from the package root.
 
 ```ts
 class RetryableProviderError extends Error {
@@ -1183,7 +1183,7 @@ class RetryableProviderError extends Error {
 | `code` | `number \| undefined` | Provider-supplied error code (typically HTTP-style). |
 | `metadata` | `Record<string, unknown> \| undefined` | Provider metadata, when available. |
 
-`defaultIsRetryable` returns `true` for this error.
+`defaultIsRetryable` returns `true` for this error when `code` is `undefined` or one of `408`, `429`, `500`, `502`, `503`, `504`, and `false` otherwise.
 
 ### `RequestOptions`
 

@@ -13,6 +13,7 @@ import type {
   CompletionChunk,
   EmbedRequest,
   EmbedResponse,
+  ErrorResponse,
   LLMConfig,
   OpenRouterTool,
   RequestOptions,
@@ -20,6 +21,7 @@ import type {
   TranscriptionRequest,
   TranscriptionResponse,
 } from "../openrouter/index.js";
+import { OpenRouterError } from "../openrouter/index.js";
 import type { ToolCall } from "../types/index.js";
 import type { Tool } from "../tool/Tool.js";
 import type { ToolDeps, ToolResult } from "../tool/types.js";
@@ -707,8 +709,9 @@ function assembleToolCalls(buf: Map<number, ToolCallDelta>): ToolCall[] {
  *     - Stream a completion, accumulating content and tool-call deltas.
  *     - Emit `message:delta` per text chunk and a final `message` for the
  *       assembled assistant message.
- *     - On per-chunk error or finish_reason `"error"`: terminate with
- *       `stopReason: "error"`.
+ *     - On a chunk-level, choice-level or finish_reason `"error"`: terminate with
+ *       `stopReason: "error"`. Before the first content delta it is retried
+ *       first, unless its code can't succeed on a retry (400, 401, ...).
  *     - On finish_reason `"length"` or `"content_filter"` (a cut-off turn):
  *       drop the turn's tool calls (they would never be answered), save the
  *       assistant message without them, and terminate with that reason via
@@ -839,6 +842,8 @@ export async function runLoop(
       const toolBuf = new Map<number, ToolCallDelta>();
       let u: Usage | undefined;
       let genId: string | null = null;
+      let streamError: ErrorResponse | undefined;
+      let errored = false;
       try {
         for await (const chunk of config.openrouter.completeStream(
           {
@@ -851,8 +856,11 @@ export async function runLoop(
         )) {
           if (!genId && chunk.id) genId = chunk.id;
           if (chunk.usage) u = chunk.usage;
-          const sc = chunk.choices[0];
+          streamError = chunk.error ?? streamError;
+          const sc = chunk.choices?.[0];
           if (!sc) continue;
+          streamError = sc.error ?? streamError;
+          if (sc.finish_reason === "error") errored = true;
           if (typeof sc.delta.content === "string") content += sc.delta.content;
           if (sc.delta.tool_calls) {
             for (const d of sc.delta.tool_calls) mergeToolCallDelta(toolBuf, d);
@@ -873,6 +881,13 @@ export async function runLoop(
             usage: u,
           });
         }
+      }
+      if (streamError || errored) {
+        throw new OpenRouterError({
+          code: streamError?.code ?? 502,
+          message: streamError?.message ?? "Unknown error from provider",
+          metadata: streamError?.metadata,
+        });
       }
       const tool_calls = assembleToolCalls(toolBuf);
       return {
@@ -1004,7 +1019,14 @@ export async function runLoop(
             if (!generationId && chunk.id) generationId = chunk.id;
             if (chunk.usage) turnUsage = chunk.usage;
 
-            const sc = chunk.choices[0];
+            if (chunk.error) {
+              turnError = {
+                code: chunk.error.code,
+                message: chunk.error.message,
+                metadata: chunk.error.metadata,
+              };
+            }
+            const sc = chunk.choices?.[0];
             if (!sc) continue;
 
             if (typeof sc.delta.content === "string" && sc.delta.content.length > 0) {

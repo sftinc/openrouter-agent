@@ -58,6 +58,7 @@ const RETRYABLE_STATUS = new Set<number>([408, 429, 500, 502, 503, 504])
  * Returns `true` for:
  *   - {@link OpenRouterError} whose `code` is `408`, `429`, `500`, `502`,
  *     `503`, or `504`.
+ *   - {@link RetryableProviderError} with one of those codes or no `code`.
  *   - Any `Error` with no `code` and `name !== "AbortError"` (treated as
  *     network-level: ECONNRESET, ECONNREFUSED, ETIMEDOUT, DNS, TLS).
  *   - {@link StreamTruncatedError}.
@@ -91,8 +92,9 @@ export function defaultIsRetryable(err: unknown): boolean {
 	if (err.name === 'AbortError') return false
 	if (err instanceof StreamTruncatedError) return true
 	if (err instanceof IdleTimeoutError) return true
-	if (err instanceof RetryableProviderError) return true
-	if (err instanceof OpenRouterError) return RETRYABLE_STATUS.has(err.code)
+	if (err instanceof RetryableProviderError || err instanceof OpenRouterError) {
+		return err.code == null || RETRYABLE_STATUS.has(err.code)
+	}
 	return true
 }
 
@@ -358,7 +360,9 @@ export async function withRetry<T>(
  * Synthetic error class the agent loop throws to mark a mid-stream provider
  * error (`chunk.error` or `finish_reason: "error"`) as retryable. Only the
  * loop emits this; outside callers should treat it the same as any
- * provider-side error.
+ * provider-side error. {@link defaultIsRetryable} retries it only when `code`
+ * is missing or a retryable status; a code such as `400` or `401` can't
+ * succeed on a retry.
  */
 export class RetryableProviderError extends Error {
 	/** Discriminator (`Error.name`). */
