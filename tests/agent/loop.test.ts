@@ -108,6 +108,17 @@ function collect(events: AgentEvent[]): (ev: AgentEvent) => void {
   return (ev) => { events.push(ev); };
 }
 
+/** The `agent:end` event's result; `runLoop` resolves to void, so tests read it here. */
+function endOf(events: AgentEvent[]) {
+  return (events.find((e) => e.type === "agent:end") as Extract<AgentEvent, { type: "agent:end" }>).result;
+}
+
+function echoTool(execute = vi.fn(async () => "ran")) {
+  return new Tool({ name: "echo", description: "e", inputSchema: z.object({}), execute });
+}
+
+const echoCall = { id: "c1", type: "function" as const, function: { name: "echo", arguments: "{}" } };
+
 describe("runLoop", () => {
   test("single-turn no-tool run returns done", async () => {
     const events: AgentEvent[] = [];
@@ -1666,5 +1677,41 @@ describe("Result.messages trim", () => {
     expect(result.messages.length).toBe(2);
     expect(result.messages[0]).toMatchObject({ role: "user", content: "hello" });
     expect(result.messages[1]).toMatchObject({ role: "assistant", content: "hi back" });
+  });
+});
+
+describe("cut-off turns", () => {
+  async function runCutOff(content: string | null, finish_reason: string) {
+    const store = new InMemorySessionStore();
+    const cfg = mkConfig({ tools: [echoTool()], sessionStore: store });
+    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+      mockStream(mockChunks({ content, finish_reason, tool_calls: [echoCall] })));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", { sessionId: "s1" }, collect(events));
+    return { store, events };
+  }
+
+  test.each(["length", "content_filter"])("(a) a %s turn with tool calls is saved without them", async (finish_reason) => {
+    const { store, events } = await runCutOff("partial", finish_reason);
+    expect(endOf(events).stopReason).toBe(finish_reason);
+    expect(events.some((e) => e.type === "tool:start")).toBe(false);
+    expect(events.some((e) => e.type === "message")).toBe(true);
+    expect((await store.get("s1"))!.messages.at(-1)).toEqual({ role: "assistant", content: "partial" });
+  });
+
+  test("(b) an empty cut-off turn is saved as content: null", async () => {
+    const { store } = await runCutOff(null, "length");
+    expect((await store.get("s1"))!.messages.at(-1)).toEqual({ role: "assistant", content: null });
+  });
+
+  test("(c) a stop turn with tool calls runs the tools", async () => {
+    const execute = vi.fn(async () => "ran");
+    const cfg = mkConfig({ tools: [echoTool(execute)] });
+    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+      mockStream(mockChunks({ content: null, finish_reason: "stop", tool_calls: [echoCall] })));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", {}, collect(events));
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(endOf(events).stopReason).toBe("done");
   });
 });

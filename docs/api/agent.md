@@ -561,11 +561,12 @@ Source: `src/agent/loop.ts:579-805`. `runLoop` is the lower-level driver behind 
    - If `signal.aborted`, set `stopReason = "aborted"` and break.
    - Stream a completion (`config.openrouter.completeStream`). Per-chunk: accumulate text, emit `message:delta` per non-empty content, merge tool-call deltas into the per-index buffer, capture `finish_reason` and any chunk error.
    - On thrown stream error: if aborted, `stopReason = "aborted"`; otherwise `stopReason = "error"`, emit `error`, break.
-   - Append the assembled assistant message and emit `message`.
+   - If `finish_reason` is `length` or `content_filter` (a cut-off turn), drop the turn's tool calls: they may be truncated and would never be answered.
+   - Append the assembled assistant message and emit `message` (`message:preamble` when it has tool calls).
    - On chunk-level error or `finish_reason === "error"`: `stopReason = "error"`, emit `error`, break.
-   - On clean `finish_reason` (`stop` → `done`, `length` → `length`, `content_filter` → `content_filter`): set the mapped `stopReason`, break.
+   - On a cut-off turn (`length` → `length`, `content_filter` → `content_filter`): set the mapped `stopReason`, break. The saved assistant message has no `tool_calls`.
    - If no tool calls: `stopReason = "done"`, break.
-   - Otherwise dispatch each tool call sequentially via `executeToolCall`, append `role: "tool"` messages, continue.
+   - Otherwise dispatch each tool call sequentially via `executeToolCall`, append `role: "tool"` messages, continue. This includes a `stop` turn that carries tool calls.
 5. **Loop fall-through** — if the loop exited without setting `stopReason`, set `"max_turns"` (`src/agent/loop.ts:772`).
 6. **Transactional persistence** — only on a clean terminal stop reason (`done`, `max_turns`, `length`, `content_filter`) is the conversation written back to the session store. On `error` or `aborted` the session is left exactly as it was, so the client can safely retry with the same input (`src/agent/loop.ts:777-784`).
 7. **`agent:end`** — emitted last with the final `Result`, including the run's `runId`, `content` (last assistant text), full `messages` produced this run, `stopReason`, accumulated `usage`, the per-call `usageLog` breakdown (with subagent invocations rolled up as single `"agent"` entries; use `flattenUsageLog` to recurse), every observed `generationIds`, and `error?` (only when `stopReason === "error"`).

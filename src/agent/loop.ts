@@ -38,10 +38,11 @@ import type { CacheConfig } from "./applyCacheControl.js";
 import { applyCacheControl } from "./applyCacheControl.js";
 
 /**
- * Mapping from OpenRouter `finish_reason` values that indicate a clean,
- * non-tool-call termination to our internal {@link Result.stopReason}. The
- * `tool_calls` finish reason is intentionally absent: when tool calls are
- * present the loop continues for another turn rather than stopping.
+ * Mapping from OpenRouter `finish_reason` values to our internal
+ * {@link Result.stopReason}. The loop looks up only the cut-off reasons
+ * (`length`, `content_filter`) here; a `stop` turn ends the run as `done` only
+ * when it has no tool calls. The `tool_calls` finish reason is intentionally
+ * absent: when tool calls are present the loop continues for another turn.
  */
 const FINISH_REASON_TO_STOP: Record<string, Result["stopReason"]> = {
   stop: "done",
@@ -652,10 +653,14 @@ function assembleToolCalls(buf: Map<number, ToolCallDelta>): ToolCall[] {
  *       assembled assistant message.
  *     - On per-chunk error or finish_reason `"error"`: terminate with
  *       `stopReason: "error"`.
- *     - On clean finish_reason mapped via {@link FINISH_REASON_TO_STOP}:
- *       terminate with that reason.
- *     - Otherwise dispatch each tool call via {@link executeToolCall},
- *       append the tool messages, and continue.
+ *     - On finish_reason `"length"` or `"content_filter"` (a cut-off turn):
+ *       drop the turn's tool calls (they would never be answered), save the
+ *       assistant message without them, and terminate with that reason via
+ *       {@link FINISH_REASON_TO_STOP}.
+ *     - If there are no tool calls: terminate with `"done"`.
+ *     - Otherwise (including finish_reason `"stop"` with tool calls) dispatch
+ *       each tool call via {@link executeToolCall}, append the tool messages,
+ *       and continue.
  *  4. If the loop exits without setting `stopReason`, terminate with
  *     `"max_turns"`.
  *  5. On a clean stop reason (`done` / `max_turns` / `length` /
@@ -1012,7 +1017,9 @@ export async function runLoop(
       }
     }
 
-    const assembledToolCalls = assembleToolCalls(toolCallBuf);
+    // A cut-off turn's tool calls may be truncated and will never be answered, so drop them.
+    const cutOff = finishReason === "length" || finishReason === "content_filter";
+    const assembledToolCalls = cutOff ? [] : assembleToolCalls(toolCallBuf);
     const hasToolCalls = assembledToolCalls.length > 0;
     const assistantMsg: Message = {
       role: "assistant",
@@ -1040,9 +1047,8 @@ export async function runLoop(
       break;
     }
 
-    const mapped = FINISH_REASON_TO_STOP[finishReason ?? ""];
-    if (mapped) {
-      stopReason = mapped;
+    if (cutOff) {
+      stopReason = FINISH_REASON_TO_STOP[finishReason!]!;
       break;
     }
 
