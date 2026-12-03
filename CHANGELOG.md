@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0](https://github.com/sftinc/openrouter-agent/compare/v1.6.1...v1.7.0) (2026-12-03)
+
+
+### Fixed
+
+* **agent:** call the retry display hook ([e9797da](https://github.com/sftinc/openrouter-agent/commit/e9797da20b29cd49dc60c60c1c04a416da2cc2d8))
+* **agent:** don't report an earlier run's answer as this run's content ([edacbda](https://github.com/sftinc/openrouter-agent/commit/edacbda831190e547c7f7e7622fbbbb790dbae1b))
+* **agent:** end the run with an error when a tool schema can't be converted ([5842579](https://github.com/sftinc/openrouter-agent/commit/5842579b339d47e94492ad094a2f9f1baa0d71e0))
+* **agent:** end the run with an error when the session store fails ([0b44373](https://github.com/sftinc/openrouter-agent/commit/0b4437354db5f99a559f355a148c70fb3fd6ab7b))
+* **agent:** give a tool call without an id one id everywhere ([bb2e7a5](https://github.com/sftinc/openrouter-agent/commit/bb2e7a5d45ca184f9d69635b24284eab8477617a))
+* **agent:** never save unanswered tool calls from a cut-off turn ([018a32c](https://github.com/sftinc/openrouter-agent/commit/018a32c6637550827ab27af8f6cbe4b36188e788))
+* **agent:** read OpenRouter's top-level stream error and stop retrying ones that can't succeed ([aff010c](https://github.com/sftinc/openrouter-agent/commit/aff010ca16d372310932ccf46d56cdf2c1b42ffc))
+* **agent:** report malformed tool arguments to the model instead of running the tool with {} ([494d92c](https://github.com/sftinc/openrouter-agent/commit/494d92c925250f5d7e2646a2a353d6a5dbf4b5be))
+* **agent:** send a sub-agent's structured arguments as JSON ([0f1c4ac](https://github.com/sftinc/openrouter-agent/commit/0f1c4acd605483971ed72c9cd83f87cfa6b25a6e))
+* **agent:** share the session lock between agents that share a store ([7a8778f](https://github.com/sftinc/openrouter-agent/commit/7a8778f6679b58e64e8486b5afd624eb914f6730))
+* **agent:** stop a tool batch as soon as the run is aborted ([a23cc99](https://github.com/sftinc/openrouter-agent/commit/a23cc996f504570e8221003afae97b81391c1535))
+* **agent:** turn an unserializable tool result into a tool error ([dcc2791](https://github.com/sftinc/openrouter-agent/commit/dcc27912e0d34ed05682be4df2ca1cc07059937e))
+* **helpers:** cancel the body when a readEventStream consumer stops early ([227b8bf](https://github.com/sftinc/openrouter-agent/commit/227b8bfec1ebc41f725f0883b5c9c93e3e019f39))
+* **helpers:** don't send a server error's message to the NDJSON client ([fb2f0c2](https://github.com/sftinc/openrouter-agent/commit/fb2f0c2685715a7d81f0c161359a7f83ef093079))
+* **lib:** send "null" when a tool returns nothing ([396e8b1](https://github.com/sftinc/openrouter-agent/commit/396e8b16a873cdef089f3cf6aa8e8910a29d5f96))
+* **openrouter:** apply idleTimeoutMs from agent, run and per-call retry config ([bb95f03](https://github.com/sftinc/openrouter-agent/commit/bb95f030a790124a080533e630febb2c8547f572))
+* **openrouter:** log error responses only under OPENROUTER_DEBUG ([b05e67d](https://github.com/sftinc/openrouter-agent/commit/b05e67d6a211c81a52320f8911c48a827b5b1ae8))
+* **openrouter:** report a provider error that ends the stream in chat.complete() ([8d9d5f4](https://github.com/sftinc/openrouter-agent/commit/8d9d5f4b58783fb8ab65f51edd0d785bf531749b))
+* **openrouter:** retry HTTP 524 and 529 ([0a31d34](https://github.com/sftinc/openrouter-agent/commit/0a31d345dbcb99f2af90e68676fd237fdcc4d4ef))
+* **openrouter:** throw when embeddings or transcriptions return an error body ([9204975](https://github.com/sftinc/openrouter-agent/commit/9204975d4c31491237db1c76e95ca1d12ea67a9c))
+* **openrouter:** treat an undefined request field as not set ([6fc74f7](https://github.com/sftinc/openrouter-agent/commit/6fc74f73dce7e5c0104b54e88fc2a6aa97479b23))
+* **session:** free expired sessions when writing to InMemorySessionStore ([b989531](https://github.com/sftinc/openrouter-agent/commit/b989531786e77cb05927a4cc888b6e523f2a1bfa))
+* **tool:** deprecate the never-called progress display hook ([21dece2](https://github.com/sftinc/openrouter-agent/commit/21dece2110e1d61b4d91f68ebd678e5a8b5971ff))
+* **tool:** describe tool arguments from the schema's input side ([f578748](https://github.com/sftinc/openrouter-agent/commit/f578748dc569c4a995725c050e467f53e7a1d830))
+* **tool:** give display hooks the validated arguments ([9d0cfda](https://github.com/sftinc/openrouter-agent/commit/9d0cfda977039619c17e62223ac579a3778e2f0a))
+
 ## [1.6.1](https://github.com/sftinc/openrouter-agent/compare/v1.6.0...v1.6.1) (2026-12-03)
 
 
