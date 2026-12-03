@@ -252,7 +252,7 @@ The wire format is one JSON object per line, terminated with `\n`. Both response
 
 | Origin | `runId` | When |
 | --- | --- | --- |
-| `serializeEventsAsNDJSON` | `"server"` | Source `AsyncIterable` throws during iteration. |
+| `serializeEventsAsNDJSON` | `"server"` | Source `AsyncIterable` throws during iteration. The message is `"internal error"`; the real error is logged with `console.error`. |
 | `readEventStream` | `"client"` | A non-blank line fails `JSON.parse`. |
 
 ### `serializeEvent(event)`
@@ -292,9 +292,9 @@ const line = serializeEvent({ type: "message:delta", runId: "r1", content: "hi" 
 
 ### `serializeEventsAsNDJSON(source)`
 
-Source: `src/helpers/ndjson.ts:54`.
+Source: `src/helpers/ndjson.ts:56`.
 
-Convert an event stream into NDJSON-framed text lines. Each yielded string ends with `\n`. **Does not re-throw** if `source` throws mid-iteration; instead yields a synthetic `{ type: "error", runId: "server", error: { message } }` line and completes normally.
+Convert an event stream into NDJSON-framed text lines. Each yielded string ends with `\n`. **Does not re-throw** if `source` throws mid-iteration; instead yields a synthetic `{ type: "error", runId: "server", error: { message: "internal error" } }` line and completes normally. The real error is written to `console.error` on the server and never sent to the client.
 
 **Signature**
 
@@ -330,7 +330,7 @@ for await (const line of serializeEventsAsNDJSON(agent.run("hello"))) {
 
 ### `readEventStream(body)`
 
-Source: `src/helpers/ndjson.ts:98`.
+Source: `src/helpers/ndjson.ts:100`.
 
 Parse an NDJSON byte stream back into `AgentEvent`s. Splits on `\n`, skips blank/whitespace-only lines, and parses each remaining line with `JSON.parse`. Lines that fail to parse yield a synthetic `{ type: "error", runId: "client", error: { message } }` event so a single malformed line never aborts iteration. Uses `TextDecoder` with `{ stream: true }` so multi-byte characters spanning chunk boundaries are handled correctly; any trailing partial line is parsed at end-of-stream if non-blank. If the consumer stops early (`break`, `return()`, or a throw in the loop body), the body is cancelled and released, so the connection is freed and `body` is no longer locked.
 

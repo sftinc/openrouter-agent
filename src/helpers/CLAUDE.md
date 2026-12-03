@@ -6,7 +6,7 @@ Browser clients decode it by hand (see `examples/full-demo/public/chat.js`), so 
 
 - One `JSON.stringify(event)` per line, each ending in `\n`.
 - Default headers: `Content-Type: application/x-ndjson`, `Cache-Control: no-cache`, `X-Accel-Buffering: no`. Caller headers win.
-- **When the source throws**, `serializeEventsAsNDJSON` writes one last line `{ type: "error", runId: "server", error: { message } }` and ends without rethrowing.
+- **When the source throws**, `serializeEventsAsNDJSON` writes one last line `{ type: "error", runId: "server", error: { message: "internal error" } }`, logs the real error with `console.error`, and ends without rethrowing.
 - **When a line fails to parse**, `readEventStream` yields `{ type: "error", runId: "client", error: { message } }` and keeps going.
 - **When the consumer stops early**, `readEventStream` cancels the body and releases its reader in a `finally`, so the connection is freed.
 - These synthetic errors are not followed by `agent:end` and carry no `display`.

@@ -35,8 +35,10 @@ export function serializeEvent(event: AgentEvent): string {
 /**
  * Convert an {@link AgentEvent} stream into NDJSON text lines. Each yielded
  * string ends with `\n`. If `source` throws mid-iteration, yields a final
- * synthetic error line (`type: "error"`, `runId: "server"`) and completes
- * without re-throwing.
+ * synthetic error line (`type: "error"`, `runId: "server"`, message
+ * `"internal error"`) and completes without re-throwing. The real error is
+ * written to `console.error` on the server, never sent to the client, so
+ * internal details such as hostnames or upstream messages stay private.
  *
  * @param source Any `AsyncIterable<AgentEvent>` — typically an `AgentRun`
  *   handle returned from `agent.run(...)`.
@@ -59,11 +61,11 @@ export async function* serializeEventsAsNDJSON(
       yield serializeEvent(event) + "\n";
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    console.error("NDJSON stream failed:", err);
     const synthetic: AgentEvent = {
       type: "error",
       runId: "server",
-      error: { message },
+      error: { message: "internal error" },
     };
     yield serializeEvent(synthetic) + "\n";
   }

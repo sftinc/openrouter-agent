@@ -38,6 +38,17 @@ describe("serializeEvent", () => {
 });
 
 describe("serializeEventsAsNDJSON", () => {
+  test("a source throw sends \"internal error\" and logs the real error", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const boom = new Error("connect ECONNREFUSED 10.0.0.5");
+    async function* source(): AsyncIterable<AgentEvent> { throw boom; }
+    const lines: string[] = [];
+    for await (const l of serializeEventsAsNDJSON(source())) lines.push(l);
+    expect(JSON.parse(lines.at(-1)!).error.message).toBe("internal error");
+    expect(err.mock.calls.flat()).toContain(boom);
+    err.mockRestore();
+  });
+
   test("yields each event encoded with a trailing newline", async () => {
     const events: AgentEvent[] = [
       { type: "message:delta", runId: "r1", content: "a" },
@@ -51,6 +62,7 @@ describe("serializeEventsAsNDJSON", () => {
   });
 
   test("yields a synthetic error line if the source throws", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const events: AgentEvent[] = [
       { type: "message:delta", runId: "r1", content: "a" },
     ];
@@ -62,11 +74,13 @@ describe("serializeEventsAsNDJSON", () => {
     expect(last).toEqual({
       type: "error",
       runId: "server",
-      error: { message: "boom" },
+      error: { message: "internal error" },
     });
+    err.mockRestore();
   });
 
-  test("uses String(err) when the thrown value is not an Error", async () => {
+  test("sends \"internal error\" when the thrown value is not an Error", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const lines = await collect(
       serializeEventsAsNDJSON(throwingIter([], "non-error")),
     );
@@ -74,8 +88,10 @@ describe("serializeEventsAsNDJSON", () => {
     expect(JSON.parse(lines[0])).toEqual({
       type: "error",
       runId: "server",
-      error: { message: "non-error" },
+      error: { message: "internal error" },
     });
+    expect(err.mock.calls.flat()).toContain("non-error");
+    err.mockRestore();
   });
 });
 
