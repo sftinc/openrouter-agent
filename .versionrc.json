@@ -12,7 +12,5 @@
     { "type": "test", "hidden": true },
     { "type": "build", "hidden": true },
     { "type": "ci", "hidden": true }
-  ],
-  "commitAll": true,
-  "tagPrefix": "v"
+  ]
 }
