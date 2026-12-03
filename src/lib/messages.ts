@@ -28,9 +28,9 @@ import type { Message } from "../types/index.js";
  *   message is responding to. Must match exactly or the model will not be
  *   able to associate the result with its request.
  * @param output - The tool's return value. Strings are forwarded verbatim;
- *   anything else is JSON-stringified. `undefined` becomes the literal string
- *   `"undefined"` because `JSON.stringify(undefined)` returns `undefined` —
- *   prefer `null` if you need an explicit empty result.
+ *   anything else is JSON-stringified. Values JSON cannot represent (`undefined`,
+ *   functions, symbols) become the literal string `"null"`, so the tool message
+ *   always has string content.
  * @returns A {@link Message} with `role: "tool"`, the supplied
  *   `tool_call_id`, and the stringified `content`.
  *
@@ -44,7 +44,7 @@ export function buildToolResultMessage(toolCallId: string, output: unknown): Mes
   return {
     role: "tool",
     tool_call_id: toolCallId,
-    content: typeof output === "string" ? output : JSON.stringify(output),
+    content: typeof output === "string" ? output : (JSON.stringify(output) ?? "null"),
   };
 }
 

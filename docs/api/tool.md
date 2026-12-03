@@ -367,7 +367,7 @@ Unknown tool name (the model invented a tool not registered with the agent) is s
 
 After normalization:
 
-- **Success** — the loop builds a `role: "tool"` message via `buildToolResultMessage(toolCallId, content)` (`src/lib/messages.ts:43`). If `content` is a string it is sent verbatim; otherwise it is `JSON.stringify`'d (`src/lib/messages.ts:47`). A `tool:end` event (success variant) is emitted carrying the same content plus `metadata`.
+- **Success** — the loop builds a `role: "tool"` message via `buildToolResultMessage(toolCallId, content)` (`src/lib/messages.ts:43`). If `content` is a string it is sent verbatim; otherwise it is `JSON.stringify`'d (`src/lib/messages.ts:47`). A value JSON cannot represent (`undefined`, a function or a symbol) is sent as the string `"null"`, so the tool message always has string content. A `tool:end` event (success variant) is emitted carrying the same content plus `metadata`.
 - **Error** — the loop builds a `role: "tool"` message via `buildToolErrorMessage(toolCallId, error)` whose content is `` `Error: ${error}` `` (`src/lib/messages.ts:78`). A `tool:end` event (error variant) is emitted carrying `error` and `metadata`. The loop then continues so the model can recover; it does not abort the run.
 
 `metadata` is never written into the message sent back to the model; it is only attached to the corresponding `tool:end` `AgentEvent` (success or error variant).
@@ -396,7 +396,7 @@ Helpers that the tool layer collaborates with but that live elsewhere (and are *
 
 - `normalizeToolResult` (`src/agent/loop.ts:177`) — coerces arbitrary `execute` return values into the canonical `ToolResult` shape; see [Tool result coercion](#tool-result-coercion).
 - `resolveToolDisplay` (`src/agent/loop.ts:221+`) — calls the appropriate `ToolDisplayHooks` phase hook and merges its return with a base `{ title }`. Swallows hook errors.
-- `buildToolResultMessage(toolCallId, output)` (`src/lib/messages.ts:43`) — produces the `role: "tool"` message sent back to the model on success. JSON-stringifies non-string content.
+- `buildToolResultMessage(toolCallId, output)` (`src/lib/messages.ts:43`) — produces the `role: "tool"` message sent back to the model on success. JSON-stringifies non-string content; values JSON cannot represent (`undefined`, functions, symbols) become `"null"`.
 - `buildToolErrorMessage(toolCallId, error)` (`src/lib/messages.ts:74`) — produces the `role: "tool"` message sent back to the model on failure, prefixed with `Error: `.
 
 These are all internal to `src/agent/` and `src/lib/` and are deliberately not re-exported from `@sftinc/openrouter-agent`. Consumers should not depend on them.
