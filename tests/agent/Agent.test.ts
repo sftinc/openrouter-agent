@@ -1166,3 +1166,69 @@ describe('Agent — subagent display under concurrent parent runs', () => {
     expect(endB?.display?.content).toBe('BBB')
   })
 });
+
+describe('Agent — sub-agent input from structured arguments', () => {
+  let fetchSpy: ReturnType<typeof vi.spyOn>
+  let childRequests: { messages: { role: string; content: unknown }[] }[]
+
+  beforeEach(() => {
+    fetchSpy = vi.spyOn(globalThis, 'fetch')
+    process.env.OPENROUTER_API_KEY = 'sk-test'
+    childRequests = []
+  })
+
+  afterEach(() => {
+    fetchSpy.mockRestore()
+  })
+
+  // Parent calls the child once with `args` (as the raw tool-call arguments),
+  // then answers. A request without `tools` is the child's.
+  async function runParent(inputSchema: z.ZodType<any>, args: unknown) {
+    fetchSpy.mockImplementation(async (_input: unknown, init?: RequestInit) => {
+      const body = JSON.parse(init?.body as string)
+      if (!body.tools) {
+        childRequests.push(body)
+        return sseOfChunks(mockCompletionChunks({ id: 'gen-c', finish_reason: 'stop', content: 'child done' }))
+      }
+      if (body.messages.at(-1).role === 'tool') {
+        return sseOfChunks(mockCompletionChunks({ id: 'gen-p2', finish_reason: 'stop', content: 'parent done' }))
+      }
+      return sseOfChunks(
+        mockCompletionChunks({
+          id: 'gen-p1',
+          finish_reason: 'tool_calls',
+          tool_calls: [
+            { id: 'call-1', type: 'function', function: { name: 'child', arguments: JSON.stringify(args) } },
+          ],
+        }),
+      )
+    })
+    const child = new Agent({ name: 'child', description: 'c', inputSchema })
+    const parent = new Agent({ name: 'parent', description: 'p', tools: [child] })
+    const events = []
+    for await (const ev of parent.run('go')) events.push(ev)
+    return events
+  }
+
+  test.each([
+    ['topic+depth', z.object({ topic: z.string(), depth: z.number() }), { topic: 'tides', depth: 2 }],
+    ['input+lang', z.object({ input: z.string(), lang: z.string() }), { input: 'hola', lang: 'es' }],
+  ])('a %s sub-agent gets its args as JSON', async (_n, inputSchema, args) => {
+    await runParent(inputSchema, args)
+    expect(childRequests[0].messages.at(-1)).toEqual({ role: 'user', content: JSON.stringify(args) })
+  })
+
+  test('a z.string() sub-agent gets the bare string', async () => {
+    await runParent(z.string(), 'tides')
+    expect(childRequests[0].messages.at(-1)?.content).toBe('tides')
+  })
+
+  test('sub-agent args that serialize to nothing are a tool error', async () => {
+    const events = await runParent(
+      z.object({}).transform(() => undefined),
+      {},
+    )
+    expect((events.find((e: any) => e.type === 'tool:end') as any).error).toBe('sub-agent input is empty')
+    expect(childRequests).toHaveLength(0)
+  })
+})

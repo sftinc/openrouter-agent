@@ -94,7 +94,10 @@ export interface AgentConfig<Input> {
   tools?: Tool<any>[];
   /**
    * Zod schema validating the tool-input shape when this agent is used as a
-   * tool. Defaults to `z.object({ input: z.string() })`.
+   * tool. Defaults to `z.object({ input: z.string() })`. With a custom
+   * schema, the validated arguments reach the child run (and the `display`
+   * hooks) as their JSON string; a bare `z.string()` argument is passed
+   * through unchanged.
    */
   inputSchema?: z.ZodType<Input>;
   /**
@@ -263,31 +266,24 @@ const DEFAULT_INPUT_SCHEMA = z.object({ input: z.string() });
 export const INNER_RESULT_KEY: unique symbol = Symbol("agentInnerResult");
 
 /**
- * Reshape a Tool's `args` into the input shape the AgentDisplayHooks
- * expect (`string | Message[]`). When the Agent uses the default
- * `{ input: string }` schema, return the inner string; otherwise pass
- * the args through as a JSON-serializable proxy. This keeps the
- * synthesis lossy-but-useful: hooks that destructure `{ input }` work
- * cleanly; hooks that just use the input as a label string get a
- * sensible fallback.
+ * Turn a sub-agent's validated tool `args` into the string the child run
+ * and the synthesized display hooks receive as input.
  *
- * @remarks
- * In practice the synthesized hooks always observe a `string` here,
- * never a `Message[]`. {@link Agent.execute} normalizes its tool-call
- * args to a `string` before dispatching `runLoop`, so the only values
- * that can flow into this helper at the as-tool path are the validated
- * tool arguments — i.e. an object matching the agent's `inputSchema`.
- * The `Message[]` return branch exists purely for type-shape
- * compatibility with {@link AgentDisplayHooks} (whose `start`/`title`
- * accept `string | Message[]` so direct `agent.run()` callers can pass
- * either) and is unreachable when the Agent is invoked as a tool.
+ * Returns `args.input` when it is a string and the only key (the default
+ * `{ input: string }` schema), a bare string unchanged, and otherwise
+ * `JSON.stringify(args)`. `undefined` is possible because `JSON.stringify`
+ * returns it at runtime for values with no JSON form; the sub-agent's
+ * `execute` turns that into a tool error.
  */
-function inputArgsToAgentInput(args: unknown): string | Message[] {
-  if (args && typeof args === "object" && "input" in args) {
-    const v = (args as { input: unknown }).input;
-    if (typeof v === "string") return v;
+function inputArgsToAgentInput(args: unknown): string | undefined {
+  if (typeof args === "string") return args;
+  if (args && typeof args === "object") {
+    const keys = Object.keys(args);
+    const v = (args as { input?: unknown }).input;
+    if (keys.length === 1 && keys[0] === "input" && typeof v === "string") return v;
   }
-  return typeof args === "string" ? args : JSON.stringify(args);
+  // Typed `string`, but returns undefined for values with no JSON form.
+  return JSON.stringify(args) as string | undefined;
 }
 
 /**
@@ -377,11 +373,11 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
               : typeof agentDisplay.title === "string"
                 ? agentDisplay.title
                 : (args) => {
-                    const input = inputArgsToAgentInput(args);
+                    const input = inputArgsToAgentInput(args) ?? "";
                     return (agentDisplay.title as (i: string | Message[]) => string)(input);
                   },
           start: agentDisplay.start
-            ? (args) => agentDisplay.start!(inputArgsToAgentInput(args))
+            ? (args) => agentDisplay.start!(inputArgsToAgentInput(args) ?? "")
             : undefined,
           success:
             agentDisplay.success || agentDisplay.end
@@ -410,10 +406,8 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
       inputSchema,
       display: synthesizedToolDisplay,
       execute: async (args: Input, deps: ToolDeps): Promise<string | ToolResult> => {
-        const inputStr =
-          args && typeof args === "object" && "input" in args
-            ? String((args as { input: unknown }).input)
-            : String(args);
+        const inputStr = inputArgsToAgentInput(args);
+        if (inputStr === undefined) throw new Error("sub-agent input is empty");
 
         // Subagent: reuse the outer runId as parent, forward events upward.
         const parentEmit = deps.emit;
