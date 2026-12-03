@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeEach, afterEach } from "vitest";
+import { describe, test, expect, beforeEach, afterEach, vi } from "vitest";
 import { Agent } from "../../src/agent/Agent.js";
 import type { AgentEvent } from "../../src/agent/events.js";
 import type { CompletionChunk } from "../../src/openrouter/index.js";
@@ -49,6 +49,7 @@ describe("integration — retry through Agent.run", () => {
   afterEach(() => {
     if (originalKey === undefined) delete process.env.OPENROUTER_API_KEY;
     else process.env.OPENROUTER_API_KEY = originalKey;
+    vi.restoreAllMocks();
   });
 
   test("transient failure before any delta, succeeds on retry", async () => {
@@ -117,6 +118,8 @@ describe("integration — retry through Agent.run", () => {
   });
 
   test("aborted during retry sleep ends with stopReason: aborted (no further attempts)", async () => {
+    // Backoff is full-jitter, so pin it: a delay drawn under 50ms would retry before the abort.
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
     let calls = 0;
     const client = {
       completeStream: () => {
