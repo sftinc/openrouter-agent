@@ -11,6 +11,6 @@ Three async methods: `get(id)` resolves to a `SessionRecord` or `null`, `set(id,
 ## `InMemorySessionStore`
 
 - TTL is an idle timeout checked lazily in `get`. The comparison is `>=`, so `ttlMs: 0` expires an entry at once. A negative or `NaN` `ttlMs` throws `RangeError`.
-- `set` does not check the TTL, and keeps `createdAt` even when the entry had expired.
+- `set` sweeps every expired entry when a TTL is set. It keeps `createdAt` for its own session even when that entry had expired.
 - The clock is injected as `now?: () => Date`. Tests use it instead of fake timers.
 - `get` and `set` copy the `messages` array but share the `Message` objects.

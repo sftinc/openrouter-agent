@@ -30,9 +30,9 @@ export interface InMemorySessionStoreOptions {
    * The TTL is **idle**, not absolute: every `set` refreshes `updatedAt`
    * and therefore extends the window.
    *
-   * Eviction is purely lazy — no background sweeper, no timers. Stale
-   * entries can sit in memory until `get` is called, until the entry is
-   * overwritten by `set`, or until the process exits.
+   * Eviction needs no timers: `get` evicts the entry it reads, and every
+   * `set` sweeps all expired entries. Stale entries can sit in memory
+   * until the next `get` or `set`, or until the process exits.
    */
   ttlMs?: number;
   /**
@@ -68,9 +68,9 @@ export interface InMemorySessionStoreOptions {
  * refreshed on every `set`. Both are ISO-8601 UTC strings.
  *
  * **TTL:** if {@link InMemorySessionStoreOptions.ttlMs} is supplied, `get`
- * lazily evicts entries whose `updatedAt` is at least `ttlMs` ms behind
- * `now()`. `set` does **not** check the TTL — writing always succeeds and
- * refreshes `updatedAt`.
+ * lazily evicts the entry it reads when its `updatedAt` is at least `ttlMs`
+ * ms behind `now()`, and `set` sweeps every expired entry. Writing always
+ * succeeds and refreshes `updatedAt`.
  *
  * **Concurrency:** safe across distinct session IDs. Per-session
  * serialization is the {@link Agent}'s responsibility (it throws
@@ -127,12 +127,9 @@ export class InMemorySessionStore implements SessionStore {
     const entry = this.map.get(sessionId);
     if (!entry) return null;
 
-    if (this.ttlMs !== undefined) {
-      const ageMs = this.now().getTime() - Date.parse(entry.updatedAt);
-      if (ageMs >= this.ttlMs) {
-        this.map.delete(sessionId);
-        return null;
-      }
+    if (this.isExpired(entry, this.now())) {
+      this.map.delete(sessionId);
+      return null;
     }
 
     return {
@@ -146,9 +143,12 @@ export class InMemorySessionStore implements SessionStore {
    * Replace the stored messages for a session, refreshing `updatedAt` and
    * preserving `createdAt` if the session already exists.
    *
-   * `set` does not check the TTL: even an entry that *would* be evicted
-   * by the next `get` is still treated as a live continuation by `set`,
-   * preserving its existing `createdAt` and refreshing `updatedAt`.
+   * When a TTL is configured, `set` also sweeps every other expired
+   * session out of the map, so sessions that are never read again do not
+   * stay in memory until restart. The session being written is not swept
+   * as a separate entry: if it had expired but was not yet evicted, it is
+   * treated as a live continuation, keeping its `createdAt` and getting a
+   * fresh `updatedAt`.
    *
    * @param sessionId - Identifier under which to store the messages.
    * @param messages - Full conversation history to persist. The agent
@@ -156,8 +156,14 @@ export class InMemorySessionStore implements SessionStore {
    *   this method.
    */
   async set(sessionId: string, messages: Message[]): Promise<void> {
-    const nowIso = this.now().toISOString();
+    const now = this.now();
+    const nowIso = now.toISOString();
     const existing = this.map.get(sessionId);
+    if (this.ttlMs !== undefined) {
+      for (const [id, entry] of this.map) {
+        if (this.isExpired(entry, now)) this.map.delete(id);
+      }
+    }
     this.map.set(sessionId, {
       messages: [...messages],
       createdAt: existing?.createdAt ?? nowIso,
@@ -173,5 +179,20 @@ export class InMemorySessionStore implements SessionStore {
    */
   async delete(sessionId: string): Promise<void> {
     this.map.delete(sessionId);
+  }
+
+  /**
+   * Whether a stored entry has reached the idle TTL at `now`. Always false
+   * when no TTL is configured.
+   *
+   * @param entry - Stored record to check.
+   * @param now - Current time to measure the idle age against.
+   * @returns `true` when `now - updatedAt >= ttlMs`.
+   */
+  private isExpired(entry: SessionRecord, now: Date): boolean {
+    return (
+      this.ttlMs !== undefined &&
+      now.getTime() - Date.parse(entry.updatedAt) >= this.ttlMs
+    );
   }
 }

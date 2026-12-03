@@ -164,6 +164,17 @@ describe("InMemorySessionStore", () => {
       expect(await store.get("s1")).toBeNull();
     });
 
+    test("set sweeps expired sessions", async () => {
+      const clock = fakeClock(0);
+      const store = new InMemorySessionStore({ ttlMs: 1_000, now: clock.now });
+      for (const id of ["a", "b", "c"]) {
+        await store.set(id, [{ role: "user", content: id }]);
+      }
+      clock.set(2_000);
+      await store.set("d", [{ role: "user", content: "d" }]);
+      expect((store as any).map.size).toBe(1);
+    });
+
     test("constructor rejects ttlMs: -1", () => {
       expect(() => new InMemorySessionStore({ ttlMs: -1 })).toThrow(RangeError);
     });

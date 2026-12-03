@@ -76,7 +76,7 @@ Load the persisted session record.
 
 **Returns** — `Promise<SessionRecord | null>`. Return `null` (not a record with an empty `messages` array) when no session has ever been persisted under `sessionId`. Implementations should return a defensive copy of the `messages` array so caller mutation cannot bleed into stored state.
 
-For TTL-aware backends, `get` may return `null` *and* delete the underlying entry when the record's `updatedAt` indicates expiry — eviction is lazy and tied to read traffic.
+For TTL-aware backends, `get` may return `null` *and* delete the underlying entry when the record's `updatedAt` indicates expiry — eviction is lazy and tied to read and write traffic.
 
 **Semantics**
 
@@ -145,14 +145,14 @@ Defined at `src/session/InMemorySessionStore.ts`. Construction options for `InMe
 
 | Field   | Type            | Default            | Description                                                                                                                                                                  |
 | ------- | --------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ttlMs` | `number`        | `undefined`        | Idle TTL in milliseconds. When set, a session whose `updatedAt` is at least `ttlMs` ms behind `now()` is considered expired and is lazily deleted on the next `get`. Omit (or pass `undefined`) to disable expiry. |
+| `ttlMs` | `number`        | `undefined`        | Idle TTL in milliseconds. When set, a session whose `updatedAt` is at least `ttlMs` ms behind `now()` is considered expired. It is deleted on the next `get` for that session, and every `set` deletes all expired sessions. Omit (or pass `undefined`) to disable expiry. |
 | `now`   | `() => Date`    | `() => new Date()` | Clock injection for tests. Called once per `get` and once per `set`.                                                                                                          |
 
 `ttlMs` semantics:
 
 - The TTL is **idle**, not absolute: every `set` refreshes `updatedAt` and therefore extends the window. An actively-used session never times out.
 - The TTL is **store-wide**, not per-session: every session in the same `InMemorySessionStore` instance shares the same `ttlMs`. Different cohorts with different TTLs require separate store instances (or a custom backend).
-- Eviction is **lazy** — checked only on `get`. There is no background sweeper. Stale entries can sit in memory until `get` is called, until the entry is overwritten by `set`, or until the process exits.
+- Eviction is **lazy**, with no background sweeper. `get` evicts the entry it reads, and every `set` sweeps all expired entries. Stale entries can sit in memory until the next `get` or `set`, or until the process exits.
 - The boundary comparison is `>=`, so `ttlMs: 0` reliably evicts on the very next `get` even at the same instant.
 - Negative values and `NaN` are rejected from the constructor with a `RangeError`. `Infinity` is accepted but is functionally equivalent to disabling the TTL.
 
@@ -201,7 +201,7 @@ async get(sessionId: string): Promise<SessionRecord | null>
 
 Returns a `SessionRecord` whose `messages` array is a **shallow copy** (`[...value]`) of the stored array, or `null` if `sessionId` is unknown. Individual `Message` objects are not deep-cloned, so callers should treat them as read-only.
 
-If `ttlMs` is configured, `get` first checks `now().getTime() - Date.parse(entry.updatedAt) >= ttlMs`. When that holds the entry is deleted from the map and `null` is returned. Eviction is lazy — entries that have aged past the TTL but have not been read yet remain in the map.
+If `ttlMs` is configured, `get` first checks `now().getTime() - Date.parse(entry.updatedAt) >= ttlMs`. When that holds the entry is deleted from the map and `null` is returned. Eviction is lazy — entries that have aged past the TTL remain in the map until a later `get` for that session or any `set` sweeps them.
 
 #### `set(sessionId, messages)`
 
@@ -213,7 +213,7 @@ async set(sessionId: string, messages: Message[]): Promise<void>
 
 Stores a **shallow copy** of `messages` along with a freshly-stamped `updatedAt`. If a record already exists under `sessionId`, its `createdAt` is preserved; otherwise both timestamps are set to the current `now()`.
 
-`set` does **not** check the TTL. An entry that is past its TTL but has not yet been evicted by a `get` is treated as a live continuation: its `createdAt` is preserved and `updatedAt` is refreshed (extending the idle window). Resolves on the next microtask.
+When a TTL is configured, `set` also deletes every other expired entry from the map. It does **not** treat its own session's expired entry as gone: that entry is a live continuation, so its `createdAt` is preserved and `updatedAt` is refreshed (extending the idle window). Resolves on the next microtask.
 
 #### `delete(sessionId)`
 
