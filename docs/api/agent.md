@@ -460,7 +460,7 @@ Source: `src/agent/events.ts:246-267`. Distinguished from the success variant by
 | `endedAt` | `number` | Wall-clock epoch ms when this `tool:end` was emitted. |
 | `elapsedMs` | `number` | `endedAt - startedAt`. |
 
-A `tool:end` error fires when: (a) the tool was not registered with the agent (`'tool "X" is not registered with this agent'`), (b) the arguments weren't valid JSON or failed `inputSchema` validation, or (c) `Tool.execute` threw / returned `{ error }` or its result couldn't be serialized (`src/agent/loop.ts:341-352`).
+A `tool:end` error fires when: (a) the tool was not registered with the agent (`'tool "X" is not registered with this agent'`), (b) the arguments weren't valid JSON or failed `inputSchema` validation, (c) `Tool.execute` threw / returned `{ error }` or its result couldn't be serialized, or (d) the run was aborted before `execute` was called or while it was running (`"cancelled"`; the tool is abandoned, except a subagent, which is awaited) (`src/agent/loop.ts:341-352`).
 
 ### `retry`
 
@@ -568,6 +568,7 @@ Source: `src/agent/loop.ts:579-805`. `runLoop` is the lower-level driver behind 
    - On a cut-off turn (`length` → `length`, `content_filter` → `content_filter`): set the mapped `stopReason`, break. The saved assistant message has no `tool_calls`.
    - If no tool calls: `stopReason = "done"`, break.
    - Otherwise dispatch each tool call sequentially via `executeToolCall`, append `role: "tool"` messages, continue. This includes a `stop` turn that carries tool calls.
+   - An abort during the batch ends it at once. The running tool's `execute` is raced against the signal; it gets a `tool:end` with error `"cancelled"`. A running subagent (an `Agent` used as a tool) is the exception: it stops on the signal itself, so it is awaited and returns its aborted `Result` as usual (its `agent:end` comes before its `tool:end`, and its usage is folded in as an `"agent"` usage-log entry). Each call not yet started is skipped (no `tool:start` or `tool:end`). The running call (unless it is a subagent) and every skipped call get a `role: "tool"` message with content `"Error: cancelled"`, so every `tool_call` in `Result.messages` has a result. Then `stopReason = "aborted"`, break, even on the last allowed turn (the run never ends as `max_turns` after an abort).
 6. **Loop fall-through** — if the loop exited without setting `stopReason`, set `"max_turns"` (`src/agent/loop.ts:772`).
 7. **Transactional persistence** — only on a clean terminal stop reason (`done`, `max_turns`, `length`, `content_filter`) is the conversation written back to the session store; a `set` that throws ends the run with `stopReason = "error"` and an `error` event. On `error` or `aborted` the session is left exactly as it was, so the client can safely retry with the same input (`src/agent/loop.ts:777-784`).
 8. **`agent:end`** — emitted last with the final `Result`, including the run's `runId`, `content` (last assistant text), full `messages` produced this run, `stopReason`, accumulated `usage`, the per-call `usageLog` breakdown (with subagent invocations rolled up as single `"agent"` entries; use `flattenUsageLog` to recurse), every observed `generationIds`, and `error?` (only when `stopReason === "error"`).
@@ -592,6 +593,8 @@ Source: `src/types/Message.ts:303-309`.
 ### Abort / signal
 
 `options.signal` is checked at the top of every turn (`src/agent/loop.ts:671-674`) and propagated to `config.openrouter.completeStream` so in-flight HTTP requests are cancelled at the transport layer (`src/agent/loop.ts:683-687`). An aborted run terminates with `stopReason: "aborted"` and **never** emits an `error` event. An abort during a retry backoff sleep gives up immediately — no further attempts, no `retry` event for the give-up.
+
+An abort during a tool batch ends the run without waiting for the running tool, unless it is a subagent: a subagent stops on the signal itself, so it is awaited and keeps its usage and `agent:end`. A tool that ignores `deps.signal` is abandoned: it keeps running in the background, but from the moment the final `Result` is built (just before `agent:end`), its `deps.emit` events and the usage of its `deps.complete` / `deps.embed` / `deps.transcribe` calls are dropped, so nothing is emitted after `agent:end` and the returned `Result` (including `usageLog`) doesn't change. The session lock is released as soon as the run ends. See [Lifecycle](#lifecycle) step 5 for the `"Error: cancelled"` tool messages.
 
 ### Retry behavior
 

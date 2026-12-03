@@ -26,7 +26,7 @@ import type { ToolDeps, ToolResult } from "../tool/types.js";
 import type { SessionStore } from "../session/index.js";
 import type { AgentDisplayHooks, AgentEvent, EventDisplay, EventEmit } from "./events.js";
 import { generateId, mergeNumericRecords, buildToolResultMessage, buildToolErrorMessage } from "../lib/index.js";
-import { INNER_RESULT_KEY } from "./Agent.js";
+import { Agent, INNER_RESULT_KEY } from "./Agent.js";
 import {
   withRetry,
   createRetryBudget,
@@ -270,6 +270,34 @@ function safeDisplay<T>(fn: () => T): T | undefined {
 }
 
 /**
+ * Race a tool's `execute` promise against the run's abort signal, so a tool
+ * that ignores the signal can't hold the run open.
+ *
+ * Side effects: adds one `abort` listener to `signal` and removes it once
+ * `work` settles. Attaches a no-op `catch` to `work`, so an abandoned tool
+ * that rejects later doesn't raise an unhandled rejection.
+ *
+ * @template T Resolution type of `work`.
+ * @param work The tool's in-flight promise. A plain value is accepted too.
+ * @param signal The run's abort signal. When `undefined`, `work` is returned
+ *   as is.
+ * @returns A promise that settles like `work`, unless the signal fires first:
+ *   then it rejects with `Error("cancelled")`, at once if the signal has
+ *   already fired.
+ */
+function raceAbort<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  const p = Promise.resolve(work);
+  p.catch(() => {});
+  if (!signal) return p;
+  if (signal.aborted) return Promise.reject(new Error("cancelled"));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new Error("cancelled"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    p.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
+/**
  * Merge a tool phase hook's partial display with the display-level `title`
  * default. Returns a fully-resolved `EventDisplay` with a string title, or
  * undefined if no title can be produced. All hook calls are wrapped in a
@@ -360,6 +388,13 @@ function pickAgentEndHook(
  * Side effects: emits exactly one `tool:start` and one `tool:end` event on
  * `emit`. Logs the result to stderr when `OPENROUTER_DEBUG` is set.
  *
+ * Cancellation: if `deps.signal` has fired by the time `tool:start` has been
+ * emitted, `execute` is not called and the call ends with the tool error
+ * `"cancelled"`. Otherwise `execute` is raced against the signal; on abort
+ * the tool is abandoned (it keeps running in the background) and the call
+ * ends with `"cancelled"`. A subagent ({@link Agent}) is not raced: it stops
+ * on the signal itself, so it is awaited and returns its aborted `Result`.
+ *
  * @param toolCall The OpenRouter tool-call shape from the assistant message,
  *   carrying the model-supplied id and JSON-string arguments.
  * @param toolByName Lookup of registered tools by name. An entry missing
@@ -429,7 +464,12 @@ async function executeToolCall(
   } else {
     try {
       if (argError) throw new Error(argError);
-      const raw = await tool.execute(validated, deps);
+      // A `tool:start` handler may have aborted the run.
+      if (deps.signal?.aborted) throw new Error("cancelled");
+      const work = tool.execute(validated, deps);
+      // A subagent stops on the signal itself and returns its Result (usage,
+      // agent:end), so it is awaited rather than abandoned.
+      const raw = await (tool instanceof Agent ? work : raceAbort(work, deps.signal));
       result = normalizeToolResult(raw);
       message =
         "error" in result
@@ -689,6 +729,14 @@ function assembleToolCalls(buf: Map<number, ToolCallDelta>): ToolCall[] {
  *
  * Cancellation: the loop respects `options.signal`. An aborted run
  * terminates with `stopReason: "aborted"` (no `error` event is emitted).
+ * An abort during a tool batch ends the batch at once: the running tool is
+ * abandoned (it keeps running in the background) and it and every call not
+ * yet started get an `"Error: cancelled"` tool message; the calls not yet
+ * started get no `tool:start` or `tool:end`. A running subagent is the
+ * exception: it stops on the signal itself, so it is awaited and its usage
+ * and `agent:end` are kept. An abandoned tool's events and
+ * usage are dropped once the final `Result` is built, so nothing is emitted
+ * after `agent:end`.
  *
  * @param config Static run configuration assembled by {@link Agent}.
  * @param input Either a user prompt string or a seed message list.
@@ -772,6 +820,10 @@ export async function runLoop(
   let usage = zeroUsage();
   const generationIds: string[] = [];
   const usageLog: UsageLogEntry[] = [];
+  // Set just before the Result is built. A tool abandoned on abort may still
+  // hold its deps; from then on they drop its events and usage, so nothing
+  // follows `agent:end` and the returned Result doesn't change.
+  let ended = false;
 
   // Index of the assistant message currently invoking a tool batch. Set to the
   // messages-array index of the invoking assistant message just before the
@@ -809,7 +861,7 @@ export async function runLoop(
       } finally {
         // Record any usage chunk we received before a stream error / abort —
         // tokens are billed regardless of how the stream terminated.
-        if (u) {
+        if (u && !ended) {
           usage = addUsage(usage, u);
           usageLog.push({
             source: "tool",
@@ -833,7 +885,7 @@ export async function runLoop(
       const response = await config.openrouter.embed(request, signal);
       // Defensive: a malformed provider response without `usage` should not
       // break the tool. Skip the entry and return the response intact.
-      if (response.usage) {
+      if (response.usage && !ended) {
         // Embeddings produce no completion tokens; surface as 0 so the
         // sum-of-entries invariant on Result.usage holds field-by-field.
         const u: Usage = {
@@ -859,7 +911,7 @@ export async function runLoop(
     },
     transcribe: async (request) => {
       const response = await config.openrouter.transcribe(request, signal);
-      if (response.usage) {
+      if (response.usage && !ended) {
         const u: Usage = {
           prompt_tokens: response.usage.input_tokens,
           completion_tokens: response.usage.output_tokens,
@@ -879,7 +931,9 @@ export async function runLoop(
       }
       return response;
     },
-    emit,
+    emit: (event) => {
+      if (!ended) emit(event);
+    },
     signal,
     runId,
     parentRunId,
@@ -1092,6 +1146,12 @@ export async function runLoop(
 
     inflightAssistantIdx = messages.length - 1;
     for (const toolCall of assembledToolCalls) {
+      // After an abort, the rest of the batch is skipped (no tool:start or
+      // tool:end), but each call still gets a result so the history stays valid.
+      if (signal?.aborted) {
+        messages.push(buildToolErrorMessage(toolCall.id, "cancelled"));
+        continue;
+      }
       const perToolDeps = buildToolDeps(toolCall.id, toolCall.function.name);
       const { message: toolMessage, metadata } = await executeToolCall(
         toolCall,
@@ -1130,6 +1190,13 @@ export async function runLoop(
     }
     inflightAssistantIdx = -1;
 
+    // Checked here too, so an abort on the last allowed turn isn't reported
+    // (and saved) as max_turns.
+    if (signal?.aborted) {
+      stopReason = "aborted";
+      break;
+    }
+
     // Loop continues for next turn.
   }
 
@@ -1151,6 +1218,7 @@ export async function runLoop(
     }
   }
 
+  ended = true;
   const result: Result = {
     runId,
     content: lastAssistantContent(messages.slice(runStart)),

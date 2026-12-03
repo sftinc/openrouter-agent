@@ -1,9 +1,11 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
+import { getEventListeners } from "node:events";
 import { z } from "zod";
 import { runLoop, type RunLoopConfig } from "../../src/agent/loop.js";
 import type { AgentEvent } from "../../src/agent/events.js";
 import { Agent } from "../../src/agent/Agent.js";
 import { Tool } from "../../src/tool/Tool.js";
+import type { ToolDeps } from "../../src/tool/index.js";
 import { InMemorySessionStore, type SessionStore } from "../../src/session/index.js";
 import type { CompletionChunk } from "../../src/openrouter/index.js";
 import type { ToolCall, Usage } from "../../src/types/index.js";
@@ -1968,5 +1970,164 @@ describe("runLoop — unserializable tool results", () => {
       delete process.env.OPENROUTER_DEBUG;
       log.mockRestore();
     }
+  });
+});
+
+describe("abort during a tool batch", () => {
+  const namedTool = (name: string, execute: (args: any, deps: ToolDeps) => Promise<unknown>) =>
+    new Tool({ name, description: name, inputSchema: z.object({}), execute });
+  const callTo = (id: string, name: string) => ({ id, type: "function" as const, function: { name, arguments: "{}" } });
+  const twoCalls = (first: string, second: string) =>
+    mockStream(mockChunks({ content: null, finish_reason: "tool_calls", tool_calls: [callTo("c1", first), callTo("c2", second)] }));
+  const toolContents = (events: AgentEvent[]) =>
+    endOf(events).messages.filter((m) => m.role === "tool").map((m) => m.content);
+
+  test("(a) abort mid-batch frees the run, cancels every call and drops late updates", async () => {
+    const ac = new AbortController();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let entered = false;
+    const slow = vi.fn(async (_a: unknown, deps: ToolDeps) => {
+      await deps.complete([{ role: "user", content: "x" }]);
+      deps.emit!({ type: "tool:progress", runId: deps.runId!, toolUseId: "c1", elapsedMs: 1, startedAt: 0 });
+      return "late";
+    });
+    const second = vi.fn(async () => "never");
+    const cfg = mkConfig({ tools: [namedTool("slow", slow), namedTool("second", second)] });
+    (cfg.openrouter.completeStream as any)
+      .mockImplementationOnce(() => twoCalls("slow", "second"))
+      .mockImplementationOnce(() => (async function* () {
+        entered = true;
+        await gate;
+        yield* mockChunks({ content: "late" });
+      })());
+    const events: AgentEvent[] = [];
+    const run = runLoop(cfg, "go", { signal: ac.signal }, collect(events));
+    await vi.waitFor(() => expect(entered).toBe(true));
+    ac.abort();
+    await run;
+    const result = endOf(events);
+    expect(result.stopReason).toBe("aborted");
+    expect(second).not.toHaveBeenCalled();
+    expect(toolContents(events)).toEqual(["Error: cancelled", "Error: cancelled"]);
+    const usage = structuredClone(result.usage), logLength = result.usageLog.length, eventCount = events.length;
+    release();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(slow).toHaveBeenCalledTimes(1);
+    await expect(slow.mock.results[0]!.value).resolves.toBe("late");
+    expect(result.usage).toEqual(usage);
+    expect(result.usageLog).toHaveLength(logLength);
+    expect(events).toHaveLength(eventCount);
+  });
+
+  test("(b) abort from a tool:start handler cancels before execute", async () => {
+    const ac = new AbortController();
+    const firstExecute = vi.fn(async () => "one");
+    const secondExecute = vi.fn(async () => "two");
+    const cfg = mkConfig({ tools: [namedTool("first", firstExecute), namedTool("second", secondExecute)] });
+    (cfg.openrouter.completeStream as any).mockImplementationOnce(() => twoCalls("first", "second"));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "go", { signal: ac.signal }, (e) => {
+      events.push(e);
+      if (e.type === "tool:start") ac.abort();
+    });
+    expect(firstExecute).not.toHaveBeenCalled();
+    expect(secondExecute).not.toHaveBeenCalled();
+    expect(toolContents(events)).toEqual(["Error: cancelled", "Error: cancelled"]);
+    expect(endOf(events).stopReason).toBe("aborted");
+  });
+
+  test("(c) abort on the last allowed turn ends aborted and leaves the session alone", async () => {
+    const store = new InMemorySessionStore();
+    await store.set("s1", [
+      { role: "user", content: "earlier" },
+      { role: "assistant", content: "earlier reply" },
+    ]);
+    const ac = new AbortController();
+    const execute = vi.fn(async () => { ac.abort(); return "ok"; });
+    const cfg = mkConfig({ maxTurns: 1, sessionStore: store, tools: [echoTool(execute)] });
+    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+      mockStream(mockChunks({ content: null, finish_reason: "tool_calls", tool_calls: [echoCall] })));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "go", { sessionId: "s1", signal: ac.signal }, collect(events));
+    expect(endOf(events).stopReason).toBe("aborted");
+    expect((await store.get("s1"))!.messages).toHaveLength(2);
+  });
+
+  test("(d) a tool that rejects after the run ended raises no unhandled rejection", async () => {
+    const ac = new AbortController();
+    let fail!: () => void;
+    // Not a vi.fn: the mock would handle the rejection itself.
+    const execute = async () => {
+      ac.abort();
+      await new Promise<void>((r) => (fail = r));
+      throw new Error("late failure");
+    };
+    const cfg = mkConfig({ tools: [echoTool(execute as any)] });
+    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+      mockStream(mockChunks({ content: null, finish_reason: "tool_calls", tool_calls: [echoCall] })));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "go", { signal: ac.signal }, collect(events));
+    expect(endOf(events).stopReason).toBe("aborted");
+    // Vitest fails the run on an unhandled rejection.
+    fail();
+    await new Promise((r) => setTimeout(r, 0));
+  });
+
+  test("(e) a tool that finishes leaves no abort listener on the run's signal", async () => {
+    const ac = new AbortController();
+    const cfg = mkConfig({ tools: [echoTool()] });
+    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+      mockStream(mockChunks({ content: null, finish_reason: "tool_calls", tool_calls: [echoCall] })));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "go", { signal: ac.signal }, collect(events));
+    expect(endOf(events).stopReason).toBe("done");
+    expect(getEventListeners(ac.signal, "abort")).toHaveLength(0);
+  });
+
+  test("(f) a subagent is awaited on abort, so its usage and agent:end are kept", async () => {
+    process.env.OPENROUTER_API_KEY ??= "sk-test";
+    const ac = new AbortController();
+    let started!: () => void;
+    const waiting = new Promise<void>((r) => (started = r));
+    const wait = namedTool("wait", async (_a, deps) => {
+      started();
+      await new Promise((_r, rej) => deps.signal!.addEventListener("abort", () => rej(new Error("aborted"))));
+      return "never";
+    });
+    const inner = new Agent({ name: "inner", description: "inner", tools: [wait] });
+    (inner as any).openrouter = {
+      chat: {
+        completeStream: () => mockStream(mockChunks({
+          content: null,
+          finish_reason: "tool_calls",
+          tool_calls: [callTo("in1", "wait")],
+          usage: { prompt_tokens: 11, completion_tokens: 22, total_tokens: 33 },
+        })),
+      },
+      embeddings: {},
+      audio: {},
+    };
+    const cfg = mkConfig({ tools: [inner] });
+    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+      mockStream(mockChunks({
+        content: null,
+        finish_reason: "tool_calls",
+        tool_calls: [{ id: "c1", type: "function", function: { name: "inner", arguments: '{"input":"hi"}' } }],
+      })));
+    const events: AgentEvent[] = [];
+    const run = runLoop(cfg, "go", { signal: ac.signal }, collect(events));
+    await waiting;
+    ac.abort();
+    await run;
+    // The inner run emits an agent:end too; the outer one is last.
+    const result = (events.at(-1) as Extract<AgentEvent, { type: "agent:end" }>).result;
+    expect(result.stopReason).toBe("aborted");
+    expect(result.usageLog.map((e) => e.source)).toEqual(["turn", "agent"]);
+    expect(result.usage.total_tokens).toBe(15 + 33);
+    const innerEnd = events.findIndex((e) => e.type === "agent:end" && e.runId !== result.runId);
+    const outerToolEnd = events.findIndex((e) => e.type === "tool:end" && e.toolName === "inner");
+    expect(innerEnd).toBeGreaterThanOrEqual(0);
+    expect(innerEnd).toBeLessThan(outerToolEnd);
   });
 });

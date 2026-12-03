@@ -145,6 +145,14 @@ export interface ToolDeps {
    * `AgentRun.abort()` or when an outer `AbortController` fires. Tools
    * performing I/O should pass this through to `fetch`, child processes,
    * etc. so cancellation propagates promptly.
+   *
+   * The run doesn't wait for a tool that ignores it: on abort the tool is
+   * abandoned and the call ends with the tool error `"cancelled"`. A
+   * subagent (an `Agent` used as a tool) is awaited instead, since it stops
+   * on the signal itself and returns its aborted `Result`. An
+   * abandoned tool keeps running in the background, but once the run has
+   * ended its `emit` events and the usage of its `complete`, `embed` and
+   * `transcribe` calls are dropped.
    */
   signal?: AbortSignal;
   /**
