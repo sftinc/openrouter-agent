@@ -2,8 +2,8 @@ import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { z } from 'zod'
 import { Agent } from '../../src/agent/Agent.js'
 import { Tool } from '../../src/tool/Tool.js'
-import { SessionBusyError } from '../../src/session/index.js'
-import { OpenRouterClient } from '../../src/openrouter/index.js'
+import { SessionBusyError, InMemorySessionStore } from '../../src/session/index.js'
+import { OpenRouterClient, OpenRouterError } from '../../src/openrouter/index.js'
 import {
 	mockCompletionChunks,
 	sseOfChunks,
@@ -1230,5 +1230,67 @@ describe('Agent — sub-agent input from structured arguments', () => {
     )
     expect((events.find((e: any) => e.type === 'tool:end') as any).error).toBe('sub-agent input is empty')
     expect(childRequests).toHaveLength(0)
+  })
+})
+
+describe('Agent — session lock across agents', () => {
+  beforeEach(() => {
+    process.env.OPENROUTER_API_KEY = 'sk-test'
+  })
+  afterEach(() => {
+    delete process.env.OPENROUTER_API_KEY
+  })
+
+  const okChunks = () => [
+    { id: 'g', object: 'chat.completion.chunk', created: 1, model: 'm', choices: [{ finish_reason: 'stop', native_finish_reason: 'stop', delta: { content: 'ok' } }] },
+    { id: 'g', object: 'chat.completion.chunk', created: 1, model: 'm', choices: [], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } },
+  ]
+
+  function agentWith(sessionStore: InMemorySessionStore, gate?: Promise<void>, fail = false) {
+    const agent = new Agent({ name: 'a', description: 'd', sessionStore })
+    ;(agent as unknown as { openrouter: OpenRouterClient }).openrouter = {
+      chat: {
+        completeStream: () =>
+          (async function* () {
+            if (gate) await gate
+            if (fail) throw new OpenRouterError({ code: 400, message: 'bad' })
+            yield* okChunks()
+          })(),
+      },
+      embeddings: { create: () => Promise.resolve({}) },
+      audio: { transcriptions: { create: () => Promise.resolve({}) } },
+    } as unknown as OpenRouterClient
+    return agent
+  }
+
+  test('agents sharing a store share the session lock, and it is released when the run fails', async () => {
+    const store = new InMemorySessionStore()
+    let release!: () => void
+    const gate = new Promise<void>((r) => {
+      release = r
+    })
+    const a = agentWith(store, gate, true)
+    const b = agentWith(store)
+    const runA = a.run('x', { sessionId: 's' })
+    expect(() => b.run('y', { sessionId: 's' })).toThrow(SessionBusyError)
+    release()
+    expect((await runA).stopReason).toBe('error')
+    expect((await b.run('y', { sessionId: 's' })).stopReason).toBe('done')
+  })
+
+  test("agents on different stores don't share a lock", async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => {
+      release = r
+    })
+    const a = agentWith(new InMemorySessionStore(), gate)
+    const b = agentWith(new InMemorySessionStore())
+    const runA = a.run('x', { sessionId: 's' })
+    let runB: ReturnType<Agent['run']> | undefined
+    expect(() => {
+      runB = b.run('y', { sessionId: 's' })
+    }).not.toThrow()
+    release()
+    await Promise.all([runA, runB])
   })
 })

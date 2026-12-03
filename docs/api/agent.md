@@ -199,9 +199,9 @@ The single run entry point. **There is no separate `runStream` method** — the 
 
 **Behavior:**
 
-- **Session reservation is synchronous.** If `options.sessionId` is provided and is already running on this `Agent` instance, `run` throws `SessionBusyError` **before** returning (`src/agent/Agent.ts:253`, `src/agent/Agent.ts:280-289`). Callers must wrap the call in `try/catch`, not `try { await ... } catch`.
+- **Session reservation is synchronous.** If `options.sessionId` is provided and is already running on this agent's session store instance (started by this or any other `Agent` sharing that store), `run` throws `SessionBusyError` **before** returning (`src/agent/Agent.ts:523`, `src/agent/Agent.ts:551-562`). Callers must wrap the call in `try/catch`, not `try { await ... } catch`.
 - **Loop kicks off eagerly.** The underlying `runLoop` starts inside the `AgentRun` constructor; events buffer until consumed (`src/agent/AgentRun.ts:69-124`).
-- **Session lock is released in `finally`.** Whether the run succeeds, errors, or aborts, the session id is freed when the run callback settles (`src/agent/Agent.ts:262-264`).
+- **Session lock is released in `finally`.** Whether the run succeeds, errors, or aborts, the session id is freed when the run callback settles (`src/agent/Agent.ts:526-536`).
 
 **Parameters:**
 
@@ -214,7 +214,7 @@ The single run entry point. **There is no separate `runStream` method** — the 
 
 **Throws:**
 
-- `SessionBusyError` — synchronously, if `options.sessionId` is already running on this `Agent` instance.
+- `SessionBusyError` — synchronously, if `options.sessionId` is already running on this agent's session store instance. The lock is per store instance within one process; separate processes sharing a backend must serialize runs per session themselves.
 
 **Examples:**
 

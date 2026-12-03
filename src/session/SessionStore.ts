@@ -14,7 +14,7 @@ import type { SessionRecord } from "./SessionRecord.js";
  * Pluggable persistence for conversation history. Implementations must be
  * safe for concurrent calls with *different* session IDs; per-session
  * serialization is handled by the `Agent` (which throws `SessionBusyError`
- * if the same session is already running).
+ * if the same session is already running on the same store instance).
  *
  * **Invariant:** system messages are never persisted. The agent loop strips
  * them from `messages` before calling `set`, and any `system` entries that
@@ -37,9 +37,11 @@ import type { SessionRecord } from "./SessionRecord.js";
  *
  * **Concurrency contract:** implementations only need to be safe across
  * distinct `sessionId` values. The {@link Agent} guarantees that no two
- * runs for the same `sessionId` are in flight on the same instance — it
+ * runs for the same `sessionId` are in flight on the same store instance
+ * within one process (agents sharing the instance share the lock) — it
  * throws `SessionBusyError` instead. Implementations therefore do
- * not need internal per-session locking.
+ * not need internal per-session locking. Separate processes sharing one
+ * backend must serialize runs per session themselves.
  *
  * **Failure semantics:** {@link SessionStore.set} is only invoked on
  * clean terminal stop reasons. Runs that error out or are aborted leave

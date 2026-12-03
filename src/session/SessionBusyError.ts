@@ -1,6 +1,7 @@
 /**
  * Error type raised by {@link Agent} when a second run is started for a
- * `sessionId` that already has a run in flight on the same agent instance.
+ * `sessionId` that already has a run in flight on the same session store
+ * instance.
  *
  * This module exists as a single-export file so that callers can `import
  * { SessionBusyError }` from the `session` folder without pulling in the
@@ -9,8 +10,9 @@
 
 /**
  * Thrown when a run is started for a sessionId that already has a run in
- * flight on the same Agent instance. Servers should surface this as a busy
- * response (e.g. HTTP 409) so the client can wait and retry.
+ * flight on the same session store instance (shared by every `Agent` using
+ * it). Servers should surface this as a busy response (e.g. HTTP 409) so the
+ * client can wait and retry.
  *
  * The error carries a stable {@link SessionBusyError.code} of
  * `"SESSION_BUSY"` so callers can branch on it without relying on

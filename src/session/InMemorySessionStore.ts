@@ -74,7 +74,8 @@ export interface InMemorySessionStoreOptions {
  *
  * **Concurrency:** safe across distinct session IDs. Per-session
  * serialization is the {@link Agent}'s responsibility (it throws
- * {@link SessionBusyError} for overlapping runs on the same `sessionId`).
+ * {@link SessionBusyError} for overlapping runs on the same `sessionId`,
+ * including runs from different agents that share this store instance).
  *
  * @example Basic usage (no TTL)
  * ```ts

@@ -128,7 +128,8 @@ Remove a session entirely.
 From `src/session/SessionStore.ts`:
 
 - Implementations only need to be safe across **distinct** `sessionId` values.
-- Per-session serialization is the `Agent`'s responsibility — it tracks in-flight ids in a `Set<string>` (`activeSessions`, see `src/agent/Agent.ts`) and throws `SessionBusyError` synchronously from `Agent.run` (before the `AgentRun` handle is returned) when the same id is already running on the same instance.
+- Per-session serialization is the `Agent`'s responsibility — it tracks in-flight ids per store instance in a module-level `WeakMap<SessionStore, Set<string>>` (`activeSessions`, see `src/agent/Agent.ts`) and throws `SessionBusyError` synchronously from `Agent.run` (before the `AgentRun` handle is returned) when the same id is already running on the same store instance, whichever `Agent` started it.
+- The lock is per store instance within one process. Separate processes sharing a backend must serialize runs per session themselves.
 - Stores therefore do **not** need internal per-session locking.
 
 ### System-message exclusion
@@ -234,24 +235,26 @@ Both `get` and `set` use `[...value]` to copy the messages array. Consequence:
 
 ### Concurrency notes
 
-`InMemorySessionStore` itself has **no** locking — `Map` operations are synchronous, and the methods only do a single read or write. Per-session single-flight is **not** enforced by this class; it is enforced by `Agent` via the `activeSessions: Set<string>` instance field plus the `acquireSession` helper:
+`InMemorySessionStore` itself has **no** locking — `Map` operations are synchronous, and the methods only do a single read or write. Per-session single-flight is **not** enforced by this class; it is enforced by `Agent` via the module-level `activeSessions: WeakMap<SessionStore, Set<string>>` plus the `acquireSession` helper:
 
 ```ts
 private acquireSession(sessionId: string | undefined): () => void {
   if (!sessionId) return () => {};
-  if (this.activeSessions.has(sessionId)) {
+  let active = activeSessions.get(this.sessionStore);
+  if (!active) activeSessions.set(this.sessionStore, (active = new Set()));
+  if (active.has(sessionId)) {
     throw new SessionBusyError(sessionId);
   }
-  this.activeSessions.add(sessionId);
-  return () => { this.activeSessions.delete(sessionId); };
+  active.add(sessionId);
+  return () => { active.delete(sessionId); };
 }
 ```
 
-The released callback is invoked from a `finally` block wrapped around `runLoop`, so the session id is always cleared even on thrown errors or abort. This busy-flag mechanism is per-`Agent`-instance only; sharing a `sessionId` across two distinct `Agent` instances will not raise `SessionBusyError`.
+The released callback is invoked from a `finally` block wrapped around `runLoop`, so the session id is always cleared even on thrown errors or abort. The lock is keyed by store instance: two `Agent` instances that share one store share the lock and raise `SessionBusyError` for the same `sessionId`, while agents on different stores do not. It does not span processes; separate processes sharing one backend must serialize runs per session themselves.
 
 ## `SessionBusyError`
 
-Defined at `src/session/SessionBusyError.ts`. Thrown by `Agent` when a second run is started for a `sessionId` that already has a run in flight on the same `Agent` instance.
+Defined at `src/session/SessionBusyError.ts`. Thrown by `Agent` when a second run is started for a `sessionId` that already has a run in flight on the same session store instance.
 
 ### When it is thrown
 
@@ -423,7 +426,7 @@ export class PgSessionStore implements SessionStore {
 - `get` and `set` snapshot the messages array so caller mutation cannot leak across the boundary.
 - `set` preserves `createdAt` from any existing row and refreshes `updatedAt` on every write.
 - `delete` is idempotent.
-- The implementation is safe across distinct session ids; no per-session locking is required (the `Agent` already guarantees single-flight).
+- The implementation is safe across distinct session ids; no per-session locking is required (the `Agent` already guarantees single-flight per store instance within one process; separate processes sharing a backend must serialize per session themselves).
 - Do **not** persist `system` messages. The loop strips them before `set`, but you should treat that as a defense in depth, not a license to store them.
 - An error thrown from `get` or `set` ends the run with `stopReason: "error"`: the run emits an `error` event, then `agent:end` (the run does not reject). A failed `get` skips every turn, so no model call is made and the stored history is untouched. If `set` throws, the answer is still on the `Result` but the persistence write is lost — design for at-least-once with an idempotent overwrite (both sketches above are idempotent overwrites). Errors from `delete` are not caught by the loop; it never calls `delete`.
 

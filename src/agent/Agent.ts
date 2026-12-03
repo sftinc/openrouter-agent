@@ -266,6 +266,15 @@ const DEFAULT_INPUT_SCHEMA = z.object({ input: z.string() });
 export const INNER_RESULT_KEY: unique symbol = Symbol("agentInnerResult");
 
 /**
+ * Session ids currently running, per session store instance. Keyed by the
+ * store so every `Agent` that shares a store shares the single-flight lock
+ * (see {@link SessionBusyError}). The lock is per store instance within one
+ * process; separate processes sharing a backend must serialize per session
+ * themselves.
+ */
+const activeSessions = new WeakMap<SessionStore, Set<string>>();
+
+/**
  * Turn a sub-agent's validated tool `args` into the string the child run
  * and the synthesized display hooks receive as input.
  *
@@ -323,12 +332,6 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
   private readonly retryConfig?: RetryConfig;
   /** Cache config; forwarded into the run loop via {@link Agent.buildConfig}. */
   private readonly cacheConfig?: CacheConfig;
-  /**
-   * Set of session ids currently running on this Agent instance. Used to
-   * enforce single-flight per session and surface {@link SessionBusyError}.
-   */
-  private readonly activeSessions = new Set<string>();
-
   /**
    * Construct an agent. Also wires up the underlying `Tool` superclass so
    * that invoking this agent as a tool from a parent runs a nested
@@ -483,7 +486,8 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
    * and `AsyncIterable<AgentEvent>`.
    *
    * Throws `SessionBusyError` synchronously if `options.sessionId` is
-   * already running.
+   * already running on this agent's session store, whichever `Agent`
+   * started that run.
    *
    * @param input Either a single user prompt string (appended as a `user`
    *   role message), or a full `Message[]` to seed the conversation. When
@@ -495,7 +499,8 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
    * @returns An {@link AgentRun} handle. Awaiting it yields the final
    *   {@link Result}; iterating it yields every {@link AgentEvent}.
    * @throws {SessionBusyError} Synchronously, if `options.sessionId` is
-   *   already running on this Agent instance.
+   *   already running on this agent's session store instance (the lock is
+   *   per store instance within one process).
    *
    * @example
    * ```ts
@@ -541,16 +546,18 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
    *   block) once the run terminates so subsequent runs may use the same
    *   session id.
    * @throws {SessionBusyError} If `sessionId` is already in use on this
-   *   Agent instance.
+   *   agent's session store instance, by this or any other `Agent`.
    */
   private acquireSession(sessionId: string | undefined): () => void {
     if (!sessionId) return () => {};
-    if (this.activeSessions.has(sessionId)) {
+    let active = activeSessions.get(this.sessionStore);
+    if (!active) activeSessions.set(this.sessionStore, (active = new Set()));
+    if (active.has(sessionId)) {
       throw new SessionBusyError(sessionId);
     }
-    this.activeSessions.add(sessionId);
+    active.add(sessionId);
     return () => {
-      this.activeSessions.delete(sessionId);
+      active.delete(sessionId);
     };
   }
 

@@ -4,7 +4,7 @@ The agent layer: the `Agent` class, the `AgentRun` handle, the `runLoop` driver,
 
 `Agent.run()` takes the session lock, then returns `new AgentRun(emit => runLoop(...))`. The lock is released in a `finally` inside that closure.
 
-- **The lock is a `Set` on the `Agent` instance** (`activeSessions`). `SessionBusyError` is thrown before the `AgentRun` exists, so it is synchronous. Two `Agent` instances that share one store do not lock each other.
+- **The lock is a module-level `WeakMap<SessionStore, Set<string>>`** (`activeSessions`), keyed by the agent's store instance, so two `Agent` instances that share one store share the lock. It is per store instance within one process; separate processes sharing a backend must serialize per session themselves. `SessionBusyError` is thrown before the `AgentRun` exists, so it is synchronous.
 - **The project client is read once, in the constructor** (`getOpenRouterClient() ?? new OpenRouterClient({})`). A later `setOpenRouterClient` call does not reach an existing agent.
 - **`AgentRun` starts eagerly and buffers every event**, whether or not anyone iterates. `then` delegates to one memoized result promise. `[Symbol.asyncIterator]()` may be called once; a second call throws. The iterator's `return()` does not cancel the run: only the `AbortSignal` does.
 - **The result is the `agent:end` whose `runId` matches the first `agent:start`.** Subagent `agent:end` events pass through the same stream and must not settle the outer run.

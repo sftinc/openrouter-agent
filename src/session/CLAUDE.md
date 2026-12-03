@@ -6,7 +6,7 @@ Three async methods: `get(id)` resolves to a `SessionRecord` or `null`, `set(id,
 
 - **The store owns the timestamps.** It stamps `createdAt` on the first write and keeps it, and refreshes `updatedAt` on every write. Both are ISO-8601 strings. The loop passes none.
 - **`set` receives the full history**, never a system message, and only after a run that ended cleanly. Those rules are enforced by `src/agent/loop.ts`; a store doesn't need to check them.
-- **A store needs no per-session locking.** The lock is in `Agent` (see `src/agent/CLAUDE.md`). `SessionBusyError` is defined here but thrown only from there.
+- **A store needs no per-session locking.** The lock is in `Agent`, per store instance within one process (see `src/agent/CLAUDE.md`); processes sharing a backend must serialize per session themselves. `SessionBusyError` is defined here but thrown only from there.
 
 ## `InMemorySessionStore`
 
