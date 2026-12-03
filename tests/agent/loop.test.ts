@@ -136,6 +136,41 @@ describe("runLoop", () => {
     }
   });
 
+  test.each([
+    ["empty string", "", true],
+    ["no arguments delta", undefined, true],
+    ["empty object", "{}", true],
+    ["whitespace only", "   ", false],
+    ["truncated", '{"q": "weather in Par', false],
+  ])("tool arguments: %s", async (_label, args, runs) => {
+    const events: AgentEvent[] = [];
+    const execute = vi.fn(async () => "ok");
+    const tool = new Tool({ name: "search", description: "s", inputSchema: z.object({ q: z.string().optional() }), execute });
+    const client = {
+      completeStream: vi.fn()
+        .mockImplementationOnce(() =>
+          mockStream(mockChunks({
+            content: null,
+            finish_reason: "tool_calls",
+            tool_calls: [{ id: "c1", type: "function", function: { name: "search", arguments: args as any } }],
+          }))
+        )
+        .mockImplementationOnce(() => mockStream(mockChunks({ content: "done" }))),
+    };
+    const cfg = mkConfig({ tools: [tool], openrouter: client as any });
+
+    await runLoop(cfg, "go", {}, collect(events));
+
+    if (runs) {
+      expect(execute).toHaveBeenCalledWith({}, expect.anything());
+    } else {
+      expect(execute).not.toHaveBeenCalled();
+      expect((events.find((e) => e.type === "tool:end") as any).error).toMatch(/^arguments were not valid JSON: /);
+      const sent = client.completeStream.mock.calls[1][0].messages;
+      expect(sent.find((m: any) => m.role === "tool").content).toMatch(/^Error: arguments were not valid JSON: /);
+    }
+  });
+
   test("tool_calls are dispatched and results fed back", async () => {
     const events: AgentEvent[] = [];
     const tool = new Tool({

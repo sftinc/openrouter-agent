@@ -114,7 +114,8 @@ export interface AgentDisplayHooks {
  *   assistant message has no `tool_calls` (the final answer). Does NOT fire
  *   for user or tool-role messages.
  * - `tool:start` — fires when a tool invocation begins. `input` is the
- *   parsed JSON args (best-effort; `{}` on parse failure).
+ *   parsed JSON args. `{}` on a parse failure, and the call then ends with
+ *   a tool error without running.
  * - `tool:progress` — only fires if a tool emits one manually via
  *   `deps.emit`. The loop itself never emits this.
  * - `tool:end` — fires once per tool invocation. Discriminate success vs

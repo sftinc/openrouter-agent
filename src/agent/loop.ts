@@ -400,10 +400,12 @@ async function executeToolCall(
   const toolStartedAt = Date.now();
 
   let parsedArgs: unknown;
+  let argError: string | undefined;
   try {
     parsedArgs = JSON.parse(toolCall.function.arguments || "{}");
-  } catch {
+  } catch (e) {
     parsedArgs = {};
+    argError = `arguments were not valid JSON: ${e instanceof Error ? e.message : String(e)}`;
   }
 
   emit({
@@ -423,6 +425,7 @@ async function executeToolCall(
     message = buildToolErrorMessage(toolCall.id, result.error);
   } else {
     try {
+      if (argError) throw new Error(argError);
       const validated = tool.inputSchema.parse(parsedArgs);
       const raw = await tool.execute(validated, deps);
       result = normalizeToolResult(raw);

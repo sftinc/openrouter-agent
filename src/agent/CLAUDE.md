@@ -17,7 +17,7 @@ The agent layer: the `Agent` class, the `AgentRun` handle, the `runLoop` driver,
 - **Retry boundary:** `hasEmittedContentDelta` is sticky for the turn and must not be reset between attempts. Once a content delta has gone out, nothing is retried. Before it, a `chunk.error` or `finish_reason: "error"` is turned into `RetryableProviderError`.
 - **One retry budget per turn**, passed into `completeStream` so the transport's retries and the loop's draw from the same count. The retry internals (`withRetry`, `createRetryBudget`, `resolveRetryConfig`) are imported from `../openrouter/retry.js` directly because the folder index does not export them.
 - **Tools run one at a time.** `deps.getMessages()` cuts at the in-flight assistant message, so every tool call in a batch sees the same snapshot and no unmatched `tool_use`.
-- Tool input validation (`inputSchema.parse`) and result coercion (`normalizeToolResult`) happen here, not in `Tool`.
+- Tool input validation (`inputSchema.parse`) and result coercion (`normalizeToolResult`) happen here, not in `Tool`. Arguments that aren't valid JSON are a tool error and the tool doesn't run; an empty or absent string means `{}`.
 - Usage-log entries are written in `finally` blocks, so partial usage is recorded when a call fails. `is_byok` is not summed.
 - Display hooks go through `safeDisplay`; a throwing hook must not break the run. `EventEmit` is synchronous and must not throw.
 - `applyCacheControl` runs on every attempt just before the request. It is pure and returns the same references when it changes nothing.
