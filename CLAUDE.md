@@ -4,18 +4,48 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Node.js + TypeScript. An agent wrapper around OpenRouter. Local OpenRouter API reference (kept for working context, not shipped) lives in `docs/openrouter/` — treat it as the source of truth when writing integration code. The user-facing API reference lives in `docs/api/` — keep it in sync with the SDK surface when changing exports, signatures, or behavior, and do not link to `docs/openrouter/` from there.
+Node.js + TypeScript. An agent wrapper around OpenRouter, published as `@sftinc/openrouter-agent`. Local OpenRouter API reference (kept for working context, not shipped) lives in `docs/openrouter/` — treat it as the source of truth when writing integration code. The user-facing API reference lives in `docs/api/` — keep it in sync with the SDK surface when changing exports, signatures, or behavior, and do not link to `docs/openrouter/` from there.
+
+| Directory | What it is |
+| --- | --- |
+| `src/agent/` | `Agent`, the `AgentRun` handle, the run loop, the event union, prompt-cache transform |
+| `src/openrouter/` | HTTP client, SSE parsing, retry, wire types, default-client registry |
+| `src/tool/` | `Tool` class and the types a tool's `execute` works with |
+| `src/session/` | `SessionStore` contract, the in-memory store, `SessionBusyError` |
+| `src/helpers/` | Event display and consumption, NDJSON codec, Node and Web HTTP adapters |
+| `tests/` | Vitest suite and the fake-OpenRouter fixtures |
+| `examples/` | Runnable demos, published with the package |
+| `docs/api/` | User-facing API reference, published with the package |
+
+Two `src/` folders have no file of their own:
+
+- `src/types/` — conversation and result shapes (`Message`, `Usage`, `Result`). It imports nothing. The final text on a `Result` is `content`.
+- `src/lib/` — internal helpers used by the loop. Only `flattenUsageLog` is exported from the package root.
+
+Only `docs/api/` is tracked under `docs/`; the rest (`docs/openrouter/` included) is gitignored and local.
 
 ## Commands
 
 - `npm install` — install dependencies
-- `npm run typecheck` — run TypeScript in no-emit mode
+- `npm run typecheck` — run TypeScript in no-emit mode (covers `src/` only, not `tests/` or `examples/`)
+- `npx tsc -p examples/tsconfig.json` — typecheck `examples/`
 - `npm test` — run the Vitest suite once
 - `npm run test:watch` — watch mode
 - `npm run build` — emit `dist/`
+- `npm run demo:<name>` — run an example (see `examples/CLAUDE.md`)
 
 Run a single test file: `npm test -- tests/agent/loop.test.ts`
 Run a single test by name: `npm test -- -t "handles tool errors"`
+
+## Architecture
+
+- **One entry point.** `src/index.ts` is the whole public API (`exports` in `package.json` exposes nothing else). A folder's `index.ts` may export more than the root does; those extras are internal to the repo.
+- **ESM with `NodeNext`.** Relative imports carry a `.js` extension.
+- **Dependency direction:** `types` ← `openrouter`, `session`, `tool` ← `agent` ← `helpers`. `tool` imports only types from `agent`. `lib` and `agent` import each other at runtime (see `src/agent/CLAUDE.md`).
+- **Main flow:** `Agent.run()` takes a per-session lock and returns an `AgentRun`. The loop loads history from the `SessionStore`, streams a completion through `OpenRouterClient.chat.completeStream`, validates and runs any tool calls, and repeats until a stop reason. It writes the session back only after a clean stop.
+- **Retry spans two folders.** `src/openrouter` retries the connection; `src/agent/loop.ts` retries the stream until the first content delta. They share one budget per turn.
+- **Subagents:** `Agent extends Tool`, so an agent goes in another agent's `tools`. Its events carry `parentRunId`.
+- **Environment:** `OPENROUTER_API_KEY` (required unless `apiKey` is passed) and `OPENROUTER_DEBUG` (logs requests and responses).
 
 ## Code organization
 

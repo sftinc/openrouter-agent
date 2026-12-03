@@ -1,0 +1,36 @@
+The agent layer: the `Agent` class, the `AgentRun` handle, the `runLoop` driver, the `AgentEvent` union and the `cache_control` transform. Every other `src/` folder is either a dependency of this one or a consumer of it.
+
+## Run path
+
+`Agent.run()` takes the session lock, then returns `new AgentRun(emit => runLoop(...))`. The lock is released in a `finally` inside that closure.
+
+- **The lock is a `Set` on the `Agent` instance** (`activeSessions`). `SessionBusyError` is thrown before the `AgentRun` exists, so it is synchronous. Two `Agent` instances that share one store do not lock each other.
+- **The project client is read once, in the constructor** (`getOpenRouterClient() ?? new OpenRouterClient({})`). A later `setOpenRouterClient` call does not reach an existing agent.
+- **`AgentRun` starts eagerly and buffers every event**, whether or not anyone iterates. `then` delegates to one memoized result promise. `[Symbol.asyncIterator]()` may be called once; a second call throws. The iterator's `return()` does not cancel the run: only the `AbortSignal` does.
+- **The result is the `agent:end` whose `runId` matches the first `agent:start`.** Subagent `agent:end` events pass through the same stream and must not settle the outer run.
+
+## Loop rules (`loop.ts`)
+
+- `agent:start` is emitted before the session is loaded.
+- **System messages are never part of `messages`.** They are stripped from loaded history and from `Message[]` input, and the system prompt is prepended only on the wire by `wireMessages()`, on every request. Precedence: `options.system`, then a string system message in the input, then `config.systemPrompt`.
+- **The session is written only on `done`, `max_turns`, `length` and `content_filter`**, never on `error` or `aborted`. That is what makes retrying the same input safe. `set` receives the full history; `Result.messages` is only this run's slice (`messages.slice(sessionCount)`).
+- **Retry boundary:** `hasEmittedContentDelta` is sticky for the turn and must not be reset between attempts. Once a content delta has gone out, nothing is retried. Before it, a `chunk.error` or `finish_reason: "error"` is turned into `RetryableProviderError`.
+- **One retry budget per turn**, passed into `completeStream` so the transport's retries and the loop's draw from the same count. The retry internals (`withRetry`, `createRetryBudget`, `resolveRetryConfig`) are imported from `../openrouter/retry.js` directly because the folder index does not export them.
+- **Tools run one at a time.** `deps.getMessages()` cuts at the in-flight assistant message, so every tool call in a batch sees the same snapshot and no unmatched `tool_use`.
+- Tool input validation (`inputSchema.parse`) and result coercion (`normalizeToolResult`) happen here, not in `Tool`.
+- Usage-log entries are written in `finally` blocks, so partial usage is recorded when a call fails. `is_byok` is not summed.
+- Display hooks go through `safeDisplay`; a throwing hook must not break the run. `EventEmit` is synchronous and must not throw.
+- `applyCacheControl` runs on every attempt just before the request. It is pure and returns the same references when it changes nothing.
+
+## Subagents
+
+`Agent extends Tool`. Its `execute` runs a nested `runLoop` with `parentRunId` set to the caller's `runId`, and forwards `signal` and `context`. It does not forward the parent's per-run `client`, `maxTurns`, `system` or `sessionId`.
+
+- `message`, `message:delta` and `message:preamble` events stay on the inner run. Everything else bubbles to the parent.
+- The inner `Result` is attached to the tool result's metadata under the non-enumerable `INNER_RESULT_KEY` symbol. The loop reads it to fold usage into the parent and add one `"agent"` usage-log entry. It lives on the per-call metadata object, not in a closure, because one child agent can be called concurrently by several parents.
+
+## Hazards
+
+- **Import cycles.** `loop.ts` imports `INNER_RESULT_KEY` from `Agent.ts`, which imports `loop.ts`; `src/lib/usageLog.ts` imports it from this folder's index while `loop.ts` imports `src/lib`. These work only because the symbol is read at call time. Don't use it at module top level.
+- **Adding an `AgentEvent` variant** breaks the exhaustive switch in `src/helpers/consumeEvents.ts` until it is handled there, and `defaultDisplay` in `events.ts` needs a case too. The full-demo browser client keeps a hand copy of `defaultDisplay`.
+- `runLoop`, `RunLoopConfig` and `RunLoopOptions` are exported from this folder's index but not from the package root. Tests use them; consumers can't.

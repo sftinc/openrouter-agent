@@ -1,0 +1,30 @@
+The HTTP layer for OpenRouter: auth and headers, connection-level retry, SSE parsing, wire types, and the project-wide default-client registry. It does not run the agent loop.
+
+Check request and response shapes against `docs/openrouter/` before changing wire types.
+
+## Structure
+
+`OpenRouterClient` builds one `Transport` and hands it to three namespaces: `chat`, `embeddings` and `audio.transcriptions`. Each takes its own defaults from `options.chat`, `options.embeddings` and `options.audio.transcriptions`. There is no top-level `model` option.
+
+- **Chat always streams.** `chat.completeStream` posts `stream: true` and yields parsed SSE chunks. `chat.complete` drains that stream and folds the chunks into one response with `assembleCompletionsResponse`.
+- **Chat defaults are a shallow spread:** the fallback model `openai/gpt-5.4`, then the client's chat defaults, then the request. Nested objects such as `reasoning` and `provider` are replaced whole, not merged.
+- **Embeddings and transcriptions merge per field with `??`.** Fallback models are `openai/text-embedding-3-small` and `openai/gpt-4o-mini-transcribe`.
+- **Registry (`default.ts`):** `setOpenRouterClient` overwrites one module-level client; `getOpenRouterClient` returns `undefined` when none is set. The fallback to a fresh client is in the `Agent` constructor, not here.
+- **`Transport`** owns the base URL (`https://openrouter.ai/api/v1`), the headers (`Authorization`, `HTTP-Referer` from `referer`, `X-OpenRouter-Title` from `title`) and the only read of `OPENROUTER_API_KEY`. Its constructor throws when there is no key.
+- `OPENROUTER_DEBUG` turns on request and response logging in each namespace. Embedding vectors are redacted and transcription audio is never logged.
+
+## Retry
+
+All of it is in `retry.ts`: `withRetry`, `computeBackoffDelay`, `createRetryBudget`, `parseRetryAfter`, `defaultIsRetryable` and `DEFAULT_RETRY_CONFIG` (3 attempts, 500 ms initial delay, 8000 ms cap, 60 s idle timeout).
+
+- **This folder retries only the connection stage.** `Transport.fetchWithRetry` wraps the `fetch` call, so it covers non-2xx responses and fetch rejections. `StreamTruncatedError` and `IdleTimeoutError` raised mid-stream leave `chat.complete` and `chat.completeStream` unretried.
+- **Mid-stream retry belongs to `src/agent/loop.ts`**, which wraps the whole stream in its own `withRetry` and passes its `retryBudget` in through `RequestOptions`. Both layers spend the same budget, so attempts don't multiply. Keep accepting a caller's budget.
+- Backoff is exponential with full jitter. `Retry-After` is a floor, and the result is capped again at `maxDelayMs`.
+- `defaultIsRetryable` returns false for `AbortError` and for an `OpenRouterError` whose status is not 408, 429, 500, 502, 503 or 504. Every other `Error` is retryable, including a `TypeError` from `fetch` and a JSON parse error from a bad SSE frame.
+
+## Hazards
+
+- **A missing `[DONE]` is tolerated** when a chunk already carried a non-null `finish_reason`: `chat.ts` swallows the `StreamTruncatedError` in that case. Tests pin this.
+- **`parseSseStream` yields a trailing unterminated frame before it throws** the truncation error. Tests pin this too.
+- The idle timer is armed for each `reader.read()`, so it measures the gap between chunks, not the whole response.
+- `getOpenRouterClient`, `parseSseStream` and the chunk types are exported from this folder's index but not from the package root. `Transport`, `withRetry` and `DEFAULT_RETRY_CONFIG` are exported from neither.
