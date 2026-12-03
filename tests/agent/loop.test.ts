@@ -508,6 +508,29 @@ describe("runLoop", () => {
     }
   });
 
+  test("Result.content is empty when this run produced no text", async () => {
+    const events: AgentEvent[] = [];
+    const store = new InMemorySessionStore();
+    await store.set("s1", [
+      { role: "user", content: "earlier" },
+      { role: "assistant", content: "earlier reply" },
+    ]);
+    const client = {
+      completeStream: vi.fn().mockImplementation(() => {
+        return (async function* () {
+          throw Object.assign(new Error("rate limited"), { code: 429 });
+          // eslint-disable-next-line no-unreachable
+          yield undefined as any;
+        })();
+      }),
+    };
+    const cfg = mkConfig({ sessionStore: store, openrouter: client as any });
+
+    await runLoop(cfg, "again", { sessionId: "s1" }, collect(events));
+
+    expect(endOf(events)).toMatchObject({ stopReason: "error", content: "" });
+  });
+
   test("emits agent:start, message, and agent:end in order", async () => {
     const events: AgentEvent[] = [];
     await runLoop(mkConfig(), "hi", {}, collect(events));

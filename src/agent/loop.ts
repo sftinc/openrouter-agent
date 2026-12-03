@@ -734,6 +734,7 @@ export async function runLoop(
     config.systemPrompt,
     sessionMessages
   );
+  const runStart = messages.length;
 
   const wireMessages = (): Message[] => {
     const sys =
@@ -1136,7 +1137,7 @@ export async function runLoop(
 
   const result: Result = {
     runId,
-    content: lastAssistantContent(messages),
+    content: lastAssistantContent(messages.slice(runStart)),
     messages: messages.slice(sessionCount),
     stopReason,
     usage,
