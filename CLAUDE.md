@@ -33,6 +33,7 @@ Only `docs/api/` is tracked under `docs/`; the rest (`docs/openrouter/` included
 - `npm run test:watch` — watch mode
 - `npm run build` — emit `dist/`
 - `npm run demo:<name>` — run an example (see `examples/CLAUDE.md`)
+- CI (`.github/workflows/ci.yml`) runs typecheck, test and build on Node 20, 22, 24 and 26 for every branch push and pull request.
 
 Run a single test file: `npm test -- tests/agent/loop.test.ts`
 Run a single test by name: `npm test -- -t "handles tool errors"`
@@ -99,10 +100,12 @@ Breaking changes: add a `!` after the type (`feat!: ...`) or a `BREAKING CHANGE:
 
 The package is `@sftinc/openrouter-agent` on npmjs.com. The release flow has only two local steps; npm publish is handled by GitHub Actions on tag push.
 
-1. **`npm run release`** — `commit-and-tag-version` bumps `package.json` based on conventional-commit types since the last tag, prepends a new section to `CHANGELOG.md`, creates a `chore(release): X.Y.Z` commit, and tags it `vX.Y.Z`. Use `npm run release:minor` / `release:patch` to force a bump. Do **not** hand-edit `package.json` version or `CHANGELOG.md`.
-2. **`git push --follow-tags`** — pushes the release commit and the new tag. The `.github/workflows/publish.yml` workflow then runs `npm ci`, `npm run typecheck`, `npm test`, and `npm publish --provenance --access public` automatically.
+1. **`npm run release`** — `commit-and-tag-version` bumps `package.json` based on conventional-commit types since the last tag, prepends a new section to `CHANGELOG.md`, creates a `chore(release): X.Y.Z` commit, and tags it `vX.Y.Z`. Use `npm run release:minor` / `release:patch` to force a bump. It needs Node 22 or later. Do **not** hand-edit `package.json` version or `CHANGELOG.md`.
+2. **`git push --follow-tags`** — pushes the release commit and the new tag. The `.github/workflows/publish.yml` workflow first runs the CI workflow, then `npm ci` and `npm publish --access public`. Authentication is npm trusted publishing (OIDC); there is no token secret, and provenance is attached automatically.
 
-**Start every release from a clean working tree.** `.versionrc.json` sets `commitAll: true`, so any unrelated staged or untracked changes get folded into the `chore(release): X.Y.Z` commit with a misleading message. Commit (or stash) unrelated work first.
+**Start every release from a clean working tree.** The release tool runs `git add` on the whole of `CHANGELOG.md`, `package.json` and `package-lock.json`, so an unrelated edit in any of them rides into the `chore(release): X.Y.Z` commit. Commit (or stash) unrelated work first.
+
+There is no manual trigger for the publish workflow, and a re-run uses the workflow file from the tagged commit. A workflow fix after a failed publish needs a new tag.
 
 ## "Push" always means release-then-push (when there are release-worthy commits)
 
