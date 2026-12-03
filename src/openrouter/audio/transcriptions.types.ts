@@ -8,6 +8,8 @@
  * pulling in the runtime class.
  */
 
+import type { ErrorResponse } from "../types.js";
+
 /**
  * Provider-specific options forwarded to OpenRouter's transcription
  * endpoint. Keyed by provider slug; only the matched provider's options are
@@ -85,6 +87,11 @@ export interface TranscriptionRequest {
 export interface TranscriptionResponse {
   /** The transcribed text. */
   text: string;
+  /**
+   * Set when the provider answers HTTP 200 with an error body. `create`
+   * never resolves with it: it throws an `OpenRouterError` built from it.
+   */
+  error?: ErrorResponse;
   /** Token / duration / cost accounting. May be omitted by some providers. */
   usage?: {
     /** Duration of the input audio in seconds. */

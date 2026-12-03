@@ -12,7 +12,7 @@ import { Transport, isLocalhostUrl } from './transport.js'
 import { ChatNamespace } from './chat.js'
 import { EmbeddingsNamespace } from './embeddings.js'
 import { AudioNamespace } from './audio/index.js'
-import type { LLMConfig } from './types.js'
+import type { ErrorResponse, LLMConfig } from './types.js'
 import type { TranscriptionsDefaults } from './audio/transcriptions.types.js'
 import type { RetryConfig, RetryBudget } from './retry.js'
 
@@ -60,6 +60,12 @@ export interface EmbedRequest {
 export interface EmbedResponse {
 	/** Server-assigned response id. */
 	id: string
+	/**
+	 * Set when the provider answers HTTP 200 with an error body.
+	 * `embeddings.create` never resolves with it: it throws an
+	 * `OpenRouterError` built from it.
+	 */
+	error?: ErrorResponse
 	/** Always `"list"`. Object discriminator. */
 	object: 'list'
 	/** The model that actually served the request. */

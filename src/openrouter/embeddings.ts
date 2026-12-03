@@ -9,6 +9,7 @@
  */
 
 import { Transport, type RequestOptions } from "./transport.js";
+import { OpenRouterError } from "./errors.js";
 import type { EmbedRequest, EmbedResponse, EmbeddingsDefaults } from "./client.js";
 
 /**
@@ -54,7 +55,9 @@ export class EmbeddingsNamespace {
 	 *   through to {@link EmbeddingsDefaults.model}, then to
 	 *   `"openai/text-embedding-3-small"`.
 	 * @param signalOrOptions Bare `AbortSignal` or {@link RequestOptions}.
-	 * @throws {OpenRouterError} On non-2xx after retries.
+	 * @throws {OpenRouterError} On non-2xx after retries, or on a 200 response
+	 *   whose body carries an `error` object (its `code`, `message` and
+	 *   `metadata` are copied onto the error; `body` is the parsed response).
 	 */
 	async create(
 		request: EmbedRequest,
@@ -88,6 +91,14 @@ export class EmbeddingsNamespace {
 		);
 
 		const json = (await response.json()) as EmbedResponse;
+		if (json.error) {
+			throw new OpenRouterError({
+				code: json.error.code,
+				message: json.error.message,
+				metadata: json.error.metadata,
+				body: json,
+			});
+		}
 		if (process.env.OPENROUTER_DEBUG) {
 			const redacted = {
 				...json,

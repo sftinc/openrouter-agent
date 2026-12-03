@@ -341,6 +341,7 @@ POSTs a non-streaming embeddings request to `${BASE_URL}/embeddings` and resolve
 #### Throws
 
 - `OpenRouterError` — on any non-2xx response after retries. Common codes: `400` (bad input/dimensions unsupported), `401` (auth), `402` (credits), `429` (rate limited), `503` (provider down).
+- `OpenRouterError` — on a `200` response whose body carries an `error` object. `code`, `message` and `metadata` come from that object and `body` is the parsed response. This case is not retried.
 
 #### Side effects
 
@@ -394,6 +395,7 @@ POSTs a transcription request to `${BASE_URL}/audio/transcriptions` and resolves
 #### Throws
 
 - `OpenRouterError` — on any non-2xx response after retries.
+- `OpenRouterError` — on a `200` response whose body carries an `error` object. `code`, `message` and `metadata` come from that object and `body` is the parsed response. This case is not retried.
 
 #### Side effects
 
@@ -774,6 +776,7 @@ Parsed response from `client.embeddings.create`. Faithful to the OpenRouter (Ope
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `id` | `string` | yes | — | Server-assigned response id. |
+| `error` | `ErrorResponse` | no | — | Set when the provider answers HTTP 200 with an error body. `embeddings.create` never resolves with it: it throws an `OpenRouterError` built from it. |
 | `object` | `"list"` | yes | — | Object discriminator. |
 | `model` | `string` | yes | — | The model that actually served the request. |
 | `data` | `Array<{ object: "embedding"; index: number; embedding: number[] \| string }>` | yes | — | One entry per input, index-aligned. `embedding` is `number[]` for `encoding_format: "float"` (default), `string` for `"base64"`. Discriminate with `typeof embedding === "string"`. |
@@ -870,6 +873,7 @@ Parsed response from `client.audio.transcriptions.create`. `text` is always popu
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` | `string` | yes | — | The transcribed text. |
+| `error` | `ErrorResponse` | no | — | Set when the provider answers HTTP 200 with an error body. `audio.transcriptions.create` never resolves with it: it throws an `OpenRouterError` built from it. |
 | `usage.seconds` | `number` | no | — | Duration of the input audio in seconds. |
 | `usage.total_tokens` | `number` | yes (within `usage`) | — | Total tokens billed (input + output). |
 | `usage.input_tokens` | `number` | yes (within `usage`) | — | Input tokens billed. |

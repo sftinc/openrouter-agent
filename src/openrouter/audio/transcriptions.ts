@@ -9,6 +9,7 @@
  */
 
 import { Transport, type RequestOptions } from "../transport.js";
+import { OpenRouterError } from "../errors.js";
 import type {
 	TranscriptionRequest,
 	TranscriptionResponse,
@@ -58,7 +59,9 @@ export class TranscriptionsNamespace {
 	 *
 	 * @param request Transcription request. `input_audio` is required.
 	 * @param signalOrOptions Bare `AbortSignal` or {@link RequestOptions}.
-	 * @throws {OpenRouterError} On non-2xx after retries.
+	 * @throws {OpenRouterError} On non-2xx after retries, or on a 200 response
+	 *   whose body carries an `error` object (its `code`, `message` and
+	 *   `metadata` are copied onto the error; `body` is the parsed response).
 	 */
 	async create(
 		request: TranscriptionRequest,
@@ -92,6 +95,14 @@ export class TranscriptionsNamespace {
 		);
 
 		const json = (await response.json()) as TranscriptionResponse;
+		if (json.error) {
+			throw new OpenRouterError({
+				code: json.error.code,
+				message: json.error.message,
+				metadata: json.error.metadata,
+				body: json,
+			});
+		}
 		if (process.env.OPENROUTER_DEBUG) {
 			// Request side: log only metadata, never the base64 audio data.
 			const requestMeta = {
