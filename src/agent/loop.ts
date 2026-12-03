@@ -666,7 +666,9 @@ function assembleToolCalls(buf: Map<number, ToolCallDelta>): ToolCall[] {
  *  5. On a clean stop reason (`done` / `max_turns` / `length` /
  *     `content_filter`), persist the conversation back to the session
  *     store. On `error` or `aborted`, the session is left untouched so the
- *     client can safely retry with the same input.
+ *     client can safely retry with the same input. A session store `get` or
+ *     `set` that throws ends the run with `stopReason: "error"` (an `error`
+ *     event, then `agent:end`); a failed `get` skips every turn.
  *  6. Emit `agent:end` with the final {@link Result}.
  *
  * Cancellation: the loop respects `options.signal`. An aborted run
@@ -709,10 +711,22 @@ export async function runLoop(
     emit({ type: "error", runId, error: code !== undefined ? { code, message } : { message } });
   };
 
-  const sessionRecord =
-    options.sessionId && config.sessionStore
-      ? await config.sessionStore.get(options.sessionId)
-      : null;
+  let stopReason: Result["stopReason"] | null = null;
+  let error: Result["error"];
+  const failRun = (message: string): void => {
+    stopReason = "error";
+    error = { message };
+    emitError(undefined, message);
+  };
+
+  let sessionRecord: Awaited<ReturnType<SessionStore["get"]>> = null;
+  if (options.sessionId && config.sessionStore) {
+    try {
+      sessionRecord = await config.sessionStore.get(options.sessionId);
+    } catch (e) {
+      failRun(e instanceof Error ? e.message : String(e));
+    }
+  }
   const sessionMessages = sessionRecord?.messages ?? null;
   const { system: systemContent, messages, sessionCount } = resolveInitialMessages(
     input,
@@ -737,8 +751,6 @@ export async function runLoop(
   let usage = zeroUsage();
   const generationIds: string[] = [];
   const usageLog: UsageLogEntry[] = [];
-  let stopReason: Result["stopReason"] | null = null;
-  let error: Result["error"];
 
   // Index of the assistant message currently invoking a tool batch. Set to the
   // messages-array index of the invoking assistant message just before the
@@ -871,7 +883,7 @@ export async function runLoop(
   // allocated fresh inside the loop.
   const retryConfig = resolveRetryConfig({ ...(config.retry ?? {}), ...(options.retry ?? {}) });
 
-  for (let turn = 0; turn < maxTurns; turn++) {
+  for (let turn = 0; stopReason === null && turn < maxTurns; turn++) {
     if (signal?.aborted) {
       stopReason = "aborted";
       break;
@@ -1111,7 +1123,11 @@ export async function runLoop(
     stopReason === "length" ||
     stopReason === "content_filter";
   if (persistable && options.sessionId && config.sessionStore) {
-    await config.sessionStore.set(options.sessionId, messages);
+    try {
+      await config.sessionStore.set(options.sessionId, messages);
+    } catch (e) {
+      failRun(e instanceof Error ? e.message : String(e));
+    }
   }
 
   const result: Result = {

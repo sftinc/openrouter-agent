@@ -425,7 +425,7 @@ export class PgSessionStore implements SessionStore {
 - `delete` is idempotent.
 - The implementation is safe across distinct session ids; no per-session locking is required (the `Agent` already guarantees single-flight).
 - Do **not** persist `system` messages. The loop strips them before `set`, but you should treat that as a defense in depth, not a license to store them.
-- Errors thrown from any of the three methods will bubble up through `Agent.run` and surface as the run's `agent:end` `error` stop reason; if `set` throws, the run's downstream events have already been emitted but the persistence write is lost — design for at-least-once with an idempotent overwrite (both sketches above are idempotent overwrites).
+- An error thrown from `get` or `set` ends the run with `stopReason: "error"`: the run emits an `error` event, then `agent:end` (the run does not reject). A failed `get` skips every turn, so no model call is made and the stored history is untouched. If `set` throws, the answer is still on the `Result` but the persistence write is lost — design for at-least-once with an idempotent overwrite (both sketches above are idempotent overwrites). Errors from `delete` are not caught by the loop; it never calls `delete`.
 
 ## Scoping sessions to a user (multi-tenant pattern)
 

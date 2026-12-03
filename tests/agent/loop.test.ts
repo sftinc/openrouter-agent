@@ -4,7 +4,7 @@ import { runLoop, type RunLoopConfig } from "../../src/agent/loop.js";
 import type { AgentEvent } from "../../src/agent/events.js";
 import { Agent } from "../../src/agent/Agent.js";
 import { Tool } from "../../src/tool/Tool.js";
-import { InMemorySessionStore } from "../../src/session/index.js";
+import { InMemorySessionStore, type SessionStore } from "../../src/session/index.js";
 import type { CompletionChunk } from "../../src/openrouter/index.js";
 import type { ToolCall, Usage } from "../../src/types/index.js";
 import {
@@ -1713,5 +1713,54 @@ describe("cut-off turns", () => {
     await runLoop(cfg, "hi", {}, collect(events));
     expect(execute).toHaveBeenCalledTimes(1);
     expect(endOf(events).stopReason).toBe("done");
+  });
+});
+
+describe("runLoop — session store failure", () => {
+  const brokenStore = (over: Partial<SessionStore>): SessionStore =>
+    ({ get: async () => null, set: async () => {}, delete: async () => {}, ...over });
+
+  test("a session store whose get rejects ends the run with error", async () => {
+    const store = brokenStore({ get: () => Promise.reject(new Error("db down")) });
+    const set = vi.spyOn(store, "set");
+    const cfg = mkConfig({ sessionStore: store });
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", { sessionId: "s1" }, collect(events));
+    expect(events.map((e) => e.type).slice(-2)).toEqual(["error", "agent:end"]);
+    expect(endOf(events)).toMatchObject({ stopReason: "error", error: { message: "db down" } });
+    expect(cfg.openrouter.completeStream).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  test("a session store whose set rejects ends the run with error and keeps the answer", async () => {
+    const store = brokenStore({ set: () => Promise.reject(new Error("disk full")) });
+    const cfg = mkConfig({ sessionStore: store });
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", { sessionId: "s1" }, collect(events));
+    expect(events.map((e) => e.type).slice(-2)).toEqual(["error", "agent:end"]);
+    expect(endOf(events)).toMatchObject({ stopReason: "error", content: "hello", error: { message: "disk full" } });
+  });
+
+  test("a session store whose get throws synchronously ends the run with error", async () => {
+    const store = brokenStore({ get: () => { throw new Error("sync boom"); } });
+    const cfg = mkConfig({ sessionStore: store });
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", { sessionId: "s1" }, collect(events));
+    expect(events.map((e) => e.type).slice(-2)).toEqual(["error", "agent:end"]);
+    expect(endOf(events)).toMatchObject({ stopReason: "error", error: { message: "sync boom" } });
+  });
+
+  test("a session store whose get and set return plain values still saves the session", async () => {
+    const saved = new Map<string, any>();
+    const store = {
+      get: (id: string) => saved.get(id) ?? null,
+      set: (id: string, messages: any[]) => { saved.set(id, { messages }); },
+      delete: () => {},
+    } as unknown as SessionStore;
+    const cfg = mkConfig({ sessionStore: store });
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", { sessionId: "s1" }, collect(events));
+    expect(endOf(events).stopReason).toBe("done");
+    expect(saved.get("s1").messages.at(-1)).toMatchObject({ role: "assistant", content: "hello" });
   });
 });
