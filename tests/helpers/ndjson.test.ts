@@ -1,4 +1,4 @@
-import { describe, test, expect } from "vitest";
+import { describe, test, expect, vi } from "vitest";
 import type { AgentEvent } from "../../src/agent/events.js";
 import {
   serializeEvent,
@@ -150,5 +150,19 @@ describe("readEventStream", () => {
     const mid = Math.floor(line.length / 2);
     const body = streamFromChunks([line.slice(0, mid), line.slice(mid)]);
     expect(await collectEvents(readEventStream(body))).toEqual([ev]);
+  });
+
+  test("readEventStream cancels and releases the body when the consumer stops early", async () => {
+    const cancel = vi.fn();
+    const line = serializeEvent({ type: "error", runId: "r1", error: { message: "x" } }) + "\n";
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(line + line));
+      },
+      cancel,
+    });
+    for await (const _ of readEventStream(body)) break;
+    expect(cancel).toHaveBeenCalled();
+    expect(body.locked).toBe(false);
   });
 });

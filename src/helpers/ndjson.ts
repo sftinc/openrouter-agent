@@ -77,6 +77,10 @@ export async function* serializeEventsAsNDJSON(
  * synthetic error event (`type: "error"`, `runId: "client"`) so a single
  * malformed byte sequence does not abort the entire iteration.
  *
+ * If the consumer stops iterating early (a `break`, a `return()`, or a
+ * throw in the loop body), the body is cancelled and its reader released,
+ * so the underlying connection is freed and `body` is unlocked again.
+ *
  * @param body A `ReadableStream<Uint8Array>` — typically `response.body`
  *   from a `fetch` call against an NDJSON endpoint.
  * @returns An async iterable of parsed {@link AgentEvent}s.
@@ -95,21 +99,26 @@ export async function* readEventStream(
   body: ReadableStream<Uint8Array>,
 ): AsyncIterable<AgentEvent> {
   const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      yield parseLine(line);
+  try {
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        yield parseLine(line);
+      }
     }
+    buffer += decoder.decode();
+    if (buffer.trim()) yield parseLine(buffer);
+  } finally {
+    reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
-  buffer += decoder.decode();
-  if (buffer.trim()) yield parseLine(buffer);
 }
 
 function parseLine(line: string): AgentEvent {

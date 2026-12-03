@@ -330,9 +330,9 @@ for await (const line of serializeEventsAsNDJSON(agent.run("hello"))) {
 
 ### `readEventStream(body)`
 
-Source: `src/helpers/ndjson.ts:94`.
+Source: `src/helpers/ndjson.ts:98`.
 
-Parse an NDJSON byte stream back into `AgentEvent`s. Splits on `\n`, skips blank/whitespace-only lines, and parses each remaining line with `JSON.parse`. Lines that fail to parse yield a synthetic `{ type: "error", runId: "client", error: { message } }` event so a single malformed line never aborts iteration. Uses `TextDecoder` with `{ stream: true }` so multi-byte characters spanning chunk boundaries are handled correctly; any trailing partial line is parsed at end-of-stream if non-blank.
+Parse an NDJSON byte stream back into `AgentEvent`s. Splits on `\n`, skips blank/whitespace-only lines, and parses each remaining line with `JSON.parse`. Lines that fail to parse yield a synthetic `{ type: "error", runId: "client", error: { message } }` event so a single malformed line never aborts iteration. Uses `TextDecoder` with `{ stream: true }` so multi-byte characters spanning chunk boundaries are handled correctly; any trailing partial line is parsed at end-of-stream if non-blank. If the consumer stops early (`break`, `return()`, or a throw in the loop body), the body is cancelled and released, so the connection is freed and `body` is no longer locked.
 
 **Signature**
 
@@ -352,7 +352,7 @@ function readEventStream(
 
 **Errors thrown** — does not throw on parse errors. Underlying I/O errors from `body.getReader().read()` propagate.
 
-**Side effects** — calls `body.getReader()`, locking the stream for the lifetime of iteration.
+**Side effects** — calls `body.getReader()`, locking the stream for the lifetime of iteration. When iteration ends for any reason (completion or early exit), it cancels the body and releases the lock.
 
 **Example: a browser fetch client**
 
