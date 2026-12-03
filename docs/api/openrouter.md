@@ -240,7 +240,7 @@ Drains `chat.completeStream` and assembles a single `CompletionsResponse`. The w
 
 #### Retry behavior
 
-Same connection-level retry semantics as `chat.completeStream` (they share a code path). Retryable HTTP statuses (`408`, `429`, `500`, `502`, `503`, `504`) and `fetch` rejections are retried with exponential-jittered backoff under the same `RetryConfig` and shared `RetryBudget`.
+Same connection-level retry semantics as `chat.completeStream` (they share a code path). Retryable HTTP statuses (`408`, `429`, `500`, `502`, `503`, `504`, `524`, `529`) and `fetch` rejections are retried with exponential-jittered backoff under the same `RetryConfig` and shared `RetryBudget`.
 
 #### Example
 
@@ -289,7 +289,7 @@ POSTs a chat completion with `stream: true` and yields parsed SSE `CompletionChu
 
 #### Retry behavior
 
-When called via `Agent.run`, `chat.completeStream` participates in a per-turn `RetryBudget` for **connection-level** failures: `fetch` rejections (DNS, ECONNRESET, ECONNREFUSED, ETIMEDOUT, TLS) and retryable response statuses (`408`, `429`, `500`, `502`, `503`, `504`). Each retry honors `Retry-After` (capped at the configured `maxDelayMs`) and uses exponential backoff with full jitter. Stream-level failures (`StreamTruncatedError`, `IdleTimeoutError`, mid-stream provider errors) are retried by the loop layer, not by `chat.completeStream` — see [agent.md `Retry behavior`](./agent.md#retry-behavior). The same budget is shared across both layers; budgets do **not** compound.
+When called via `Agent.run`, `chat.completeStream` participates in a per-turn `RetryBudget` for **connection-level** failures: `fetch` rejections (DNS, ECONNRESET, ECONNREFUSED, ETIMEDOUT, TLS) and retryable response statuses (`408`, `429`, `500`, `502`, `503`, `504`, `524`, `529`). Each retry honors `Retry-After` (capped at the configured `maxDelayMs`) and uses exponential backoff with full jitter. Stream-level failures (`StreamTruncatedError`, `IdleTimeoutError`, mid-stream provider errors) are retried by the loop layer, not by `chat.completeStream` — see [agent.md `Retry behavior`](./agent.md#retry-behavior). The same budget is shared across both layers; budgets do **not** compound.
 
 Direct callers of `chat.completeStream` (without `Agent`) get connection-level retries with the default `RetryConfig`. To opt out, construct the client with `{ retry: { maxAttempts: 1 } }`.
 
@@ -1115,7 +1115,7 @@ function defaultIsRetryable(err: unknown): boolean;
 ```
 
 Returns `true` for:
-- `OpenRouterError` whose `code` is one of `408`, `429`, `500`, `502`, `503`, `504`.
+- `OpenRouterError` whose `code` is one of `408`, `429`, `500`, `502`, `503`, `504`, `524`, `529`.
 - Any `Error` with no `code` and that is **not** an `AbortError` (treated as a network-level failure: ECONNRESET, ECONNREFUSED, ETIMEDOUT, DNS, TLS).
 - `StreamTruncatedError`.
 - `IdleTimeoutError`.
@@ -1183,7 +1183,7 @@ class RetryableProviderError extends Error {
 | `code` | `number \| undefined` | Provider-supplied error code (typically HTTP-style). |
 | `metadata` | `Record<string, unknown> \| undefined` | Provider metadata, when available. |
 
-`defaultIsRetryable` returns `true` for this error when `code` is `undefined` or one of `408`, `429`, `500`, `502`, `503`, `504`, and `false` otherwise.
+`defaultIsRetryable` returns `true` for this error when `code` is `undefined` or one of `408`, `429`, `500`, `502`, `503`, `504`, `524`, `529`, and `false` otherwise.
 
 ### `RequestOptions`
 

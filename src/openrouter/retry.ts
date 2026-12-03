@@ -48,7 +48,7 @@ export function parseRetryAfter(value: string | null | undefined): number | unde
  * because callers should override via `RetryConfig.isRetryable` rather
  * than mutate a shared set.
  */
-const RETRYABLE_STATUS = new Set<number>([408, 429, 500, 502, 503, 504])
+const RETRYABLE_STATUS = new Set<number>([408, 429, 500, 502, 503, 504, 524, 529])
 
 /**
  * Default predicate determining whether the retry helper should retry a
@@ -57,7 +57,7 @@ const RETRYABLE_STATUS = new Set<number>([408, 429, 500, 502, 503, 504])
  *
  * Returns `true` for:
  *   - {@link OpenRouterError} whose `code` is `408`, `429`, `500`, `502`,
- *     `503`, or `504`.
+ *     `503`, `504`, `524`, or `529`.
  *   - {@link RetryableProviderError} with one of those codes or no `code`.
  *   - Any `Error` with no `code` and `name !== "AbortError"` (treated as
  *     network-level: ECONNRESET, ECONNREFUSED, ETIMEDOUT, DNS, TLS).

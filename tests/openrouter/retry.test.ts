@@ -43,6 +43,10 @@ describe("defaultIsRetryable", () => {
     }
   });
 
+  test.each([524, 529])("defaultIsRetryable retries HTTP %s", (code) => {
+    expect(defaultIsRetryable(new OpenRouterError({ code, message: "x" }))).toBe(true);
+  });
+
   test("does not retry on 400, 401, 403, 404, 409, 422", () => {
     for (const code of [400, 401, 403, 404, 409, 422]) {
       const err = new OpenRouterError({ code, message: "x" });

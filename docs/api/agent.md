@@ -477,7 +477,7 @@ Source: `src/agent/events.ts:243-262`. Fires **once per failed retryable attempt
 | `display` | `EventDisplay \| undefined` | Resolved display payload from `AgentDisplayHooks.retry`, if configured. |
 
 Triggers (all must satisfy `isRetryable`, the per-turn retry budget must have remaining attempts, and the abort signal must not be set):
-- `OpenRouterError` with retryable status (default predicate: `408`, `429`, `500`, `502`, `503`, `504`).
+- `OpenRouterError` with retryable status (default predicate: `408`, `429`, `500`, `502`, `503`, `504`, `524`, `529`).
 - Transport-level errors before headers (DNS, ECONNRESET, ECONNREFUSED, ETIMEDOUT, TLS).
 - `StreamTruncatedError` (stream ends without `[DONE]` / terminal `finish_reason`) raised from the SSE consumer.
 - `IdleTimeoutError` (no chunk within `idleTimeoutMs`) raised from the SSE consumer.
