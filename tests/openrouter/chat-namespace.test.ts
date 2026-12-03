@@ -3,12 +3,12 @@ import { Transport } from "../../src/openrouter/transport.js";
 import { ChatNamespace } from "../../src/openrouter/chat.js";
 import { IdleTimeoutError, type CompletionChunk } from "../../src/openrouter/index.js";
 
-function sseStream(chunks: CompletionChunk[]): ReadableStream<Uint8Array> {
+function sseStream(chunks: CompletionChunk[], { done = true } = {}): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   return new ReadableStream({
     start(controller) {
       for (const c of chunks) controller.enqueue(encoder.encode(`data: ${JSON.stringify(c)}\n\n`));
-      controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+      if (done) controller.enqueue(encoder.encode("data: [DONE]\n\n"));
       controller.close();
     },
   });
@@ -175,6 +175,37 @@ describe("ChatNamespace.complete (drainer)", () => {
     const [, init] = (globalThis.fetch as any).mock.calls[0];
     const body = JSON.parse(init.body);
     expect(body.stream).toBe(true);
+  });
+});
+
+describe.each([true, false])("complete() with a mid-stream error ([DONE] sent: %s)", (done) => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const run = async (chunks: CompletionChunk[]) => {
+    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream(chunks, { done }), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    return new ChatNamespace(new Transport({ apiKey: "sk-test" })).complete({ messages: [{ role: "user", content: "hi" }] });
+  };
+
+  test("an error-only chunk resolves with res.error", async () => {
+    const res = await run([
+      { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [], error: { code: 500, message: "Server tool request failed" } } as any,
+    ]);
+    expect(res.error).toEqual({ code: 500, message: "Server tool request failed" });
+  });
+
+  test("a bare finish_reason error resolves with a 502 choice error", async () => {
+    const res = await run([
+      { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { role: "assistant", content: "par" }, finish_reason: null, native_finish_reason: null }] } as any,
+      { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: {}, finish_reason: "error", native_finish_reason: "error" }] } as any,
+    ]);
+    expect(res.choices[0]!.message.content).toBe("par");
+    expect(res.choices[0]!.error).toEqual({ code: 502, message: "Unknown error from provider" });
   });
 });
 

@@ -84,8 +84,8 @@ export class ChatNamespace {
 	 * @param request Completion request. `messages` is required.
 	 * @param signalOrOptions Bare `AbortSignal` or {@link RequestOptions}.
 	 * @throws {OpenRouterError} On non-2xx (after retries).
-	 * @throws {StreamTruncatedError} When the stream ends without `[DONE]`
-	 *   and no terminal `finish_reason` was observed.
+	 * @throws {StreamTruncatedError} When the stream ends without `[DONE]`,
+	 *   no terminal `finish_reason` and no top-level `error` chunk.
 	 * @throws {IdleTimeoutError} When no chunk arrives within `idleTimeoutMs`.
 	 */
 	async *completeStream(
@@ -127,6 +127,7 @@ export class ChatNamespace {
 			for await (const payload of parseSseStream(response.body, { idleTimeoutMs: opts.retryConfig?.idleTimeoutMs ?? this.transport.retry.idleTimeoutMs })) {
 				const chunk = payload as CompletionChunk;
 				if (debug) debugChunks.push(chunk);
+				if (chunk.error) sawTerminalFinishReason = true;
 				for (const c of chunk.choices ?? []) {
 					if (c.finish_reason != null) sawTerminalFinishReason = true;
 					if (typeof c.delta?.content === "string") partialContentLength += c.delta.content.length;
@@ -162,6 +163,12 @@ export class ChatNamespace {
 	 * {@link CompletionsResponse}. Public contract identical to a non-streaming
 	 * call: the wire path is always streaming, but the caller sees one
 	 * resolved response.
+	 *
+	 * A provider error that ends the stream does not throw. The call resolves
+	 * with `error` (top-level) or `choices[i].error` set and whatever output
+	 * arrived in `choices`, so callers must check both. A choice that ends with
+	 * `finish_reason: "error"` and no error object carries
+	 * `{ code: 502, message: "Unknown error from provider" }`.
 	 *
 	 * @param request Completion request. `messages` is required.
 	 * @param signalOrOptions Bare `AbortSignal` or {@link RequestOptions}.
@@ -283,7 +290,11 @@ function assembleCompletionsResponse(chunks: CompletionChunk[]): CompletionsResp
 					...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
 					...(acc.annotations.length > 0 ? { annotations: acc.annotations } : {}),
 				},
-				...(acc.error ? { error: acc.error } : {}),
+				...(acc.error
+					? { error: acc.error }
+					: acc.finish_reason === "error"
+						? { error: { code: 502, message: "Unknown error from provider" } }
+						: {}),
 			};
 		}),
 		...(usage ? { usage } : {}),

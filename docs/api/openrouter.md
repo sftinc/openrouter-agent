@@ -223,6 +223,8 @@ Drains `chat.completeStream` and assembles a single `CompletionsResponse`. The w
 
 `Promise<CompletionsResponse>`.
 
+A provider error that ends the stream mid-response does not throw. The promise resolves with `error` (top-level) or `choices[i].error` set and the partial output in `choices`, so callers must check both. A choice that ends with `finish_reason: "error"` and no error object gets `{ code: 502, message: "Unknown error from provider" }`.
+
 #### Throws
 
 `OpenRouterError` on any non-2xx response. Common codes:
@@ -284,7 +286,7 @@ POSTs a chat completion with `stream: true` and yields parsed SSE `CompletionChu
 - `OpenRouterError` on non-2xx responses (thrown before any chunks are yielded).
 - `StreamTruncatedError` with a `"streaming response had no body"` message when the response is OK but `response.body` is `null`.
 - Re-throws any error from the SSE parser (e.g. malformed JSON in a `data:` frame).
-- `StreamTruncatedError` when the SSE body ends without a `[DONE]` sentinel and without a terminal `finish_reason`. Aborts the underlying `fetch` before throwing so the socket is freed.
+- `StreamTruncatedError` when the SSE body ends without a `[DONE]` sentinel and without a terminal `finish_reason` and without a chunk carrying a top-level `error` (either counts as the end of the stream). Aborts the underlying `fetch` before throwing so the socket is freed.
 - `IdleTimeoutError` when no chunk arrives within the configured `idleTimeoutMs` window. Aborts the underlying `fetch` before throwing so the socket is freed.
 
 #### Retry behavior
@@ -1132,7 +1134,7 @@ Note: `finish_reason: "content_filter"` is treated as a clean terminal state (`s
 
 ### `StreamTruncatedError`
 
-Raised by the SSE consumer when the response body ends without the `[DONE]` sentinel and without a terminal `finish_reason`. Replaces today's silent treat-as-EOF behavior at `src/openrouter/sse.ts:78-89`. Aborts the underlying `fetch` before throwing so the socket is freed.
+Raised by the SSE consumer when the response body ends without the `[DONE]` sentinel, without a terminal `finish_reason` and without a top-level `error` chunk. Replaces today's silent treat-as-EOF behavior at `src/openrouter/sse.ts:78-89`. Aborts the underlying `fetch` before throwing so the socket is freed.
 
 ```ts
 class StreamTruncatedError extends Error {

@@ -6,7 +6,7 @@ Check request and response shapes against `docs/openrouter/` before changing wir
 
 `OpenRouterClient` builds one `Transport` and hands it to three namespaces: `chat`, `embeddings` and `audio.transcriptions`. Each takes its own defaults from `options.chat`, `options.embeddings` and `options.audio.transcriptions`. There is no top-level `model` option.
 
-- **Chat always streams.** `chat.completeStream` posts `stream: true` and yields parsed SSE chunks. `chat.complete` drains that stream and folds the chunks into one response with `assembleCompletionsResponse`.
+- **Chat always streams.** `chat.completeStream` posts `stream: true` and yields parsed SSE chunks. `chat.complete` drains that stream and folds the chunks into one response with `assembleCompletionsResponse`. A provider error that ends the stream does not throw: `complete` resolves with `error` or `choices[i].error` set and the partial output in `choices`, and a choice that ends with `finish_reason: "error"` and no error object gets `{ code: 502, message: "Unknown error from provider" }`. Callers must check both.
 - **Chat defaults are a shallow spread:** the fallback model `openai/gpt-5.4`, then the client's chat defaults, then the request. A field set to `undefined` in the defaults or the request is skipped, not sent as unset. Nested objects such as `reasoning` and `provider` are replaced whole, not merged.
 - **Embeddings and transcriptions merge per field with `??`.** Fallback models are `openai/text-embedding-3-small` and `openai/gpt-4o-mini-transcribe`.
 - **Registry (`default.ts`):** `setOpenRouterClient` overwrites one module-level client; `getOpenRouterClient` returns `undefined` when none is set. The fallback to a fresh client is in the `Agent` constructor, not here.
@@ -24,7 +24,7 @@ All of it is in `retry.ts`: `withRetry`, `computeBackoffDelay`, `createRetryBudg
 
 ## Hazards
 
-- **A missing `[DONE]` is tolerated** when a chunk already carried a non-null `finish_reason`: `chat.ts` swallows the `StreamTruncatedError` in that case. Tests pin this.
+- **A missing `[DONE]` is tolerated** when a chunk already carried a non-null `finish_reason` or a top-level `error`: `chat.ts` swallows the `StreamTruncatedError` in that case. Tests pin this.
 - **`parseSseStream` yields a trailing unterminated frame before it throws** the truncation error. Tests pin this too.
 - The idle timer is armed for each `reader.read()`, so it measures the gap between chunks, not the whole response.
 - `getOpenRouterClient`, `parseSseStream` and the chunk types are exported from this folder's index but not from the package root. `Transport`, `withRetry` and `DEFAULT_RETRY_CONFIG` are exported from neither.
