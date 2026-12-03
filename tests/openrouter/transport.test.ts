@@ -79,4 +79,16 @@ describe("Transport", () => {
       return err instanceof OpenRouterError && err.code === 429 && err.message === "rate limited" && err.metadata?.tier === "free";
     });
   });
+
+  test("a retried error response isn't logged without OPENROUTER_DEBUG", async () => {
+    delete process.env.OPENROUTER_DEBUG;
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    (globalThis.fetch as any)
+      .mockResolvedValueOnce(new Response("bad gateway", { status: 502 }))
+      .mockResolvedValueOnce(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
+    const t = new Transport({ apiKey: "sk-test", retry: { initialDelayMs: 0, maxDelayMs: 0 } });
+    await t.fetchWithRetry("/chat/completions", { method: "POST", body: "{}" });
+    expect(err).not.toHaveBeenCalled();
+    err.mockRestore();
+  });
 });

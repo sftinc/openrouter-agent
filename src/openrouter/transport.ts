@@ -159,8 +159,10 @@ export class Transport {
 				});
 				if (!res.ok) {
 					const errBody = await this.safeParseJson(res);
-					// eslint-disable-next-line no-console
-					console.error(`${logPrefix} error response:`, res.status, JSON.stringify(errBody));
+					if (process.env.OPENROUTER_DEBUG) {
+						// eslint-disable-next-line no-console
+						console.error(`${logPrefix} error response:`, res.status, JSON.stringify(errBody));
+					}
 					const message =
 						(errBody as { error?: { message?: string } } | undefined)?.error?.message ??
 						`HTTP ${res.status}`;
