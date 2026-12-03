@@ -1103,7 +1103,7 @@ export interface RetryConfig {
 | `maxAttempts` | `number` | no | `3` | Total attempts including the first. `1` disables retries entirely. |
 | `initialDelayMs` | `number` | no | `500` | Base for exponential-with-full-jitter backoff: `delayMs = random(0, min(maxDelayMs, initialDelayMs * 2^(attempt-1)))`. |
 | `maxDelayMs` | `number` | no | `8000` | Cap on a single backoff delay. Also caps honored `Retry-After` so a malicious or buggy provider cannot pin the client. |
-| `idleTimeoutMs` | `number` | no | `60_000` | Idle window for the SSE consumer. If no chunk arrives in this many ms, the consumer raises `IdleTimeoutError`, which `defaultIsRetryable` treats as retryable. |
+| `idleTimeoutMs` | `number` | no | `60_000` | Idle window for the SSE consumer. If no chunk arrives in this many ms, the consumer raises `IdleTimeoutError`, which `defaultIsRetryable` treats as retryable. Precedence: per-call `retryConfig` / run `retry` → agent `retry` → client `retry` → default. |
 | `isRetryable` | `(err: unknown) => boolean` | no | `defaultIsRetryable` | Override the retryable-error predicate. Receives the raw error thrown by the underlying fetch / SSE / loop. Returning `false` causes the retry helper to immediately re-throw. |
 
 ### `defaultIsRetryable`
@@ -1168,7 +1168,7 @@ class IdleTimeoutError extends Error {
 
 ### `RetryableProviderError`
 
-Synthetic error class the agent loop throws to mark a mid-stream provider error (`chunk.error` or `finish_reason: "error"`) as retryable when its `code` is retryable or missing. Only the loop emits this; outside callers should treat it the same as any provider-side error. Source: `src/openrouter/retry.ts:367-386`. Re-exported from the package root.
+Synthetic error class the agent loop throws to mark a mid-stream provider error (`chunk.error` or `finish_reason: "error"`) as retryable when its `code` is retryable or missing. Only the loop emits this; outside callers should treat it the same as any provider-side error. Source: `src/openrouter/retry.ts:369-388`. Re-exported from the package root.
 
 ```ts
 class RetryableProviderError extends Error {
@@ -1201,7 +1201,7 @@ export interface RequestOptions {
 | --- | --- | --- | --- | --- |
 | `signal` | `AbortSignal` | no | `undefined` | Cancellation signal. |
 | `retryBudget` | `RetryBudget` | no | newly allocated | Shared budget so the loop layer's stream-level retries do not compound with connection-level retries. |
-| `retryConfig` | `RetryConfig` | no | inherits from client | Per-call override merged field-by-field on top of the client's resolved config. |
+| `retryConfig` | `RetryConfig` | no | inherits from client | Per-call override merged field-by-field on top of the client's resolved config, including `idleTimeoutMs` for the stream. |
 
 
 ### Example: per-Agent retry override

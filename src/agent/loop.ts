@@ -975,7 +975,8 @@ export async function runLoop(
 
   // Resolve retry config once for the whole run; per-turn budgets are
   // allocated fresh inside the loop.
-  const retryConfig = resolveRetryConfig({ ...(config.retry ?? {}), ...(options.retry ?? {}) });
+  const callerRetry: RetryConfig = { ...(config.retry ?? {}), ...(options.retry ?? {}) };
+  const retryConfig = resolveRetryConfig(callerRetry);
 
   for (let turn = 0; stopReason === null && turn < maxTurns; turn++) {
     if (signal?.aborted) {
@@ -1018,7 +1019,7 @@ export async function runLoop(
           );
           for await (const chunk of config.openrouter.completeStream(
             { ...overrides, messages: cached.messages, tools: cached.tools },
-            { signal, retryBudget: budget, retryConfig }
+            { signal, retryBudget: budget, retryConfig: callerRetry }
           )) {
             if (!generationId && chunk.id) generationId = chunk.id;
             if (chunk.usage) turnUsage = chunk.usage;

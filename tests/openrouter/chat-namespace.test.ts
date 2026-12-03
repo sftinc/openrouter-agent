@@ -1,7 +1,7 @@
 import { describe, expect, test, vi, beforeEach, afterEach } from "vitest";
 import { Transport } from "../../src/openrouter/transport.js";
 import { ChatNamespace } from "../../src/openrouter/chat.js";
-import type { CompletionChunk } from "../../src/openrouter/index.js";
+import { IdleTimeoutError, type CompletionChunk } from "../../src/openrouter/index.js";
 
 function sseStream(chunks: CompletionChunk[]): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
@@ -32,6 +32,13 @@ describe("ChatNamespace.complete (drainer)", () => {
     await chat.complete({ messages: [{ role: "user", content: "hi" }], model: undefined });
     const body = JSON.parse((globalThis.fetch as any).mock.calls[0][1].body);
     expect(body).toMatchObject({ model: "a/b", temperature: 0.2 });
+  });
+
+  test("honours a per-call idleTimeoutMs", async () => {
+    (globalThis.fetch as any).mockResolvedValueOnce(new Response(new ReadableStream({ start() {} }), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    const chat = new ChatNamespace(new Transport({ apiKey: "sk-test" }));
+    await expect(chat.complete({ messages: [{ role: "user", content: "hi" }] }, { retryConfig: { idleTimeoutMs: 20 } }))
+      .rejects.toBeInstanceOf(IdleTimeoutError);
   });
 
   test("concatenates content deltas into a single response", async () => {

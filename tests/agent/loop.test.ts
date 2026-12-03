@@ -1492,6 +1492,12 @@ describe("runLoop — retry behavior", () => {
     };
   }
 
+  test("passes the caller's partial retry config to completeStream", async () => {
+    const cfg = mkConfig({ retry: { idleTimeoutMs: 50 } });
+    await runLoop(cfg, "hi", {}, () => {});
+    expect((cfg.openrouter.completeStream as any).mock.calls[0][1].retryConfig).toEqual({ idleTimeoutMs: 50 });
+  });
+
   test("retries on transient failure before any content delta and succeeds", async () => {
     let calls = 0;
     const config = buildBaseConfig({

@@ -124,7 +124,7 @@ export class ChatNamespace {
 		let sawTerminalFinishReason = false;
 		let partialContentLength = 0;
 		try {
-			for await (const payload of parseSseStream(response.body, { idleTimeoutMs: this.transport.retry.idleTimeoutMs })) {
+			for await (const payload of parseSseStream(response.body, { idleTimeoutMs: opts.retryConfig?.idleTimeoutMs ?? this.transport.retry.idleTimeoutMs })) {
 				const chunk = payload as CompletionChunk;
 				if (debug) debugChunks.push(chunk);
 				for (const c of chunk.choices ?? []) {

@@ -128,7 +128,9 @@ export interface RetryConfig {
 	maxDelayMs?: number
 	/**
 	 * Idle-stream timeout in ms; the SSE consumer raises
-	 * {@link IdleTimeoutError} after this gap. Default: `60000`.
+	 * {@link IdleTimeoutError} after this gap. Default: `60000`. A value set
+	 * per call, on a run or on an agent wins over the client's; the first one
+	 * set wins, in that order.
 	 */
 	idleTimeoutMs?: number
 	/**
