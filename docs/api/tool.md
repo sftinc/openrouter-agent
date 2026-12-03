@@ -144,9 +144,11 @@ const out = await echo.execute(
 toOpenRouterTool(): OpenRouterTool
 ```
 
-Source: `src/tool/Tool.ts:264`.
+Source: `src/tool/Tool.ts:270`.
 
 Serialize this tool into the `OpenRouterTool` shape OpenRouter expects in the `tools` array of a completion request. The Zod schema is converted to JSON Schema via Zod 4's built-in `z.toJSONSchema()` with the `target: "draft-7"` option so it round-trips through OpenRouter's parameter validation cleanly (OpenAPI 3.0 uses a JSON Schema dialect derived from draft-7).
+
+The schema describes the arguments the model sends (`io: "input"`): a `.default()` field is optional and not listed in `required`, and a `.transform()` schema converts. Every object that does not set its own `additionalProperties` (through `.catchall()` or `z.looseObject()`) gets `additionalProperties: false`.
 
 Called once per run by the agent loop; **no caching is performed**, so callers that re-serialize repeatedly may want to memoize.
 
@@ -378,7 +380,7 @@ After normalization:
 
 Argument validation and JSON Schema generation both run off of `Tool.inputSchema` (a `z.ZodType<Args>`):
 
-1. **JSON Schema generation.** `Tool.toOpenRouterTool()` (`src/tool/Tool.ts:264-274`) calls `z.toJSONSchema(this.inputSchema, { target: "draft-7" })` and embeds the result as the `function.parameters` object of the `OpenRouterTool` advertised to the model. The `draft-7` target is chosen because OpenAPI 3.0 (which OpenRouter's tool-parameter validator inherits from) is derived from JSON Schema draft-7; staying on that draft maximizes round-trip compatibility. **No caching** — the loop re-derives the JSON Schema once per run.
+1. **JSON Schema generation.** `Tool.toOpenRouterTool()` (`src/tool/Tool.ts:270-288`) calls `z.toJSONSchema(this.inputSchema, { target: "draft-7", io: "input", override })` (the `override` sets `additionalProperties: false` on objects that don't set their own, and `io: "input"` keeps `.default()` fields out of `required` and lets `.transform()` schemas convert) and embeds the result as the `function.parameters` object of the `OpenRouterTool` advertised to the model. The `draft-7` target is chosen because OpenAPI 3.0 (which OpenRouter's tool-parameter validator inherits from) is derived from JSON Schema draft-7; staying on that draft maximizes round-trip compatibility. **No caching** — the loop re-derives the JSON Schema once per run.
 
 2. **Runtime argument validation.** The loop parses the model's `tool_call.function.arguments` (a JSON string), then validates the parsed object with `inputSchema` before invoking `execute`. A validation failure short-circuits to a `tool:end` (error variant) event and a `role: "tool"` error message; `execute` is not called.
 

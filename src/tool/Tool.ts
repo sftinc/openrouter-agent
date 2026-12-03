@@ -253,6 +253,12 @@ export class Tool<Args = unknown> {
    * parameter validation cleanly (OpenAPI 3.0 uses a JSON Schema dialect
    * derived from draft-7).
    *
+   * The schema describes the arguments the model sends (`io: "input"`): a
+   * `.default()` field is optional and not listed in `required`, and a
+   * `.transform()` schema converts. Every object that does not set its own
+   * `additionalProperties` (via `.catchall()` or `z.looseObject()`) gets
+   * `additionalProperties: false`.
+   *
    * Called once per run by the agent loop; no caching is performed
    * here, so callers that re-serialize repeatedly may want to memoize.
    *
@@ -262,7 +268,15 @@ export class Tool<Args = unknown> {
    *   with `stopReason: "error"`.
    */
   toOpenRouterTool(): OpenRouterTool {
-    const schema = z.toJSONSchema(this.inputSchema, { target: "draft-7" });
+    const schema = z.toJSONSchema(this.inputSchema, {
+      target: "draft-7",
+      io: "input",
+      override: ({ jsonSchema }) => {
+        if (jsonSchema.type === "object" && jsonSchema.additionalProperties === undefined) {
+          jsonSchema.additionalProperties = false;
+        }
+      },
+    });
     return {
       type: "function",
       function: {

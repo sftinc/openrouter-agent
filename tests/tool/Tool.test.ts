@@ -70,4 +70,25 @@ describe("Tool", () => {
       content: "hi",
     });
   });
+
+  describe("toOpenRouterTool schema", () => {
+    const params = (inputSchema: z.ZodType) =>
+      new Tool({ name: "t", description: "d", inputSchema, execute: async () => "" }).toOpenRouterTool().function
+        .parameters as any;
+
+    test("leaves .default() fields out of required", () => {
+      const p = params(z.object({ city: z.string(), units: z.enum(["c", "f"]).default("c") }));
+      expect(p.required).toEqual(["city"]);
+      expect(p.additionalProperties).toBe(false);
+    });
+
+    test("keeps catchall and loose additionalProperties", () => {
+      expect(params(z.object({ a: z.string() }).catchall(z.number())).additionalProperties).toEqual({ type: "number" });
+      expect(params(z.looseObject({ a: z.string() })).additionalProperties).toEqual({});
+    });
+
+    test("converts a .transform() schema", () => {
+      expect(() => params(z.object({ a: z.string() }).transform((v) => v.a))).not.toThrow();
+    });
+  });
 });
