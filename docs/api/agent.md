@@ -556,8 +556,9 @@ Source: `src/agent/loop.ts:579-805`. `runLoop` is the lower-level driver behind 
 
 1. **`agent:start`** — emitted immediately with the assigned `runId`, before any I/O (`src/agent/loop.ts:595-602`).
 2. **Session load** — if both `options.sessionId` and `config.sessionStore` are set, prior messages are read; a `get` that throws ends the run with `stopReason = "error"` (an `error` event, then `agent:end`) and no turn runs. `system`-role messages from the store are stripped (the system prompt is agent config, not conversation) (`src/agent/loop.ts:608-617`, `src/agent/loop.ts:436-440`).
-3. **Initial messages** — built per `resolveInitialMessages` precedence (`options.system` > embedded `system` in `input` > `config.systemPrompt`). The system message is prepended only on the wire, never stored on the in-memory conversation list (`src/agent/loop.ts:619-622`).
-4. **Turn loop**, up to `maxTurns`:
+3. **Tool schemas** — each tool is converted with `toOpenRouterTool()` once per run; a schema with no JSON Schema form (`z.date()`, `z.bigint()`) ends the run with `stopReason = "error"` (an `error` event, then `agent:end`) and no turn runs.
+4. **Initial messages** — built per `resolveInitialMessages` precedence (`options.system` > embedded `system` in `input` > `config.systemPrompt`). The system message is prepended only on the wire, never stored on the in-memory conversation list (`src/agent/loop.ts:619-622`).
+5. **Turn loop**, up to `maxTurns`:
    - If `signal.aborted`, set `stopReason = "aborted"` and break.
    - Stream a completion (`config.openrouter.completeStream`). Per-chunk: accumulate text, emit `message:delta` per non-empty content, merge tool-call deltas into the per-index buffer, capture `finish_reason` and any chunk error.
    - On thrown stream error: if aborted, `stopReason = "aborted"`; otherwise `stopReason = "error"`, emit `error`, break.
@@ -567,9 +568,9 @@ Source: `src/agent/loop.ts:579-805`. `runLoop` is the lower-level driver behind 
    - On a cut-off turn (`length` → `length`, `content_filter` → `content_filter`): set the mapped `stopReason`, break. The saved assistant message has no `tool_calls`.
    - If no tool calls: `stopReason = "done"`, break.
    - Otherwise dispatch each tool call sequentially via `executeToolCall`, append `role: "tool"` messages, continue. This includes a `stop` turn that carries tool calls.
-5. **Loop fall-through** — if the loop exited without setting `stopReason`, set `"max_turns"` (`src/agent/loop.ts:772`).
-6. **Transactional persistence** — only on a clean terminal stop reason (`done`, `max_turns`, `length`, `content_filter`) is the conversation written back to the session store; a `set` that throws ends the run with `stopReason = "error"` and an `error` event. On `error` or `aborted` the session is left exactly as it was, so the client can safely retry with the same input (`src/agent/loop.ts:777-784`).
-7. **`agent:end`** — emitted last with the final `Result`, including the run's `runId`, `content` (last assistant text), full `messages` produced this run, `stopReason`, accumulated `usage`, the per-call `usageLog` breakdown (with subagent invocations rolled up as single `"agent"` entries; use `flattenUsageLog` to recurse), every observed `generationIds`, and `error?` (only when `stopReason === "error"`).
+6. **Loop fall-through** — if the loop exited without setting `stopReason`, set `"max_turns"` (`src/agent/loop.ts:772`).
+7. **Transactional persistence** — only on a clean terminal stop reason (`done`, `max_turns`, `length`, `content_filter`) is the conversation written back to the session store; a `set` that throws ends the run with `stopReason = "error"` and an `error` event. On `error` or `aborted` the session is left exactly as it was, so the client can safely retry with the same input (`src/agent/loop.ts:777-784`).
+8. **`agent:end`** — emitted last with the final `Result`, including the run's `runId`, `content` (last assistant text), full `messages` produced this run, `stopReason`, accumulated `usage`, the per-call `usageLog` breakdown (with subagent invocations rolled up as single `"agent"` entries; use `flattenUsageLog` to recurse), every observed `generationIds`, and `error?` (only when `stopReason === "error"`).
 
 ### `Result.messages`
 

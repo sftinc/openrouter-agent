@@ -745,8 +745,12 @@ export async function runLoop(
 
   const toolByName = new Map<string, Tool>();
   for (const t of config.tools) toolByName.set(t.name, t);
-  const openrouterTools =
-    config.tools.length > 0 ? config.tools.map((t) => t.toOpenRouterTool()) : undefined;
+  let openrouterTools: OpenRouterTool[] | undefined;
+  try {
+    if (stopReason === null && config.tools.length > 0) openrouterTools = config.tools.map((t) => t.toOpenRouterTool());
+  } catch (e) {
+    failRun(e instanceof Error ? e.message : String(e));
+  }
 
   let usage = zeroUsage();
   const generationIds: string[] = [];

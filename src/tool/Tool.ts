@@ -253,10 +253,13 @@ export class Tool<Args = unknown> {
    * parameter validation cleanly (OpenAPI 3.0 uses a JSON Schema dialect
    * derived from draft-7).
    *
-   * Called once per request by the agent loop; no caching is performed
+   * Called once per run by the agent loop; no caching is performed
    * here, so callers that re-serialize repeatedly may want to memoize.
    *
    * @returns The OpenRouter `function`-typed tool descriptor.
+   * @throws Zod's error when the schema has no JSON Schema form (for example
+   *   `z.date()` or `z.bigint()`). The agent loop catches it and ends the run
+   *   with `stopReason: "error"`.
    */
   toOpenRouterTool(): OpenRouterTool {
     const schema = z.toJSONSchema(this.inputSchema, { target: "draft-7" });
