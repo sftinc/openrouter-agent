@@ -115,6 +115,19 @@ export interface AgentConfig<Input> {
    */
   tools?: (Tool<any> | ServerTool)[];
   /**
+   * Whether the tool calls the model makes in one turn run at the same time.
+   * Defaults to `true`: every call of the turn starts together, so the
+   * events of concurrent calls (`tool:start`, `tool:progress`, `tool:end`,
+   * a sub-agent's events) interleave; match them by `toolUseId`. Set `false`
+   * to run them one at a time, in the model's order, for tools that share
+   * state. Either way the tool messages are appended in the model's order.
+   *
+   * This differs from `client: { parallel_tool_calls: false }`, which is
+   * sent to the model and stops it batching calls at all. `parallelTools:
+   * false` still lets the model batch; only the agent runs the batch in turn.
+   */
+  parallelTools?: boolean;
+  /**
    * Zod schema validating the tool-input shape when this agent is used as a
    * tool. Defaults to `z.object({ input: z.string() })`. With a custom
    * schema, the validated arguments reach the child run (and the `display`
@@ -351,6 +364,8 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
   private readonly retryConfig?: RetryConfig;
   /** Cache config; forwarded into the run loop via {@link Agent.buildConfig}. */
   private readonly cacheConfig?: CacheConfig;
+  /** Whether a turn's tool calls run at the same time; forwarded via {@link Agent.buildConfig}. */
+  private readonly parallelTools: boolean;
   /**
    * Construct an agent. Also wires up the underlying `Tool` superclass so
    * that invoking this agent as a tool from a parent runs a nested
@@ -480,6 +495,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
     this.agentDisplay = config.display;
     this.retryConfig = config.retry;
     this.cacheConfig = config.cache;
+    this.parallelTools = config.parallelTools ?? true;
   }
 
   /**
@@ -612,6 +628,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
       display: this.agentDisplay,
       retry: { ...client.retry, ...withoutUndefined(this.retryConfig) },
       cache: this.cacheConfig,
+      parallelTools: this.parallelTools,
     };
   }
 }

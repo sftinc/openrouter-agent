@@ -281,7 +281,7 @@ Concretely, an `Agent`:
 
 1. Resolves the client when a run starts: the run's `openrouter`, the agent's, the registered one, else one built from `OPENROUTER_API_KEY`.
 2. On each `run`, loads prior history from its `SessionStore` (defaulting to `InMemorySessionStore`), strips any persisted `system` messages, prepends the agent's `systemPrompt`, and appends the new user input.
-3. Posts the conversation to OpenRouter, observes `tool_calls`, validates each call's arguments with Zod, runs the tool's `execute(args, deps)`, and feeds the result back as a `role: "tool"` message.
+3. Posts the conversation to OpenRouter, observes `tool_calls`, validates each call's arguments with Zod, runs the turn's tool calls together (one at a time with `parallelTools: false`), and feeds each result back as a `role: "tool"` message.
 4. Repeats until the model returns a final assistant message, hits `maxTurns`, errors, or is aborted.
 5. On a clean stop only (`done` / `max_turns` / `length` / `content_filter`), persists the new tail back to the session — failed and aborted runs leave the session untouched, so retry is safe.
 

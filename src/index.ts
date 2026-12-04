@@ -268,8 +268,8 @@ export { INNER_RESULT_KEY } from "./types/index.js";
  *
  * - {@link AgentConfig} — constructor argument for `new Agent(...)`
  *   (`name`, `description`, optional `client` / `systemPrompt` / `tools` /
- *   `inputSchema` / `maxTurns` / `sessionStore` / `display` / `asTool` /
- *   `retry` / `cache`).
+ *   `parallelTools` / `inputSchema` / `maxTurns` / `sessionStore` /
+ *   `display` / `asTool` / `retry` / `cache`).
  * - {@link AgentRunOptions} — second argument to `agent.run`
  *   (`sessionId`, `system`, `signal`, `maxTurns`, per-run `client`
  *   overrides, `retry`, `context`, internal `parentRunId`).

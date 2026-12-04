@@ -115,7 +115,7 @@ execute(args: Args, deps: ToolDeps): Promise<unknown>
 
 Source: `src/tool/Tool.ts`.
 
-Invoke the tool. Called by the agent loop after validating `args` against `Tool.inputSchema`. May return a string, a `ToolResult` shape, or any value (auto-wrapped as `{ content }`). Throwing or returning `{ error: string }` both signal failure to the loop. Errors thrown inside `execute` propagate to the loop, which converts them into a `tool:end` (error variant) event and a `role: "tool"` error message appended to the conversation so the model can recover.
+Invoke the tool. Called by the agent loop after validating `args` against `Tool.inputSchema`. May return a string, a `ToolResult` shape, or any value (auto-wrapped as `{ content }`). Throwing or returning `{ error: string }` both signal failure to the loop. Errors thrown inside `execute` propagate to the loop, which converts them into a `tool:end` (error variant) event and a `role: "tool"` error message appended to the conversation so the model can recover. Sibling calls from the same turn may run at the same time, unless the agent sets `parallelTools: false`.
 
 | Parameter | Type       | Required | Default | Description                                          |
 | --------- | ---------- | -------- | ------- | ---------------------------------------------------- |

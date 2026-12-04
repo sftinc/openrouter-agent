@@ -49,6 +49,38 @@ describe("Agent", () => {
     expect("complete" in seen!).toBe(false);
   });
 
+  test("AgentConfig.parallelTools: false reaches the loop", async () => {
+    const tool = (name: string) =>
+      new Tool({ name, description: name, inputSchema: z.object({}), execute: async () => name });
+    const call = (id: string, name: string) => ({
+      id,
+      type: "function" as const,
+      function: { name, arguments: "{}" },
+    });
+    fetchSpy
+      .mockResolvedValueOnce(
+        sseOfChunks(
+          mockCompletionChunks({
+            content: null,
+            finish_reason: "tool_calls",
+            tool_calls: [call("c1", "first"), call("c2", "second")],
+          }),
+        ),
+      )
+      .mockResolvedValueOnce(mockOkSse("done"));
+    const agent = new Agent({
+      name: "a",
+      description: "d",
+      tools: [tool("first"), tool("second")],
+      parallelTools: false,
+    });
+    const seen: string[] = [];
+    for await (const e of agent.run("go")) {
+      if (e.type === "tool:start" || e.type === "tool:end") seen.push(`${e.type} ${e.toolUseId}`);
+    }
+    expect(seen.indexOf("tool:end c1")).toBeLessThan(seen.indexOf("tool:start c2"));
+  });
+
   test("new Agent throws when inputSchema has no JSON Schema form", () => {
     expect(
       () =>

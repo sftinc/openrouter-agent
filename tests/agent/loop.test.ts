@@ -167,6 +167,31 @@ function toolCallThenText(name: string, args: string, text = "done") {
   };
 }
 
+const namedTool = (name: string, execute: (args: any, deps: ToolDeps) => Promise<unknown>) =>
+  new Tool({ name, description: name, inputSchema: z.object({}), execute });
+
+const callTo = (id: string, name: string) => ({
+  id,
+  type: "function" as const,
+  function: { name, arguments: "{}" },
+});
+
+/** A stream whose turn calls `first` (id `c1`) and `second` (id `c2`) in one batch. */
+const twoCalls = (first: string, second: string) =>
+  mockStream(
+    mockChunks({
+      content: null,
+      finish_reason: "tool_calls",
+      tool_calls: [callTo("c1", first), callTo("c2", second)],
+    }),
+  );
+
+/** The contents of the tool messages in the run's `Result`. */
+const toolContents = (events: AgentEvent[]) =>
+  endOf(events)
+    .messages.filter((m) => m.role === "tool")
+    .map((m) => m.content);
+
 describe("runLoop", () => {
   test("single-turn no-tool run returns done", async () => {
     const events: AgentEvent[] = [];
@@ -2465,26 +2490,6 @@ describe("runLoop — unserializable tool results", () => {
 });
 
 describe("abort during a tool batch", () => {
-  const namedTool = (name: string, execute: (args: any, deps: ToolDeps) => Promise<unknown>) =>
-    new Tool({ name, description: name, inputSchema: z.object({}), execute });
-  const callTo = (id: string, name: string) => ({
-    id,
-    type: "function" as const,
-    function: { name, arguments: "{}" },
-  });
-  const twoCalls = (first: string, second: string) =>
-    mockStream(
-      mockChunks({
-        content: null,
-        finish_reason: "tool_calls",
-        tool_calls: [callTo("c1", first), callTo("c2", second)],
-      }),
-    );
-  const toolContents = (events: AgentEvent[]) =>
-    endOf(events)
-      .messages.filter((m) => m.role === "tool")
-      .map((m) => m.content);
-
   test("(a) abort mid-batch frees the run, cancels every call and drops late updates", async () => {
     const ac = new AbortController();
     let release!: () => void;
@@ -2503,7 +2508,10 @@ describe("abort during a tool batch", () => {
       return "late";
     });
     const second = vi.fn(async () => "never");
-    const cfg = mkConfig({ tools: [namedTool("slow", slow), namedTool("second", second)] });
+    const cfg = mkConfig({
+      tools: [namedTool("slow", slow), namedTool("second", second)],
+      parallelTools: false,
+    });
     (cfg.openrouter.createStream as any)
       .mockImplementationOnce(() => twoCalls("slow", "second"))
       .mockImplementationOnce(() =>
@@ -2684,6 +2692,126 @@ describe("abort during a tool batch", () => {
     expect((cfg.openrouter.createStream as any).mock.calls[0][0].model).toBe(
       "anthropic/claude-haiku-4.5",
     );
+  });
+});
+
+describe("runLoop — parallel tool calls", () => {
+  const toolEvents = (events: AgentEvent[]) =>
+    events.flatMap((e) =>
+      e.type === "tool:start" || e.type === "tool:end" ? [`${e.type} ${e.toolUseId}`] : [],
+    );
+
+  test("a turn's calls start together and their results keep the model's order", async () => {
+    let release!: () => void;
+    const secondRan = new Promise<void>((r) => (release = r));
+    const first = namedTool("first", async () => {
+      await secondRan;
+      return "one";
+    });
+    const second = namedTool("second", async () => {
+      release();
+      return "two";
+    });
+    const cfg = mkConfig({ tools: [first, second] });
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() => twoCalls("first", "second"));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "go", {}, collect(events));
+    expect(toolEvents(events)).toEqual([
+      "tool:start c1",
+      "tool:start c2",
+      "tool:end c2",
+      "tool:end c1",
+    ]);
+    const toolMessages = endOf(events).messages.filter((m) => m.role === "tool");
+    expect(toolMessages.map((m) => m.tool_call_id)).toEqual(["c1", "c2"]);
+    expect(toolContents(events)).toEqual(["one", "two"]);
+    expect(endOf(events).stopReason).toBe("done");
+  });
+
+  test("parallelTools: false runs the calls one at a time", async () => {
+    const first = namedTool("first", async () => "one");
+    const second = namedTool("second", async () => "two");
+    const cfg = mkConfig({ tools: [first, second], parallelTools: false });
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() => twoCalls("first", "second"));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "go", {}, collect(events));
+    expect(toolEvents(events)).toEqual([
+      "tool:start c1",
+      "tool:end c1",
+      "tool:start c2",
+      "tool:end c2",
+    ]);
+  });
+
+  test("abort during a parallel batch cancels every running call with a tool:end", async () => {
+    const ac = new AbortController();
+    const forever = () => new Promise<never>(() => {});
+    const cfg = mkConfig({ tools: [namedTool("first", forever), namedTool("second", forever)] });
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() => twoCalls("first", "second"));
+    const events: AgentEvent[] = [];
+    const run = runLoop(cfg, "go", { signal: ac.signal }, collect(events));
+    await vi.waitFor(() => expect(events.filter((e) => e.type === "tool:start")).toHaveLength(2));
+    ac.abort();
+    await run;
+    expect(endOf(events).stopReason).toBe("aborted");
+    const ends = events.flatMap((e) => (e.type === "tool:end" && "error" in e ? [e.error] : []));
+    expect(ends).toEqual(["cancelled", "cancelled"]);
+    expect(toolContents(events)).toEqual(["Error: cancelled", "Error: cancelled"]);
+  });
+
+  test("a sub-agent's usage is logged as its call finishes, not after the batch", async () => {
+    process.env.OPENROUTER_API_KEY ??= "sk-test";
+    const inner = new Agent({
+      name: "inner",
+      description: "inner",
+      openrouter: {
+        chat: {
+          createStream: () =>
+            mockStream(
+              mockChunks({
+                content: "inner reply",
+                usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+              }),
+            ),
+        },
+        embeddings: {},
+        audio: {},
+      } as any,
+    });
+    let innerEnded!: () => void;
+    const innerDone = new Promise<void>((r) => (innerEnded = r));
+    const slow = namedTool("slow", async (_a, deps) => {
+      await innerDone;
+      await new Promise((r) => setTimeout(r, 0));
+      await deps.chat([{ role: "user", content: "x" }]);
+      return "slow done";
+    });
+    const cfg = mkConfig({ tools: [inner, slow] });
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
+      mockStream(
+        mockChunks({
+          content: null,
+          finish_reason: "tool_calls",
+          tool_calls: [
+            {
+              id: "c1",
+              type: "function",
+              function: { name: "inner", arguments: '{"input":"hi"}' },
+            },
+            callTo("c2", "slow"),
+          ],
+        }),
+      ),
+    );
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "go", {}, (e) => {
+      events.push(e);
+      if (e.type === "tool:end" && e.toolUseId === "c1") innerEnded();
+    });
+    // The inner run emits an agent:end too; the outer one is last.
+    const result = (events.at(-1) as Extract<AgentEvent, { type: "agent:end" }>).result;
+    expect(result.stopReason).toBe("done");
+    expect(result.usageLog.map((e) => e.source)).toEqual(["turn", "agent", "tool", "turn"]);
   });
 });
 

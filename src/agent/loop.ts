@@ -172,6 +172,13 @@ export interface RunLoopConfig {
    * system prompt and/or the last tool definition. See {@link CacheConfig}.
    */
   cache?: CacheConfig;
+  /**
+   * Whether a turn's tool calls run at the same time. `undefined` or `true`
+   * starts them together; only `false` runs them one at a time, in the
+   * model's order. Either way the tool messages are appended in the model's
+   * order. Set from `AgentConfig.parallelTools`.
+   */
+  parallelTools?: boolean;
 }
 
 /**
@@ -693,9 +700,10 @@ const withToolCallIds = (calls: ToolCall[]): ToolCall[] =>
  *       assistant message without them, and terminate with that reason via
  *       {@link FINISH_REASON_TO_STOP}.
  *     - If there are no tool calls: terminate with `"done"`.
- *     - Otherwise (including finish_reason `"stop"` with tool calls) dispatch
- *       each tool call via {@link executeToolCall}, append the tool messages,
- *       and continue.
+ *     - Otherwise (including finish_reason `"stop"` with tool calls) run the
+ *       turn's tool calls via {@link executeToolCall}, all at once (one at a
+ *       time when {@link RunLoopConfig.parallelTools} is `false`), append the
+ *       tool messages in the model's order, and continue.
  *  4. If the loop exits without setting `stopReason`, terminate with
  *     `"max_turns"`.
  *  5. On a clean stop reason (`done` / `max_turns` / `length` /
@@ -708,12 +716,14 @@ const withToolCallIds = (calls: ToolCall[]): ToolCall[] =>
  *
  * Cancellation: the loop respects `options.signal`. An aborted run
  * terminates with `stopReason: "aborted"` (no `error` event is emitted).
- * An abort during a tool batch ends the batch at once: the running tool is
- * abandoned (it keeps running in the background) and it and every call not
- * yet started get an `"Error: cancelled"` tool message; the calls not yet
- * started get no `tool:start` or `tool:end`. A running subagent is the
- * exception: it stops on the signal itself, so it is awaited and its usage
- * and `agent:end` are kept. An abandoned tool's events and
+ * An abort during a tool batch ends the batch at once: every running tool
+ * except a subagent is abandoned (it keeps running in the background) and
+ * ends with a `tool:end` carrying `"cancelled"`. Calls not yet started (one at a time, or when the
+ * abort came before the batch) are skipped with no `tool:start` or
+ * `tool:end`. Every running call (unless it is a subagent) and every skipped
+ * call get an `"Error: cancelled"` tool message. A running subagent is the
+ * exception: it stops on the signal itself, so it is awaited, its usage and
+ * `agent:end` are kept, and its `tool:end` carries its aborted run's content. An abandoned tool's events and
  * usage are dropped once the final `Result` is built, so nothing is emitted
  * after `agent:end`.
  *
@@ -817,12 +827,10 @@ export async function runLoop(
     usageLog.push(e);
   };
 
-  // Index of the assistant message currently invoking a tool batch. Set to the
-  // messages-array index of the invoking assistant message just before the
-  // tool-call dispatch loop and reset to -1 afterward. Shared across all
-  // sibling tool calls in the batch (dispatched sequentially, but issued by
-  // the model as one parallel batch) so every sibling receives an identical
-  // strip regardless of how many earlier siblings have already pushed results.
+  // Index of the assistant message currently invoking a tool batch. Set just
+  // before the batch starts and reset to -1 once its results are appended.
+  // Sibling calls may run at the same time, so `getMessages()` cuts here and
+  // every sibling sees the same snapshot, without the in-flight tool_use.
   let inflightAssistantIdx = -1;
 
   const buildToolDeps = (toolCallId: string, toolName: string, startedAt: number): ToolDeps => ({
@@ -955,14 +963,9 @@ export async function runLoop(
     runId,
     parentRunId,
     getMessages: () => {
-      // Strip the in-flight assistant tool_use and any partial tool-result
-      // messages accumulated so far in the same batch. inflightAssistantIdx is
-      // set to the exact index of the invoking assistant message before the
-      // first sibling tool runs and remains fixed for every parallel sibling.
-      // Truncating at that index ensures every parallel call receives the same
-      // snapshot (everything up to but not including the invoking assistant
-      // message), regardless of how many sibling results have already been
-      // appended by earlier tools in the batch.
+      // Strip the in-flight assistant tool_use. The batch's tool messages are
+      // appended only once every sibling has finished, so cutting at
+      // inflightAssistantIdx gives every sibling the same snapshot.
       if (inflightAssistantIdx >= 0) {
         return messages.slice(0, inflightAssistantIdx);
       }
@@ -971,6 +974,47 @@ export async function runLoop(
     context: options.context,
     openrouter: config.openrouterClient,
   });
+
+  // Runs one call of a batch and returns its tool message. A call that starts
+  // after an abort is skipped (no tool:start or tool:end) but still gets a
+  // result, so the history stays valid. Up to tool:start this runs
+  // synchronously, so an abort from a tool:start handler skips the next call.
+  const runCall = async (toolCall: ToolCall): Promise<Message> => {
+    if (signal?.aborted) return buildToolErrorMessage(toolCall.id, "cancelled");
+    const { message, metadata } = await executeToolCall(
+      toolCall,
+      toolByName,
+      (startedAt) => buildToolDeps(toolCall.id, toolCall.function.name, startedAt),
+      runId,
+      emit,
+    );
+
+    // Subagent rollup: if the tool wraps an Agent, the inner Result is
+    // attached to metadata via INNER_RESULT_KEY (a non-enumerable Symbol).
+    // Fold its usage into the run aggregate and record a single "agent"
+    // entry as the call finishes, so the log keeps the order things happened.
+    const subResult = metadata
+      ? ((metadata as Record<PropertyKey, unknown>)[INNER_RESULT_KEY] as Result | undefined)
+      : undefined;
+    if (subResult) {
+      const entry: UsageLogEntry = {
+        source: "agent",
+        runId: subResult.runId,
+        parentRunId: runId,
+        toolUseId: toolCall.id,
+        toolName: toolCall.function.name,
+        usage: subResult.usage,
+      };
+      Object.defineProperty(entry, INNER_RESULT_KEY, {
+        value: subResult,
+        enumerable: false,
+        writable: false,
+        configurable: true,
+      });
+      record(entry);
+    }
+    return message;
+  };
 
   // Resolve retry config once for the whole run; per-turn budgets are
   // allocated fresh inside the loop.
@@ -1144,47 +1188,13 @@ export async function runLoop(
     }
 
     inflightAssistantIdx = messages.length - 1;
-    for (const toolCall of assembledToolCalls) {
-      // After an abort, the rest of the batch is skipped (no tool:start or
-      // tool:end), but each call still gets a result so the history stays valid.
-      if (signal?.aborted) {
-        messages.push(buildToolErrorMessage(toolCall.id, "cancelled"));
-        continue;
-      }
-      const { message: toolMessage, metadata } = await executeToolCall(
-        toolCall,
-        toolByName,
-        (startedAt) => buildToolDeps(toolCall.id, toolCall.function.name, startedAt),
-        runId,
-        emit,
-      );
-      messages.push(toolMessage);
-
-      // Subagent rollup: if the tool wraps an Agent, the inner Result is
-      // attached to metadata via INNER_RESULT_KEY (a non-enumerable Symbol).
-      // Fold its usage into the run aggregate and emit a single "agent"
-      // entry summarizing the subagent's work.
-      const subResult = metadata
-        ? ((metadata as Record<PropertyKey, unknown>)[INNER_RESULT_KEY] as Result | undefined)
-        : undefined;
-      if (subResult) {
-        const entry: UsageLogEntry = {
-          source: "agent",
-          runId: subResult.runId,
-          parentRunId: runId,
-          toolUseId: toolCall.id,
-          toolName: toolCall.function.name,
-          usage: subResult.usage,
-        };
-        Object.defineProperty(entry, INNER_RESULT_KEY, {
-          value: subResult,
-          enumerable: false,
-          writable: false,
-          configurable: true,
-        });
-        record(entry);
-      }
+    const results: Message[] = [];
+    if (config.parallelTools === false) {
+      for (const toolCall of assembledToolCalls) results.push(await runCall(toolCall));
+    } else {
+      results.push(...(await Promise.all(assembledToolCalls.map(runCall))));
     }
+    messages.push(...results);
     inflightAssistantIdx = -1;
 
     // Checked here too, so an abort on the last allowed turn isn't reported
