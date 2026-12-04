@@ -36,7 +36,7 @@ If you are new to the package, read in this order:
 
 - Every page lists symbols in the order they appear in the corresponding source folder.
 - Tables use the columns: **name**, **type**, **required**, **default**, **description**.
-- Citations use `path/to/file.ts:line` and refer to the repository at the version the docs were generated against.
+- Citations name the source file and the symbol (`src/agent/loop.ts`, `runLoop`), never a line number, so they don't go stale.
 - Examples are minimal but runnable; imports always come from `@sftinc/openrouter-agent`.
 - Symbols not re-exported from the package root are flagged as folder-internal and may change without a major-version bump.
 

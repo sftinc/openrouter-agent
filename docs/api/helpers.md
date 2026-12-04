@@ -4,7 +4,7 @@ The `helpers` folder is the consumer-facing surface for working with [`Agent`](.
 
 ## Imports
 
-All exports listed below are re-exported from the package root (see `src/index.ts:259-262`). Consumers should import from `@sftinc/openrouter-agent`:
+All exports listed below are re-exported from the package root (see `src/index.ts`). Consumers should import from `@sftinc/openrouter-agent`:
 
 ```ts
 import {
@@ -33,7 +33,7 @@ import type {
 } from "@sftinc/openrouter-agent";
 ```
 
-The folder's own barrel is at `src/helpers/index.ts:1-18`. `defaultDisplay` itself lives in `src/agent/events.ts:262` and is re-exported through the helpers barrel for ergonomic co-location with `displayOf`.
+The folder's own barrel is at `src/helpers/index.ts`. `defaultDisplay` itself lives in `src/agent/events.ts` and is re-exported through the helpers barrel for ergonomic co-location with `displayOf`.
 
 ---
 
@@ -41,7 +41,7 @@ The folder's own barrel is at `src/helpers/index.ts:1-18`. `defaultDisplay` itse
 
 ### `defaultDisplay(event)`
 
-Source: `src/agent/events.ts:262`. Re-exported via `src/helpers/index.ts:11`.
+Source: `src/agent/events.ts`. Re-exported via `src/helpers/index.ts`.
 
 Computes a sensible `{ title, content? }` for any `AgentEvent` variant, used as the fallback when no upstream layer (agent, tool) attached its own `display`.
 
@@ -100,7 +100,7 @@ console.log(title); // "Running calculator"
 
 ### `displayOf(event)`
 
-Source: `src/helpers/displayOf.ts:31`.
+Source: `src/helpers/displayOf.ts`.
 
 Resolves the display payload for an event by preferring `event.display` and falling back to `defaultDisplay(event)`. Provided so callers cannot accidentally drop the SDK fallback (e.g. by writing `event.display ?? null`).
 
@@ -139,7 +139,7 @@ for await (const event of agent.run("hello")) {
 
 ### `consumeAgentEvents(source, handlers)`
 
-Source: `src/helpers/consumeEvents.ts:68`.
+Source: `src/helpers/consumeEvents.ts`.
 
 Typed dispatcher that walks an `AsyncIterable<AgentEvent>` and routes each event to the handler matching its `type`. Removes per-call `switch (event.type)` boilerplate while preserving full TypeScript narrowing on each handler's parameter.
 
@@ -188,7 +188,7 @@ await consumeAgentEvents(agent.run("hello"), {
 
 ### `interface AgentEventHandlers`
 
-Source: `src/helpers/consumeEvents.ts:20-45`.
+Source: `src/helpers/consumeEvents.ts`.
 
 Per-variant typed handlers consumed by `consumeAgentEvents`. All fields are optional.
 
@@ -210,7 +210,7 @@ Per-variant typed handlers consumed by `consumeAgentEvents`. All fields are opti
 
 ### `streamText(source)`
 
-Source: `src/helpers/streamText.ts:30`.
+Source: `src/helpers/streamText.ts`.
 
 Async iterable of assistant text. Yields each non-empty `message:delta.content` chunk as it arrives. If the stream completes without ever emitting a delta but a final assistant `message` carries string content, yields that content as a single trailing chunk (covers non-streaming providers).
 
@@ -246,7 +246,7 @@ for await (const chunk of streamText(agent.run("hello"))) {
 
 ## 3. NDJSON codec
 
-The wire format is one JSON object per line, terminated with `\n`. Both response adapters delegate body production to `serializeEventsAsNDJSON`, so this file is the format's source of truth (`src/helpers/ndjson.ts:1-13`).
+The wire format is one JSON object per line, terminated with `\n`. Both response adapters delegate body production to `serializeEventsAsNDJSON`, so this file is the format's source of truth (`src/helpers/ndjson.ts`).
 
 **Synthetic error events.** When iteration fails mid-stream, the codec emits an event using the same shape as the loop's `error` variant, so existing consumers render it without special handling:
 
@@ -257,7 +257,7 @@ The wire format is one JSON object per line, terminated with `\n`. Both response
 
 ### `serializeEvent(event)`
 
-Source: `src/helpers/ndjson.ts:31`.
+Source: `src/helpers/ndjson.ts`.
 
 Encode a single event as one JSON line. The result contains no embedded newlines and **no trailing newline** — the caller is responsible for framing if needed.
 
@@ -292,7 +292,7 @@ const line = serializeEvent({ type: "message:delta", runId: "r1", content: "hi" 
 
 ### `serializeEventsAsNDJSON(source)`
 
-Source: `src/helpers/ndjson.ts:56`.
+Source: `src/helpers/ndjson.ts`.
 
 Convert an event stream into NDJSON-framed text lines. Each yielded string ends with `\n`. **Does not re-throw** if `source` throws mid-iteration; instead yields a synthetic `{ type: "error", runId: "server", error: { message: "internal error" } }` line and completes normally. The real error is written to `console.error` on the server and never sent to the client.
 
@@ -330,7 +330,7 @@ for await (const line of serializeEventsAsNDJSON(agent.run("hello"))) {
 
 ### `readEventStream(body)`
 
-Source: `src/helpers/ndjson.ts:100`.
+Source: `src/helpers/ndjson.ts`.
 
 Parse an NDJSON byte stream back into `AgentEvent`s. Splits on `\n`, skips blank/whitespace-only lines, and parses each remaining line with `JSON.parse`. Lines that fail to parse yield a synthetic `{ type: "error", runId: "client", error: { message } }` event so a single malformed line never aborts iteration. Uses `TextDecoder` with `{ stream: true }` so multi-byte characters spanning chunk boundaries are handled correctly; any trailing partial line is parsed at end-of-stream if non-blank. If the consumer stops early (`break`, `return()`, or a throw in the loop body), the body is cancelled and released, so the connection is freed and `body` is no longer locked.
 
@@ -377,7 +377,7 @@ for await (const event of readEventStream(response.body!)) {
 
 ## 4. HTTP adapters (low-level)
 
-Both adapters share `ResponseAdapterOptions` and delegate body production to `serializeEventsAsNDJSON`. Default headers are merged so caller values win on key collision (`src/helpers/responseAdapters.ts:62-66`):
+Both adapters share `ResponseAdapterOptions` and delegate body production to `serializeEventsAsNDJSON`. Default headers are merged so caller values win on key collision (`src/helpers/responseAdapters.ts`):
 
 ```text
 Content-Type: application/x-ndjson
@@ -387,7 +387,7 @@ X-Accel-Buffering: no
 
 ### `interface NodeResponseLike`
 
-Source: `src/helpers/responseAdapters.ts:18-24`.
+Source: `src/helpers/responseAdapters.ts`.
 
 Structural type compatible with Node's `http.ServerResponse`. Defined inline so this module never imports `node:http` (preserving browser/Workers compatibility).
 
@@ -405,7 +405,7 @@ Express, Fastify, and Node's built-in `http.ServerResponse` all satisfy this int
 
 ### `interface ResponseAdapterOptions`
 
-Source: `src/helpers/responseAdapters.ts:29-44`.
+Source: `src/helpers/responseAdapters.ts`.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -417,7 +417,7 @@ Source: `src/helpers/responseAdapters.ts:29-44`.
 
 ### `pipeEventsToNodeResponse(source, res, options?)`
 
-Source: `src/helpers/responseAdapters.ts:91`.
+Source: `src/helpers/responseAdapters.ts`.
 
 Stream events as NDJSON to a Node response-shaped object. Sets default headers, writes one line per event, and **always** calls `res.end()` in a `finally`. If `options.abort` is provided, hooks both `res.on('close')` and `res.on('error', ...)` so a client disconnect or socket-level write error triggers `abort.abort()` (each guarded by a one-shot check on `writableEnded` / `signal.aborted`).
 
@@ -475,7 +475,7 @@ app.listen(3000);
 
 ### `eventsToWebResponse(source, options?)`
 
-Source: `src/helpers/responseAdapters.ts:144`.
+Source: `src/helpers/responseAdapters.ts`.
 
 Build a Web `Response` whose body is an NDJSON `ReadableStream<Uint8Array>`. Suitable for Cloudflare Workers, Deno, Bun, and any `fetch`-style handler. Pulls from `serializeEventsAsNDJSON` lazily inside the stream's `pull` method, encoding each line via `TextEncoder`.
 
@@ -524,11 +524,11 @@ export default {
 
 These wrappers compose `agent.run` invocation, abort-on-close wiring, optional session-id echoing, and `SessionBusyError` → 409 mapping into a single call. Drop down to the low-level adapters when you need custom logic between request receipt and stream start.
 
-> **Note on `agent.run`.** The handlers cast the return of `agent.run` to `AsyncIterable<AgentEvent>` (`src/helpers/http.ts:89,161`). `agent.run` returns an `AgentRun` handle that is *both* `PromiseLike<Result>` and `AsyncIterable<AgentEvent>`; these handlers consume the iterable shape to stream NDJSON to the response.
+> **Note on `agent.run`.** The handlers cast the return of `agent.run` to `AsyncIterable<AgentEvent>` (`src/helpers/http.ts`, `handleAgentRun` and `handleAgentRunWebResponse`). `agent.run` returns an `AgentRun` handle that is *both* `PromiseLike<Result>` and `AsyncIterable<AgentEvent>`; these handlers consume the iterable shape to stream NDJSON to the response.
 
 ### `interface HandleAgentRunOptions`
 
-Source: `src/helpers/http.ts:20-34`.
+Source: `src/helpers/http.ts`.
 
 Options shared by the Node and Web variants.
 
@@ -542,7 +542,7 @@ Options shared by the Node and Web variants.
 
 ### `interface HandleAgentRunNodeOptions extends HandleAgentRunOptions`
 
-Source: `src/helpers/http.ts:39-46`.
+Source: `src/helpers/http.ts`.
 
 Node-only superset that adds a `SessionBusyError` hook.
 
@@ -554,7 +554,7 @@ Node-only superset that adds a `SessionBusyError` hook.
 
 ### `handleAgentRun(agent, input, res, options?)`
 
-Source: `src/helpers/http.ts:70`.
+Source: `src/helpers/http.ts`.
 
 Stream an agent run to a Node response. Internally:
 
@@ -649,7 +649,7 @@ await handleAgentRun(agent, body.message, res, {
 
 ### `handleAgentRunWebResponse(agent, input, options?)`
 
-Source: `src/helpers/http.ts:143`.
+Source: `src/helpers/http.ts`.
 
 Web counterpart of `handleAgentRun`. Returns a `Response` to send back. On synchronous `SessionBusyError`, returns a 409 `Response` with `Content-Type: application/json` and body `{ "error": "session busy", "sessionId": <id> }` (plus the optional session-id header). Other synchronous errors from `agent.run` propagate as a rejected promise.
 

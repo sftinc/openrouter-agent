@@ -18,23 +18,23 @@ import {
 } from "@sftinc/openrouter-agent";
 ```
 
-The folder's barrel file (`src/tool/index.ts`) re-exports `Tool`, `ToolConfig`, `ToolDisplayHooks` from `./Tool.js` and `ToolDeps`, `ToolResult` from `./types.js` (`src/tool/index.ts:15-19`). `src/index.ts:153` exports `Tool`; `src/index.ts:172` exports the four type aliases.
+The folder's barrel file (`src/tool/index.ts`) re-exports `Tool`, `ToolConfig`, `ToolDisplayHooks` from `./Tool.js` and `ToolDeps`, `ToolResult` from `./types.js` (`src/tool/index.ts`). `src/index.ts` exports `Tool`; `src/index.ts` exports the four type aliases.
 
 ## Public surface map
 
 | Symbol             | Kind      | File                                | Re-exported at                |
 | ------------------ | --------- | ----------------------------------- | ----------------------------- |
-| `Tool`             | class     | `src/tool/Tool.ts:188`              | `src/index.ts:153`            |
-| `ToolConfig`       | interface | `src/tool/Tool.ts:126`              | `src/index.ts:172`            |
-| `ToolDisplayHooks` | interface | `src/tool/Tool.ts:44`               | `src/index.ts:172`            |
-| `ToolDeps`         | interface | `src/tool/types.ts:66`              | `src/index.ts:172`            |
-| `ToolResult`       | type      | `src/tool/types.ts:30`              | `src/index.ts:172`            |
+| `Tool`             | class     | `src/tool/Tool.ts`              | `src/index.ts`            |
+| `ToolConfig`       | interface | `src/tool/Tool.ts`              | `src/index.ts`            |
+| `ToolDisplayHooks` | interface | `src/tool/Tool.ts`               | `src/index.ts`            |
+| `ToolDeps`         | interface | `src/tool/types.ts`              | `src/index.ts`            |
+| `ToolResult`       | type      | `src/tool/types.ts`              | `src/index.ts`            |
 
 ---
 
 ## `Tool` class
 
-Source: `src/tool/Tool.ts:188`.
+Source: `src/tool/Tool.ts`.
 
 A typed, async function the model is allowed to call. Wraps a user `execute` function with a Zod input schema (auto-converted to JSON Schema for OpenRouter) and optional display hooks for UI. Instances are immutable after construction and may be passed to multiple `Agent`s.
 
@@ -51,18 +51,18 @@ class Tool<Args = unknown> {
 }
 ```
 
-**Cross-reference:** `Agent` extends `Tool` (`src/agent/Agent.ts:138`: `export class Agent<Input = { input: string }> extends Tool<Input>`). An `Agent` can therefore be placed directly in another `Agent`'s `tools: [...]` array as a subagent. The `Agent.execute` override forwards the call into a nested run, bubbling subagent events into the parent stream via `deps.emit`.
+**Cross-reference:** `Agent` extends `Tool` (`src/agent/Agent.ts`: `export class Agent<Input = { input: string }> extends Tool<Input>`). An `Agent` can therefore be placed directly in another `Agent`'s `tools: [...]` array as a subagent. The `Agent.execute` override forwards the call into a nested run, bubbling subagent events into the parent stream via `deps.emit`.
 
 ### Public fields
 
 | Field         | Type                       | Origin                          | Description                                                                                          |
 | ------------- | -------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `name`        | `string`                   | `ToolConfig.name`               | Stable identifier the model uses to invoke the tool (`src/tool/Tool.ts:192`).                        |
-| `description` | `string`                   | `ToolConfig.description`        | Natural-language description sent to the model (`src/tool/Tool.ts:197`).                             |
-| `inputSchema` | `z.ZodType<Args>`          | `ToolConfig.inputSchema`        | Zod schema for validating model-supplied arguments and generating JSON Schema (`src/tool/Tool.ts:202`). |
-| `display`     | `ToolDisplayHooks<Args>?`  | `ToolConfig.display`            | Optional UI hooks; may be `undefined` (`src/tool/Tool.ts:208`).                                      |
+| `name`        | `string`                   | `ToolConfig.name`               | Stable identifier the model uses to invoke the tool (`src/tool/Tool.ts`).                        |
+| `description` | `string`                   | `ToolConfig.description`        | Natural-language description sent to the model (`src/tool/Tool.ts`).                             |
+| `inputSchema` | `z.ZodType<Args>`          | `ToolConfig.inputSchema`        | Zod schema for validating model-supplied arguments and generating JSON Schema (`src/tool/Tool.ts`). |
+| `display`     | `ToolDisplayHooks<Args>?`  | `ToolConfig.display`            | Optional UI hooks; may be `undefined` (`src/tool/Tool.ts`).                                      |
 
-The user-supplied executor is stored privately as `executeFn` (`src/tool/Tool.ts:213`) and reached through `Tool.execute()`.
+The user-supplied executor is stored privately as `executeFn` (`src/tool/Tool.ts`) and reached through `Tool.execute()`.
 
 ### Constructor
 
@@ -70,7 +70,7 @@ The user-supplied executor is stored privately as `executeFn` (`src/tool/Tool.ts
 new Tool<Args>(config: ToolConfig<Args>)
 ```
 
-Source: `src/tool/Tool.ts:223`.
+Source: `src/tool/Tool.ts`.
 
 Build a tool from a `ToolConfig`. No validation of `name` or `description` is performed here; OpenRouter rejects the request later if either is malformed. Display hooks are stored verbatim.
 
@@ -113,7 +113,7 @@ const echo = new Tool({
 execute(args: Args, deps: ToolDeps): Promise<unknown>
 ```
 
-Source: `src/tool/Tool.ts:247`.
+Source: `src/tool/Tool.ts`.
 
 Invoke the tool. Called by the agent loop after validating `args` against `Tool.inputSchema`. May return a string, a `ToolResult` shape, or any value (auto-wrapped as `{ content }`). Throwing or returning `{ error: string }` both signal failure to the loop. Errors thrown inside `execute` propagate to the loop, which converts them into a `tool:end` (error variant) event and a `role: "tool"` error message appended to the conversation so the model can recover.
 
@@ -144,7 +144,7 @@ const out = await echo.execute(
 toOpenRouterTool(): FunctionTool
 ```
 
-Source: `src/tool/Tool.ts:273`.
+Source: `src/tool/Tool.ts`.
 
 Return the `FunctionTool` shape OpenRouter expects in the `tools` array of a completion request. The Zod schema was converted to JSON Schema in the constructor via Zod 4's built-in `z.toJSONSchema()` with the `target: "draft-7"` option so it round-trips through OpenRouter's parameter validation cleanly (OpenAPI 3.0 uses a JSON Schema dialect derived from draft-7).
 
@@ -187,7 +187,7 @@ const wireShape = echo.toOpenRouterTool();
 
 ## `ToolConfig<Args>`
 
-Source: `src/tool/Tool.ts:126`.
+Source: `src/tool/Tool.ts`.
 
 Construction-time configuration for a `Tool`. The generic `Args` captures the input shape derived from the Zod schema and is propagated to the `execute` callback and the `ToolDisplayHooks`.
 
@@ -200,7 +200,7 @@ Construction-time configuration for a `Tool`. The generic `Args` captures the in
 | `display`     | `ToolDisplayHooks<Args>`                              | no       | `undefined` | Optional UI hooks (`start` / `success` / `error`) that produce display fragments for the corresponding `tool:start` and `tool:end` events. |
 
 **Producers:** the user, when constructing a `Tool`.
-**Consumers:** `new Tool(config)` (`src/tool/Tool.ts:223`).
+**Consumers:** `new Tool(config)` (`src/tool/Tool.ts`).
 
 **Example literal:**
 
@@ -223,7 +223,7 @@ const cfg: ToolConfig<{ city: string }> = {
 
 ## `ToolDisplayHooks<Args>`
 
-Source: `src/tool/Tool.ts:44`.
+Source: `src/tool/Tool.ts`.
 
 Optional hooks that produce per-phase `EventDisplay` fragments for a tool. The agent loop calls the relevant hook (`start`, `success`, or `error`) when emitting a `tool:start` or `tool:end` event (success or error variant) and merges the returned partial onto a base display object. A hook's return value is merged with the display-level `title` default; if the hook omits `title`, the default is used. **If neither supplies a title, no display is emitted for that phase.** Hooks receive the arguments after schema validation (defaults applied, coercions done); when the arguments fail validation (or aren't valid JSON), no hook runs and the events carry no `display`. All hooks are synchronous and must not throw — runtime errors inside a hook are swallowed by the loop's defensive wrapper rather than aborting the run.
 
@@ -235,7 +235,7 @@ Optional hooks that produce per-phase `EventDisplay` fragments for a tool. The a
 | `error`    | `(args: Args, error: unknown, metadata?: Record<string, unknown>) => Partial<EventDisplay>`                   | no       | `undefined` | Invoked when `execute()` throws or returns `{ error: string }`. Receives the validated args, the error string, and `metadata`. |
 
 **Producers:** the user, on `ToolConfig.display`.
-**Consumers:** the agent loop's `resolveToolDisplay` helper (`src/agent/loop.ts:221+`), which calls the appropriate hook and merges its return with a default `{ title }`.
+**Consumers:** the agent loop's `resolveToolDisplay` helper (`src/agent/loop.ts`), which calls the appropriate hook and merges its return with a default `{ title }`.
 
 **Example literal:**
 
@@ -254,7 +254,7 @@ const display: ToolDisplayHooks<{ city: string }> = {
 
 ## `ToolDeps`
 
-Source: `src/tool/types.ts:66`.
+Source: `src/tool/types.ts`.
 
 Dependencies injected into every tool's `execute()` call. Optional fields are always populated by the agent loop; user tools can ignore them. Agents used as subagents rely on `emit` and `runId` to bubble their own events up into the parent's stream. Tools generally need only `complete` (for nested LLM calls) and `signal` (to honor cancellation).
 
@@ -278,7 +278,7 @@ Dependencies injected into every tool's `execute()` call. Optional fields are al
 | `options.client` | `LLMConfig`        | no       | `undefined` | Override the `LLMConfig` (model, sampling params, provider routing, etc.) for just this call.                     |
 | `options.tools`  | `OpenRouterTool[]` | no       | `undefined` | Override the OpenRouter tool list advertised on this call. Pass `[]` to forbid tool use.                          |
 
-**Producers:** the agent loop (`src/agent/loop.ts`) constructs the `ToolDeps` per tool call and passes it as the second argument to `Tool.execute`.
+**Producers:** the agent loop (`src/agent/loop.ts`, `runLoop`) constructs the `ToolDeps` per tool call and passes it as the second argument to `Tool.execute`.
 **Consumers:** user `execute` implementations and, in particular, `Agent.execute` when an `Agent` is wrapped as a subagent tool.
 
 **Example literal (the shape a tool sees):**
@@ -305,7 +305,7 @@ const deps: ToolDeps = {
 
 ## `ToolResult`
 
-Source: `src/tool/types.ts:30`.
+Source: `src/tool/types.ts`.
 
 Normalized tool result. Tools may return any value: a bare string, number, object, or array becomes the success payload. To signal failure, either throw (the loop catches) or return `{ error: "message" }`. `metadata` is optional and **never** sent to the model — it's for events, UI, and logs. The two arms are mutually exclusive — a result is either a success (with `content`) or a failure (with `error`), never both.
 
@@ -329,8 +329,8 @@ type ToolResult =
 | `error`    | `string`                      | yes      | —           | Human-readable failure message. Forwarded to the model in the `role: "tool"` reply (prefixed with `Error: `) so it can recover. |
 | `metadata` | `Record<string, unknown>`     | no       | `undefined` | Optional auxiliary data attached to the `tool:end` (error variant) event. **Never** included in the message sent back to the model. |
 
-**Producers:** user `execute` implementations (directly or via the [coercion](#tool-result-coercion) rules), or the agent loop itself when synthesizing `{ error: "tool \"X\" is not registered with this agent" }` for unknown tools (`src/agent/loop.ts:343`).
-**Consumers:** the loop's `tool:end` event emitter — both success and error variants (`src/agent/loop.ts:356-358, 365-377`) — and the `buildToolResultMessage` / `buildToolErrorMessage` helpers (`src/lib/messages.ts:43, 74`) that produce the `role: "tool"` message.
+**Producers:** user `execute` implementations (directly or via the [coercion](#tool-result-coercion) rules), or the agent loop itself when synthesizing `{ error: "tool \"X\" is not registered with this agent" }` for unknown tools (`src/agent/loop.ts`, `executeToolCall`).
+**Consumers:** the loop's `tool:end` event emitter — both success and error variants (`src/agent/loop.ts`, `executeToolCall`) — and the `buildToolResultMessage` / `buildToolErrorMessage` helpers (`src/lib/messages.ts`) that produce the `role: "tool"` message.
 
 **Example literals:**
 
@@ -352,24 +352,24 @@ const fail: ToolResult = {
 
 ## Tool result coercion
 
-The agent loop normalizes whatever a `Tool.execute` returns into a `ToolResult` via `normalizeToolResult` (`src/agent/loop.ts:177`). The rules:
+The agent loop normalizes whatever a `Tool.execute` returns into a `ToolResult` via `normalizeToolResult` (`src/agent/loop.ts`). The rules:
 
 | Returned value                                                       | Normalized to                                                                              |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `string`                                                             | `{ content: string }` (`src/agent/loop.ts:178`)                                            |
+| `string`                                                             | `{ content: string }` (`src/agent/loop.ts`, `normalizeToolResult`)                                            |
 | `null`                                                               | `{ content: null }` (falls through to the catch-all branch)                                |
-| Object with `error: string`                                          | `{ error, metadata: obj.metadata }` (`src/agent/loop.ts:181-183`)                          |
-| Object with `content` field                                          | `{ content: obj.content, metadata: obj.metadata }` (`src/agent/loop.ts:184-189`)           |
-| Any other object (no `error: string`, no `content`)                  | `{ content: rawObject }` (`src/agent/loop.ts:191`)                                         |
-| Numbers, booleans, arrays, etc.                                      | `{ content: rawValue }` (`src/agent/loop.ts:191`)                                          |
-| Thrown error from `execute`                                          | `{ error: e instanceof Error ? e.message : String(e) }` (`src/agent/loop.ts:350`)          |
+| Object with `error: string`                                          | `{ error, metadata: obj.metadata }` (`src/agent/loop.ts`, `normalizeToolResult`)                          |
+| Object with `content` field                                          | `{ content: obj.content, metadata: obj.metadata }` (`src/agent/loop.ts`, `normalizeToolResult`)           |
+| Any other object (no `error: string`, no `content`)                  | `{ content: rawObject }` (`src/agent/loop.ts`, `normalizeToolResult`)                                         |
+| Numbers, booleans, arrays, etc.                                      | `{ content: rawValue }` (`src/agent/loop.ts`, `normalizeToolResult`)                                          |
+| Thrown error from `execute`                                          | `{ error: e instanceof Error ? e.message : String(e) }` (`src/agent/loop.ts`, `executeToolCall`)          |
 
-Unknown tool name (the model invented a tool not registered with the agent) is short-circuited to `{ error: 'tool "<name>" is not registered with this agent' }` before `execute` is even called (`src/agent/loop.ts:343`).
+Unknown tool name (the model invented a tool not registered with the agent) is short-circuited to `{ error: 'tool "<name>" is not registered with this agent' }` before `execute` is even called (`src/agent/loop.ts`, `executeToolCall`).
 
 After normalization:
 
-- **Success** — the loop builds a `role: "tool"` message via `buildToolResultMessage(toolCallId, content)` (`src/lib/messages.ts:43`). If `content` is a string it is sent verbatim; otherwise it is `JSON.stringify`'d (`src/lib/messages.ts:47`). A value JSON cannot represent (`undefined`, a function or a symbol) is sent as the string `"null"`, so the tool message always has string content. A `tool:end` event (success variant) is emitted carrying the same content plus `metadata`.
-- **Error** — the loop builds a `role: "tool"` message via `buildToolErrorMessage(toolCallId, error)` whose content is `` `Error: ${error}` `` (`src/lib/messages.ts:78`). A `tool:end` event (error variant) is emitted carrying `error` and `metadata`. The loop then continues so the model can recover; it does not abort the run.
+- **Success** — the loop builds a `role: "tool"` message via `buildToolResultMessage(toolCallId, content)` (`src/lib/messages.ts`). If `content` is a string it is sent verbatim; otherwise it is `JSON.stringify`'d (`src/lib/messages.ts`). A value JSON cannot represent (`undefined`, a function or a symbol) is sent as the string `"null"`, so the tool message always has string content. A `tool:end` event (success variant) is emitted carrying the same content plus `metadata`.
+- **Error** — the loop builds a `role: "tool"` message via `buildToolErrorMessage(toolCallId, error)` whose content is `` `Error: ${error}` `` (`src/lib/messages.ts`). A `tool:end` event (error variant) is emitted carrying `error` and `metadata`. The loop then continues so the model can recover; it does not abort the run.
 
 `metadata` is never written into the message sent back to the model; it is only attached to the corresponding `tool:end` `AgentEvent` (success or error variant).
 
@@ -383,7 +383,7 @@ Argument validation and JSON Schema generation both run off of `Tool.inputSchema
 
 2. **Runtime argument validation.** The loop parses the model's `tool_call.function.arguments` (a JSON string), then validates the parsed object with `inputSchema` before invoking `execute`. A validation failure short-circuits to a `tool:end` (error variant) event and a `role: "tool"` error message; `execute` is not called.
 
-3. **No name validation in the SDK.** `Tool`'s constructor does not validate `name` or `description` (`src/tool/Tool.ts:216-218`); OpenRouter rejects malformed names server-side. Tool names should match `[A-Za-z0-9_-]+` and be unique within a single agent's tool set.
+3. **No name validation in the SDK.** `Tool`'s constructor does not validate `name` or `description` (`src/tool/Tool.ts`); OpenRouter rejects malformed names server-side. Tool names should match `[A-Za-z0-9_-]+` and be unique within a single agent's tool set.
 
 `zod` is a peer dependency (`^4.6.6`) that your project installs, so your app and the package share one copy; the package imports it via `import { z } from "zod"`. Schemas can be any `z.ZodType<Args>`: object schemas are typical, but primitives, unions, and discriminated unions all work as long as `z.toJSONSchema` can render them under the `draft-7` target.
 
@@ -391,13 +391,13 @@ Argument validation and JSON Schema generation both run off of `Tool.inputSchema
 
 ## Internal helpers
 
-The `tool` folder itself exports no internal-only helpers — the only private member is `Tool#executeFn` (`src/tool/Tool.ts:213`), the user-supplied implementation stored privately so the public surface stays narrow and stable; it is reached through the public `Tool.execute(args, deps)` method.
+The `tool` folder itself exports no internal-only helpers — the only private member is `Tool#executeFn` (`src/tool/Tool.ts`), the user-supplied implementation stored privately so the public surface stays narrow and stable; it is reached through the public `Tool.execute(args, deps)` method.
 
 Helpers that the tool layer collaborates with but that live elsewhere (and are **not** part of the public API) include:
 
-- `normalizeToolResult` (`src/agent/loop.ts:177`) — coerces arbitrary `execute` return values into the canonical `ToolResult` shape; see [Tool result coercion](#tool-result-coercion).
-- `resolveToolDisplay` (`src/agent/loop.ts:221+`) — calls the appropriate `ToolDisplayHooks` phase hook and merges its return with a base `{ title }`. Swallows hook errors.
-- `buildToolResultMessage(toolCallId, output)` (`src/lib/messages.ts:43`) — produces the `role: "tool"` message sent back to the model on success. JSON-stringifies non-string content; values JSON cannot represent (`undefined`, functions, symbols) become `"null"`.
-- `buildToolErrorMessage(toolCallId, error)` (`src/lib/messages.ts:74`) — produces the `role: "tool"` message sent back to the model on failure, prefixed with `Error: `.
+- `normalizeToolResult` (`src/agent/loop.ts`) — coerces arbitrary `execute` return values into the canonical `ToolResult` shape; see [Tool result coercion](#tool-result-coercion).
+- `resolveToolDisplay` (`src/agent/loop.ts`) — calls the appropriate `ToolDisplayHooks` phase hook and merges its return with a base `{ title }`. Swallows hook errors.
+- `buildToolResultMessage(toolCallId, output)` (`src/lib/messages.ts`) — produces the `role: "tool"` message sent back to the model on success. JSON-stringifies non-string content; values JSON cannot represent (`undefined`, functions, symbols) become `"null"`.
+- `buildToolErrorMessage(toolCallId, error)` (`src/lib/messages.ts`) — produces the `role: "tool"` message sent back to the model on failure, prefixed with `Error: `.
 
 These are all internal to `src/agent/` and `src/lib/` and are deliberately not re-exported from `@sftinc/openrouter-agent`. Consumers should not depend on them.

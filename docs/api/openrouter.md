@@ -1,6 +1,6 @@
 # OpenRouter Client (`src/openrouter/`)
 
-This folder owns the package's transport layer: a thin, typed HTTP client for OpenRouter's `/chat/completions`, `/embeddings`, and `/audio/transcriptions` endpoints, the wire-shape types that mirror OpenRouter's request/response schemas, a project-singleton registry that is the default client (an agent resolves its client per run: the run, then the agent, then the registry, then a fallback), a small SSE parser used by streaming completions, and a connection-level retry helper (`src/openrouter/retry.ts`) that handles transient HTTP failures before any chunks are yielded. Higher-level concerns (the agent loop, tool execution, sessions) live elsewhere; this folder stays minimal — no queueing, no rate limiting. The retry surface (`RetryConfig`, `defaultIsRetryable`, `StreamTruncatedError`, `IdleTimeoutError`, `RetryableProviderError`) is fully shipped and exported from the package root.
+This folder owns the package's transport layer: a thin, typed HTTP client for OpenRouter's `/chat/completions`, `/embeddings`, and `/audio/transcriptions` endpoints, the wire-shape types that mirror OpenRouter's request/response schemas, a project-singleton registry that is the default client (an agent resolves its client per run: the run, then the agent, then the registry, then a fallback), a small SSE parser used by streaming completions, and a connection-level retry helper (`src/openrouter/retry.ts`, `withRetry`) that handles transient HTTP failures before any chunks are yielded. Higher-level concerns (the agent loop, tool execution, sessions) live elsewhere; this folder stays minimal — no queueing, no rate limiting. The retry surface (`RetryConfig`, `defaultIsRetryable`, `StreamTruncatedError`, `IdleTimeoutError`, `RetryableProviderError`) is fully shipped and exported from the package root.
 
 The folder's own re-export surface lives in `src/openrouter/index.ts`. The package root (`src/index.ts`) re-exports a curated subset of these for external consumers; symbols that are folder-exported but not package-exported are listed under "Internal helpers" at the bottom.
 
@@ -67,7 +67,7 @@ function setOpenRouterClient(
 ): OpenRouterClient;
 ```
 
-Source: `src/openrouter/default.ts:49-57`.
+Source: `src/openrouter/default.ts`.
 
 ### Parameters
 
@@ -465,14 +465,14 @@ class OpenRouterError extends Error {
 }
 ```
 
-Source: `src/openrouter/errors.ts:111-148`. The `retryAfterMs` field is parsed from the `Retry-After` response header (HTTP-date or seconds form). Used by the retry helper as a lower bound on the next backoff delay.
+Source: `src/openrouter/errors.ts`. The `retryAfterMs` field is parsed from the `Retry-After` response header (HTTP-date or seconds form). Used by the retry helper as a lower bound on the next backoff delay.
 
 ### Constructor parameters
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `params.code` | `number` | yes | — | HTTP status code that triggered the error. |
-| `params.message` | `string` | yes | — | Human-readable message; becomes `Error.message`. The client prefers `body.error.message` from the response when available, falling back to `"HTTP {status}"` (extracted in `src/openrouter/transport.ts`). |
+| `params.message` | `string` | yes | — | Human-readable message; becomes `Error.message`. The client prefers `body.error.message` from the response when available, falling back to `"HTTP {status}"` (extracted in `src/openrouter/transport.ts`, `Transport`). |
 | `params.body` | `unknown` | no | `undefined` | Parsed JSON body of the error response, or `undefined` if the body was not JSON. |
 | `params.metadata` | `Record<string, unknown>` | no | `undefined` | Provider-specific extra detail, extracted from `body.error.metadata`. |
 | `params.retryAfterMs` | `number` | no | `undefined` | Parsed `Retry-After` response header in milliseconds. Used as a lower bound for retry backoff. |
@@ -682,7 +682,7 @@ See also: `Tool` (the high-level wrapper), `CompletionsRequest`, `Annotation`.
 
 ## `CompletionsRequest`
 
-Body POSTed to `/chat/completions`. Extends `LLMConfig` with the two fields the agent loop owns: `messages` (the conversation) and `tools` (the registry). Source: `src/openrouter/types.ts:351-363`.
+Body POSTed to `/chat/completions`. Extends `LLMConfig` with the two fields the agent loop owns: `messages` (the conversation) and `tools` (the registry). Source: `src/openrouter/types.ts`.
 
 ### Fields
 
@@ -712,7 +712,7 @@ See also: `LLMConfig`, `Message`, `OpenRouterTool`, `OpenRouterClient` (`chat.co
 
 ## `CompletionsResponse`
 
-Full non-streaming response from `/chat/completions`. Returned by `client.chat.complete`. Source: `src/openrouter/types.ts:329-344`.
+Full non-streaming response from `/chat/completions`. Returned by `client.chat.complete`. Source: `src/openrouter/types.ts`.
 
 ### Fields
 
@@ -965,13 +965,13 @@ See also: `TranscriptionRequest`, `TranscriptionResponse`, `OpenRouterClientOpti
 
 ## `NonStreamingChoice`
 
-A single completion choice from `CompletionsResponse.choices`. Field-by-field documented in the table above under `CompletionsResponse`. Source: `src/openrouter/types.ts:287-310`.
+A single completion choice from `CompletionsResponse.choices`. Field-by-field documented in the table above under `CompletionsResponse`. Source: `src/openrouter/types.ts`.
 
 ---
 
 ## `StreamingChoice`
 
-A single completion choice within an SSE chunk. Source: `src/openrouter/types.ts:395-414`.
+A single completion choice within an SSE chunk. Source: `src/openrouter/types.ts`.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -992,7 +992,7 @@ Note: OpenRouter SSE choices in the wire payload also carry an `index` field whi
 
 ## `CompletionChunk`
 
-A single SSE chunk parsed from `/chat/completions` when `stream: true`. Most chunks carry one or more `StreamingChoice`. One chunk near the end carries `usage`; its `choices` may be non-empty, so read `usage` from whichever chunk has it. Source: `src/openrouter/types.ts:421-434`.
+A single SSE chunk parsed from `/chat/completions` when `stream: true`. Most chunks carry one or more `StreamingChoice`. One chunk near the end carries `usage`; its `choices` may be non-empty, so read `usage` from whichever chunk has it. Source: `src/openrouter/types.ts`.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1010,7 +1010,7 @@ A single SSE chunk parsed from `/chat/completions` when `stream: true`. Most chu
 
 ## `ToolCallDelta`
 
-Incremental tool-call piece from a streaming response. `index` identifies which parallel tool call this fragment applies to. Source: `src/openrouter/types.ts:372-389`.
+Incremental tool-call piece from a streaming response. `index` identifies which parallel tool call this fragment applies to. Source: `src/openrouter/types.ts`.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1041,7 +1041,7 @@ for await (const chunk of client.chat.completeStream({ messages, tools })) {
 
 ## `ErrorResponse`
 
-Error payload returned by OpenRouter inside a choice or as the body of a non-2xx response. Source: `src/openrouter/types.ts:316-323`.
+Error payload returned by OpenRouter inside a choice or as the body of a non-2xx response. Source: `src/openrouter/types.ts`.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1129,7 +1129,7 @@ Note: `finish_reason: "content_filter"` is treated as a clean terminal state (`s
 
 ### `StreamTruncatedError`
 
-Raised by the SSE consumer when the response body ends without the `[DONE]` sentinel, without a terminal `finish_reason` and without a top-level `error` chunk. Replaces today's silent treat-as-EOF behavior at `src/openrouter/sse.ts:78-89`. Aborts the underlying `fetch` before throwing so the socket is freed.
+Raised by the SSE consumer when the response body ends without the `[DONE]` sentinel, without a terminal `finish_reason` and without a top-level `error` chunk. Replaces today's silent treat-as-EOF behavior in `src/openrouter/sse.ts` (`parseSseStream`). Aborts the underlying `fetch` before throwing so the socket is freed.
 
 ```ts
 class StreamTruncatedError extends Error {
@@ -1165,7 +1165,7 @@ class IdleTimeoutError extends Error {
 
 ### `RetryableProviderError`
 
-Synthetic error class the agent loop throws to mark a mid-stream provider error (`chunk.error` or `finish_reason: "error"`) as retryable when its `code` is retryable or missing. Only the loop emits this; outside callers should treat it the same as any provider-side error. Source: `src/openrouter/retry.ts:369-388`. Re-exported from the package root.
+Synthetic error class the agent loop throws to mark a mid-stream provider error (`chunk.error` or `finish_reason: "error"`) as retryable when its `code` is retryable or missing. Only the loop emits this; outside callers should treat it the same as any provider-side error. Source: `src/openrouter/retry.ts`. Re-exported from the package root.
 
 ```ts
 class RetryableProviderError extends Error {
@@ -1239,14 +1239,14 @@ The following symbols live in `src/openrouter/` but are **not** re-exported from
 
 | Symbol | Where | Status | Notes |
 | --- | --- | --- | --- |
-| `getOpenRouterClient` | `src/openrouter/default.ts:68-70` | Folder-exported, **not** package-exported | Internal accessor `Agent` calls when a run starts without its own client, to read the project-singleton client (returns `undefined` if none registered). External consumers should not rely on it. |
-| `parseSseStream` | `src/openrouter/sse.ts:47-93` | Folder-exported, **not** package-exported | Low-level SSE parser used by `client.chat.completeStream`. Yields the JSON-parsed payload of each non-empty `data:` frame; terminates on the `[DONE]` sentinel. Exported from the folder so callers that want to consume an OpenRouter SSE stream directly can do so without going through the client. |
+| `getOpenRouterClient` | `src/openrouter/default.ts` | Folder-exported, **not** package-exported | Internal accessor `Agent` calls when a run starts without its own client, to read the project-singleton client (returns `undefined` if none registered). External consumers should not rely on it. |
+| `parseSseStream` | `src/openrouter/sse.ts` | Folder-exported, **not** package-exported | Low-level SSE parser used by `client.chat.completeStream`. Yields the JSON-parsed payload of each non-empty `data:` frame; terminates on the `[DONE]` sentinel. Exported from the folder so callers that want to consume an OpenRouter SSE stream directly can do so without going through the client. |
 | `FunctionTool` (type) | `src/openrouter/types.ts` | Folder-exported, **not** package-exported | The client-side variant of `OpenRouterTool`. Use `OpenRouterTool` from the package root and discriminate on `type`. |
 | `NonStreamingChoice` / `StreamingChoice` / `CompletionChunk` / `ToolCallDelta` / `ErrorResponse` | `src/openrouter/types.ts` | Folder-exported, **not** package-exported | Wire-shape detail types. Useful when consuming raw `OpenRouterClient` responses or building an SSE consumer; not needed for the high-level `Agent` API. |
 | `assembleCompletionsResponse` | `src/openrouter/assembleCompletionsResponse.ts` | Folder-exported, **not** package-exported | `assembleCompletionsResponse(chunks: CompletionChunk[]): CompletionsResponse`. Pure: folds one stream's chunks into a `CompletionsResponse`, the way `client.chat.complete` does (see its Returns for what is assembled). |
 | `completionsResponseError` | `src/openrouter/completionsResponseError.ts` | Folder-exported, **not** package-exported | `completionsResponseError(res: CompletionsResponse): OpenRouterError \| undefined`. Pure: builds the `OpenRouterError` for a response that ended on a provider error (a bare `finish_reason: "error"` gets code 502), with the partial response on `err.body`; `undefined` otherwise. `client.chat.complete` and the agent loop both use it. |
-| `BASE_URL` | `src/openrouter/client.ts:122` | **Not exported** | Module-private constant `"https://openrouter.ai/api/v1"`. |
-| `projectClient` | `src/openrouter/default.ts:23` | **Not exported** | Module-scope singleton holder. Mutated by `setOpenRouterClient`, read by `getOpenRouterClient`. |
-| `findFrameSeparator` / `extractData` | `src/openrouter/sse.ts:107-142` | **Not exported** | Helpers used by `parseSseStream`. |
+| `BASE_URL` | `src/openrouter/client.ts` | **Not exported** | Module-private constant `"https://openrouter.ai/api/v1"`. |
+| `projectClient` | `src/openrouter/default.ts` | **Not exported** | Module-scope singleton holder. Mutated by `setOpenRouterClient`, read by `getOpenRouterClient`. |
+| `findFrameSeparator` / `extractData` | `src/openrouter/sse.ts` | **Not exported** | Helpers used by `parseSseStream`. |
 
 > **Note on type re-exports:** several wire-shape types (`NonStreamingChoice`, `StreamingChoice`, `CompletionChunk`, `ToolCallDelta`, `ErrorResponse`, `UrlCitationAnnotation`, `FunctionTool`) are exported from `src/openrouter/index.ts` but **not** from `src/index.ts`. If you need them in application code, the recommended path is to discriminate on the public union types (`OpenRouterTool`; `Annotation` is a root export from `src/types`) or — at your own risk — deep-import from the package's internal path. A future minor version may promote some of these to the public root.

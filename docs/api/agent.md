@@ -25,24 +25,24 @@ import {
 
 `RetryConfig` and `defaultIsRetryable` are technically owned by `src/openrouter/` (their primary documentation lives in [openrouter.md](./openrouter.md)) but are referenced throughout this page because they configure agent runs.
 
-Within the package, the folder index re-exports everything (`src/agent/index.ts:17-22`):
+Within the package, the folder index re-exports everything (`src/agent/index.ts`):
 
 | Symbol | Kind | Source |
 | --- | --- | --- |
-| `Agent` | class | `src/agent/Agent.ts:138` |
-| `AgentConfig` | interface | `src/agent/Agent.ts:49` |
-| `AgentRunOptions` | type alias | `src/agent/Agent.ts:196` |
-| `AgentRun` | class | `src/agent/AgentRun.ts:28` |
-| `runLoop` | function | `src/agent/loop.ts:579` |
-| `RunLoopConfig` | interface | `src/agent/loop.ts:42` |
-| `RunLoopOptions` | interface | `src/agent/loop.ts:83` |
-| `AgentEvent` | discriminated union | `src/agent/events.ts:104` |
-| `AgentDisplayHooks` | interface | `src/agent/events.ts:46` |
-| `EventDisplay` | interface | `src/agent/events.ts:20` |
-| `EventEmit` | type alias | `src/agent/events.ts:302` |
+| `Agent` | class | `src/agent/Agent.ts` |
+| `AgentConfig` | interface | `src/agent/Agent.ts` |
+| `AgentRunOptions` | type alias | `src/agent/Agent.ts` |
+| `AgentRun` | class | `src/agent/AgentRun.ts` |
+| `runLoop` | function | `src/agent/loop.ts` |
+| `RunLoopConfig` | interface | `src/agent/loop.ts` |
+| `RunLoopOptions` | interface | `src/agent/loop.ts` |
+| `AgentEvent` | discriminated union | `src/agent/events.ts` |
+| `AgentDisplayHooks` | interface | `src/agent/events.ts` |
+| `EventDisplay` | interface | `src/agent/events.ts` |
+| `EventEmit` | type alias | `src/agent/events.ts` |
 | `INNER_RESULT_KEY` | unique symbol | `src/agent/Agent.ts` |
 
-The `defaultDisplay` value-level helper is co-located in `src/agent/events.ts:262` but is re-exported from `@sftinc/openrouter-agent` via `src/helpers/`, not from this folder's index.
+The `defaultDisplay` value-level helper is co-located in `src/agent/events.ts` but is re-exported from `@sftinc/openrouter-agent` via `src/helpers/`, not from this folder's index.
 
 ### `INNER_RESULT_KEY`
 
@@ -67,7 +67,7 @@ for (const entry of result.usageLog) {
 
 ## `Agent` class
 
-Defined at `src/agent/Agent.ts:138`. `Agent` extends `Tool`, so an `Agent` instance can be passed wherever a `Tool` is expected. That is how subagents work: drop one `Agent` into another `Agent`'s `tools` array and the parent will invoke it as a tool, with all child events bubbled into the parent's event stream via `deps.emit` (`src/agent/Agent.ts:182-192`).
+Defined at `src/agent/Agent.ts`. `Agent` extends `Tool`, so an `Agent` instance can be passed wherever a `Tool` is expected. That is how subagents work: drop one `Agent` into another `Agent`'s `tools` array and the parent will invoke it as a tool, with all child events bubbled into the parent's event stream via `deps.emit` (`src/agent/Agent.ts`, `Agent` constructor).
 
 ### Constructor
 
@@ -77,15 +77,15 @@ new Agent<Input = { input: string }>(config: AgentConfig<Input>)
 
 The constructor does the following work, in order:
 
-1. Resolves `inputSchema` (default `z.object({ input: z.string() })` — `src/agent/Agent.ts:120`).
-2. Calls `super(...)` to register a `Tool` whose `execute` runs a nested `runLoop`, forwarding child events to the parent via `deps.emit` and returning either `{ content: result.content }` or `{ error }` based on `result.stopReason` (`src/agent/Agent.ts:175-203`). The `Tool` constructor converts `inputSchema` to JSON Schema, so `new Agent` throws whatever `z.toJSONSchema()` throws when the schema has no JSON Schema form (for example `z.date()` or `z.bigint()`), even for a top-level agent whose schema is never sent.
+1. Resolves `inputSchema` (default `z.object({ input: z.string() })` — `src/agent/Agent.ts`, `DEFAULT_INPUT_SCHEMA`).
+2. Calls `super(...)` to register a `Tool` whose `execute` runs a nested `runLoop`, forwarding child events to the parent via `deps.emit` and returning either `{ content: result.content }` or `{ error }` based on `result.stopReason` (`src/agent/Agent.ts`, `Agent` constructor). The `Tool` constructor converts `inputSchema` to JSON Schema, so `new Agent` throws whatever `z.toJSONSchema()` throws when the schema has no JSON Schema form (for example `z.date()` or `z.bigint()`), even for a top-level agent whose schema is never sent.
 3. Stores the per-agent `client` overrides, `openrouter` client, `systemPrompt`, `tools`, `maxTurns`, `sessionStore`, and `display`.
 
 The constructor does not read the OpenRouter client registry and does not need `OPENROUTER_API_KEY`. The client is resolved when a run starts; see [`agent.run`](#agentruninput-options).
 
 ### `AgentConfig<Input>` fields
 
-Source: `src/agent/Agent.ts:49-90`.
+Source: `src/agent/Agent.ts`.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -103,7 +103,7 @@ Source: `src/agent/Agent.ts:49-90`.
 | `retry` | `RetryConfig` | no | `{ maxAttempts: 3, initialDelayMs: 500, maxDelayMs: 8000, idleTimeoutMs: 60_000, isRetryable: defaultIsRetryable }` | Retry policy for transient LLM-call failures. Precedence, field by field: the run's `retry`, then this, then the run's client's `retry` (`OpenRouterClient.retry`), then the defaults. Retries are scoped to the **pre-first-content-delta** window per turn — once any `message:delta` has been emitted, a subsequent failure is committed (`stopReason: "error"`) and never retried. Set `maxAttempts: 1` to disable retries. See [Retry behavior](#retry-behavior) and [openrouter.md `RetryConfig`](./openrouter.md#retryconfig). |
 | `cache` | `{ systemPrompt?: boolean \| CacheControl; tools?: boolean \| CacheControl }` | no | `undefined` (both sub-fields off) | Enable provider-side prompt caching for the agent's owned static content. See [`cache` and prompt caching](#cache-and-prompt-caching). |
 
-**`display` bubble-up to outer tool events.** When this agent is invoked as a subagent (passed in another agent's `tools` array), the same `display` payload produced by these hooks is also attached to the parent's outer `tool:start` and `tool:end` events. Configure once, applies in both places. UIs that render only outer tool events (the common case) get the rich titles and content automatically. The inner `Result` is bound to its invocation via per-call `metadata` identity (a non-enumerable Symbol attachment), so a single child Agent shared as a tool across concurrent parent runs renders the right `Result` per parent — there is no shared closure that can be raced (`src/agent/Agent.ts:181-200`).
+**`display` bubble-up to outer tool events.** When this agent is invoked as a subagent (passed in another agent's `tools` array), the same `display` payload produced by these hooks is also attached to the parent's outer `tool:start` and `tool:end` events. Configure once, applies in both places. UIs that render only outer tool events (the common case) get the rich titles and content automatically. The inner `Result` is bound to its invocation via per-call `metadata` identity (a non-enumerable Symbol attachment), so a single child Agent shared as a tool across concurrent parent runs renders the right `Result` per parent — there is no shared closure that can be raced (`src/agent/Agent.ts`, `INNER_RESULT_KEY`).
 
 ### `asTool.metadata` example
 
@@ -197,26 +197,26 @@ The cache is keyed by the provider on the byte-for-byte content of the prefix, s
 
 ### `agent.run(input, options?)`
 
-Source: `src/agent/Agent.ts:252-266`.
+Source: `src/agent/Agent.ts`.
 
 ```ts
 run(input: string | Message[], options?: AgentRunOptions): AgentRun
 ```
 
-The single run entry point. **There is no separate `runStream` method** — the returned `AgentRun` is both `PromiseLike<Result>` and `AsyncIterable<AgentEvent>`, so the same value supports both consumption styles (`src/agent/AgentRun.ts:28`).
+The single run entry point. **There is no separate `runStream` method** — the returned `AgentRun` is both `PromiseLike<Result>` and `AsyncIterable<AgentEvent>`, so the same value supports both consumption styles (`src/agent/AgentRun.ts`, `AgentRun`).
 
 **Behavior:**
 
 - **The OpenRouter client is resolved first.** In order: `options.openrouter`, `AgentConfig.openrouter`, the client registered with `setOpenRouterClient` (read now, so one registered after `new Agent` is used), then a client built from `OPENROUTER_API_KEY` on the first run that needs it, kept for this agent's later runs. This happens before the session is reserved, so a missing key throws synchronously and leaves the session free.
-- **Session reservation is synchronous.** If `options.sessionId` is provided and is already running on this agent's session store instance (started by this or any other `Agent` sharing that store), `run` throws `SessionBusyError` **before** returning (`src/agent/Agent.ts:523`, `src/agent/Agent.ts:551-562`). Callers must wrap the call in `try/catch`, not `try { await ... } catch`.
-- **Loop kicks off eagerly.** The underlying `runLoop` starts inside the `AgentRun` constructor; events buffer until consumed (`src/agent/AgentRun.ts:69-124`).
-- **Session lock is released in `finally`.** Whether the run succeeds, errors, or aborts, the session id is freed when the run callback settles (`src/agent/Agent.ts:526-536`).
+- **Session reservation is synchronous.** If `options.sessionId` is provided and is already running on this agent's session store instance (started by this or any other `Agent` sharing that store), `run` throws `SessionBusyError` **before** returning (`src/agent/Agent.ts`, `acquireSession`). Callers must wrap the call in `try/catch`, not `try { await ... } catch`.
+- **Loop kicks off eagerly.** The underlying `runLoop` starts inside the `AgentRun` constructor; events buffer until consumed (`src/agent/AgentRun.ts`, `AgentRun` constructor).
+- **Session lock is released in `finally`.** Whether the run succeeds, errors, or aborts, the session id is freed when the run callback settles (`src/agent/Agent.ts`, `Agent.run`).
 
 **Parameters:**
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
-| `input` | `string \| Message[]` | yes | A user prompt string (appended as a `user`-role message) **or** a full `Message[]` to seed the conversation. When an array is passed, an embedded `system` message overrides `AgentConfig.systemPrompt`, but `options.system` still wins over both (`src/agent/loop.ts:467-513`). |
+| `input` | `string \| Message[]` | yes | A user prompt string (appended as a `user`-role message) **or** a full `Message[]` to seed the conversation. When an array is passed, an embedded `system` message overrides `AgentConfig.systemPrompt`, but `options.system` still wins over both (`src/agent/loop.ts`, `resolveInitialMessages`). |
 | `options` | `AgentRunOptions` | no (defaults to `{}`) | Per-run overrides. See [`AgentRunOptions`](#agentrunoptions). |
 
 **Returns:** `AgentRun` — see [`AgentRun`](#agentrun).
@@ -257,15 +257,15 @@ const final = await run.result;
 
 ### `AgentRunOptions`
 
-Source: `src/agent/Agent.ts:196-203`. Defined as `Omit<RunLoopOptions, "parentRunId"> & { parentRunId?: string; openrouter?: OpenRouterClient }`, so the full shape is the union of the loop-level fields plus `parentRunId` and `openrouter`.
+Source: `src/agent/Agent.ts`. Defined as `Omit<RunLoopOptions, "parentRunId"> & { parentRunId?: string; openrouter?: OpenRouterClient }`, so the full shape is the union of the loop-level fields plus `parentRunId` and `openrouter`.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `sessionId` | `string` | no | `undefined` | If set, the run resumes the conversation persisted under this id (loaded from `AgentConfig.sessionStore`) and writes back on a clean terminal stop reason. Holding the same `sessionId` while another run is in flight throws `SessionBusyError` synchronously. It is also sent to OpenRouter as `session_id` on every chat request of the run (the `runId` goes instead when it is absent or longer than 256 characters). A subagent sends its own run id. If your ids embed personal data, change them or override with `client: { session_id }`. |
-| `system` | `string \| ((context: Record<string, unknown> \| undefined) => string)` | no | `undefined` | Override for the system prompt. Wins over both `AgentConfig.systemPrompt` and any embedded `system` message in `input`. Accepts a verbatim string or a function called with `AgentRunOptions.context`; invoked once per LLM request. (`src/agent/loop.ts:467-513`). |
+| `system` | `string \| ((context: Record<string, unknown> \| undefined) => string)` | no | `undefined` | Override for the system prompt. Wins over both `AgentConfig.systemPrompt` and any embedded `system` message in `input`. Accepts a verbatim string or a function called with `AgentRunOptions.context`; invoked once per LLM request (`src/agent/loop.ts`, `runLoop`). |
 | `signal` | `AbortSignal` | no | `undefined` | Cancellation signal. When aborted, the loop terminates with `stopReason: "aborted"` and **skips session persistence** so the same `input` can be safely retried. |
 | `maxTurns` | `number` | no | `AgentConfig.maxTurns` (`10`) | Per-call override of the maximum LLM/tool turn count. |
-| `client` | `LLMConfig` | no | `undefined` | Per-call OpenRouter overrides; merged on top of `AgentConfig.client` (`src/agent/loop.ts:590-593`). |
+| `client` | `LLMConfig` | no | `undefined` | Per-call OpenRouter overrides; merged on top of `AgentConfig.client` (`src/agent/loop.ts`, `runLoop`). |
 | `openrouter` | `OpenRouterClient` | no | `undefined` | The client for this run only, for example one per tenant on a multi-tenant server. Wins over `AgentConfig.openrouter` and the registered client. Its `retry` is the base of the run's retry policy, and subagents run on it unless they were built with their own `openrouter`. |
 | `parentRunId` | `string` | no | `undefined` | If set, the resulting `agent:start` event reports this run as a child of `parentRunId`. Subagent invocations set this automatically inside the tool wrapper; explicit callers rarely need it. |
 | `retry` | `RetryConfig` | no | inherits `AgentConfig.retry` | Per-call retry override. Merged field-by-field: any field unspecified here (or set to `undefined`) falls through to the Agent's `retry`, then to the run's client's `retry` (`OpenRouterClient.retry`), then to the built-in defaults. So `agent.run(input, { retry: { maxAttempts: 5 } })` uses 5 attempts and inherits `initialDelayMs`, `maxDelayMs`, `idleTimeoutMs`, and `isRetryable` from the Agent or the client. |
@@ -319,25 +319,25 @@ The function is called once per request to the LLM. `context` is caller-owned an
 
 ## `AgentRun`
 
-Source: `src/agent/AgentRun.ts:28-207`. The dual-purpose handle returned by `Agent.run()`. Implements both `PromiseLike<Result>` and `AsyncIterable<AgentEvent>`.
+Source: `src/agent/AgentRun.ts`. The dual-purpose handle returned by `Agent.run()`. Implements both `PromiseLike<Result>` and `AsyncIterable<AgentEvent>`.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| `result` | `Promise<Result>` (getter) | Memoized promise for the final `Result`. Resolves when `agent:end` fires for the **outer** run id; rejects if the loop callback rejected, or if it settled without emitting a matching `agent:end` (`"run finished without agent:end event"`) (`src/agent/AgentRun.ts:107-110`). |
-| `then(onfulfilled?, onrejected?)` | `PromiseLike<...>` | `PromiseLike` plumbing so `await run` is equivalent to `await run.result` (`src/agent/AgentRun.ts:145-150`). |
-| `[Symbol.asyncIterator]()` | `AsyncIterator<AgentEvent>` | Returns an iterator over every emitted event in order. Buffered events drain first; subsequent `next()` calls block on emissions. **Single-consumer:** throws `Error("AgentRun iterator already attached; only one consumer supported")` on the second invocation (`src/agent/AgentRun.ts:165-169`). The iterator's `return()` is a no-op for the underlying run — cancellation must be done via `AbortSignal` (`src/agent/AgentRun.ts:200-204`). |
+| `result` | `Promise<Result>` (getter) | Memoized promise for the final `Result`. Resolves when `agent:end` fires for the **outer** run id; rejects if the loop callback rejected, or if it settled without emitting a matching `agent:end` (`"run finished without agent:end event"`) (`src/agent/AgentRun.ts`). |
+| `then(onfulfilled?, onrejected?)` | `PromiseLike<...>` | `PromiseLike` plumbing so `await run` is equivalent to `await run.result` (`src/agent/AgentRun.ts`). |
+| `[Symbol.asyncIterator]()` | `AsyncIterator<AgentEvent>` | Returns an iterator over every emitted event in order. Buffered events drain first; subsequent `next()` calls block on emissions. **Single-consumer:** throws `Error("AgentRun iterator already attached; only one consumer supported")` on the second invocation (`src/agent/AgentRun.ts`). The iterator's `return()` is a no-op for the underlying run — cancellation must be done via `AbortSignal` (`src/agent/AgentRun.ts`). |
 
-**Subagent runId filtering.** Because subagent runs forward all of their events through the parent's `deps.emit`, a single stream may contain interleaved `agent:start`/`agent:end` pairs from multiple runs. `AgentRun` records the first `agent:start.runId` it observes as the *outer* run id and only resolves `result` when an `agent:end` arrives whose `runId` matches that outer id (`src/agent/AgentRun.ts:85-95`). This is enforced; do not rely on emission order.
+**Subagent runId filtering.** Because subagent runs forward all of their events through the parent's `deps.emit`, a single stream may contain interleaved `agent:start`/`agent:end` pairs from multiple runs. `AgentRun` records the first `agent:start.runId` it observes as the *outer* run id and only resolves `result` when an `agent:end` arrives whose `runId` matches that outer id (`src/agent/AgentRun.ts`, `AgentRun` constructor). This is enforced; do not rely on emission order.
 
-**Error propagation.** If the `start` callback rejects, the captured error rejects both `result` and the iterator's `next()`. Any pending `next()` resolver is woken so the iterator can rethrow synchronously on its next pull (`src/agent/AgentRun.ts:116-123`, `src/agent/AgentRun.ts:185-188`).
+**Error propagation.** If the `start` callback rejects, the captured error rejects both `result` and the iterator's `next()`. Any pending `next()` resolver is woken so the iterator can rethrow synchronously on its next pull (`src/agent/AgentRun.ts`, `AgentRun` constructor and `[Symbol.asyncIterator]`).
 
-**Iterating with break/early-return.** The iterator's `return()` does not abort the underlying loop. If the consumer bails early via `break`, the run continues to completion in the background. To actually cancel, pass an `AbortSignal` via `AgentRunOptions.signal` and call `controller.abort()` (`src/agent/AgentRun.ts:196-204`).
+**Iterating with break/early-return.** The iterator's `return()` does not abort the underlying loop. If the consumer bails early via `break`, the run continues to completion in the background. To actually cancel, pass an `AbortSignal` via `AgentRunOptions.signal` and call `controller.abort()` (`src/agent/AgentRun.ts`, `[Symbol.asyncIterator]`).
 
 ---
 
 ## `AgentEvent` discriminated union
 
-Source: `src/agent/events.ts:104-241`.
+Source: `src/agent/events.ts`.
 
 Every event carries a `runId: string`. Subagent-emitted events additionally carry the outer run's id on the `agent:start.parentRunId` field so consumers can reconstruct the run tree. Lifecycle order per run:
 
@@ -352,7 +352,7 @@ agent:start
 
 ### `agent:start`
 
-Source: `src/agent/events.ts:105-121`. Fires once, immediately after the `runId` is assigned and before any session load or LLM call (`src/agent/loop.ts:595-602`).
+Source: `src/agent/events.ts`. Fires once, immediately after the `runId` is assigned and before any session load or LLM call (`src/agent/loop.ts`, `runLoop`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -365,7 +365,7 @@ Source: `src/agent/events.ts:105-121`. Fires once, immediately after the `runId`
 
 ### `agent:end`
 
-Source: `src/agent/events.ts:122-137`. Fires once, last, with the final `Result`.
+Source: `src/agent/events.ts`. Fires once, last, with the final `Result`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -379,7 +379,7 @@ Source: `src/agent/events.ts:122-137`. Fires once, last, with the final `Result`
 
 ### `message:delta`
 
-Source: `src/agent/events.ts:138-147`. Fires zero or more times per assistant turn as text tokens arrive from the streaming transport. `content` carries only the **new** text since the previous delta — it is **not** a cumulative buffer (`src/agent/loop.ts:694-697`). Does not fire for tool-call argument deltas.
+Source: `src/agent/events.ts`. Fires zero or more times per assistant turn as text tokens arrive from the streaming transport. `content` carries only the **new** text since the previous delta — it is **not** a cumulative buffer (`src/agent/loop.ts`, `runLoop`). Does not fire for tool-call argument deltas.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -412,7 +412,7 @@ Source: `src/agent/events.ts` (`message` variant). Fires **at most once per run*
 
 ### `tool:start`
 
-Source: `src/agent/events.ts:158-173`. Fires when a tool invocation begins.
+Source: `src/agent/events.ts`. Fires when a tool invocation begins.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -420,13 +420,13 @@ Source: `src/agent/events.ts:158-173`. Fires when a tool invocation begins.
 | `runId` | `string` | Run id this tool call belongs to. |
 | `toolUseId` | `string` | Stable identifier for this tool invocation. Correlates with the matching `tool:end` and any `tool:progress`. Falls back to a generated `call_…` id when the model didn't supply one; the same id is on the assistant message's tool call and the tool message. |
 | `toolName` | `string` | Name of the tool as registered on the agent. |
-| `input` | `unknown` | Best-effort parsed JSON args. Falls back to `{}` if `JSON.parse` of the model's `arguments` string failed, in which case the call ends with a tool error without running (`src/agent/loop.ts:325-329`). |
+| `input` | `unknown` | Best-effort parsed JSON args. Falls back to `{}` if `JSON.parse` of the model's `arguments` string failed, in which case the call ends with a tool error without running (`src/agent/loop.ts`, `executeToolCall`). |
 | `display` | `EventDisplay \| undefined` | Resolved display payload from the tool's `start` hook, if any. |
 | `startedAt` | `number` | Wall-clock epoch ms when the event was emitted. |
 
 ### `tool:progress`
 
-Source: `src/agent/events.ts:174-187`. **Optional.** Only fires when a tool emits one manually via `deps.emit`; the loop itself never produces this variant.
+Source: `src/agent/events.ts`. **Optional.** Only fires when a tool emits one manually via `deps.emit`; the loop itself never produces this variant.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -439,7 +439,7 @@ Source: `src/agent/events.ts:174-187`. **Optional.** Only fires when a tool emit
 
 ### `tool:end` (success)
 
-Source: `src/agent/events.ts:208-229`. Discriminate success vs failure with `"error" in event`.
+Source: `src/agent/events.ts`. Discriminate success vs failure with `"error" in event`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -456,7 +456,7 @@ Source: `src/agent/events.ts:208-229`. Discriminate success vs failure with `"er
 
 ### `tool:end` (error)
 
-Source: `src/agent/events.ts:246-267`. Distinguished from the success variant by the presence of `error` (and the absence of `content`).
+Source: `src/agent/events.ts`. Distinguished from the success variant by the presence of `error` (and the absence of `content`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -471,11 +471,11 @@ Source: `src/agent/events.ts:246-267`. Distinguished from the success variant by
 | `endedAt` | `number` | Wall-clock epoch ms when this `tool:end` was emitted. |
 | `elapsedMs` | `number` | `endedAt - startedAt`. |
 
-A `tool:end` error fires when: (a) the tool was not registered with the agent (`'tool "X" is not registered with this agent'`), (b) the arguments weren't valid JSON or failed `inputSchema` validation, (c) `Tool.execute` threw / returned `{ error }` or its result couldn't be serialized, or (d) the run was aborted before `execute` was called or while it was running (`"cancelled"`; the tool is abandoned, except a subagent, which is awaited) (`src/agent/loop.ts:341-352`).
+A `tool:end` error fires when: (a) the tool was not registered with the agent (`'tool "X" is not registered with this agent'`), (b) the arguments weren't valid JSON or failed `inputSchema` validation, (c) `Tool.execute` threw / returned `{ error }` or its result couldn't be serialized, or (d) the run was aborted before `execute` was called or while it was running (`"cancelled"`; the tool is abandoned, except a subagent, which is awaited) (`src/agent/loop.ts`, `executeToolCall`).
 
 ### `retry`
 
-Source: `src/agent/events.ts:243-262`. Fires **once per failed retryable attempt**, *after* the failure has been classified retryable and *before* the backoff sleep. Only fires while the turn's retry window is open (no `message:delta` emitted yet for this turn). The give-up after exhausting the budget does **not** emit a `retry` — it emits the existing `error` event, symmetric with how non-retryable failures end.
+Source: `src/agent/events.ts`. Fires **once per failed retryable attempt**, *after* the failure has been classified retryable and *before* the backoff sleep. Only fires while the turn's retry window is open (no `message:delta` emitted yet for this turn). The give-up after exhausting the budget does **not** emit a `retry` — it emits the existing `error` event, symmetric with how non-retryable failures end.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -498,7 +498,7 @@ Triggers (all must satisfy `isRetryable`, the per-turn retry budget must have re
 
 ### `error`
 
-Source: `src/agent/events.ts:228-241`. Run-fatal error. Always immediately precedes an `agent:end` with `stopReason: "error"`. Fires at most once per run.
+Source: `src/agent/events.ts`. Run-fatal error. Always immediately precedes an `agent:end` with `stopReason: "error"`. Fires at most once per run.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -508,13 +508,13 @@ Source: `src/agent/events.ts:228-241`. Run-fatal error. Always immediately prece
 | `error.message` | `string` | Always present. Human-readable description. |
 | `display` | `EventDisplay \| undefined` | Reserved for future error-level display rendering; currently unused by the loop. |
 
-Triggers: a chunk-level `sc.error` from the streaming completion, a thrown error during streaming, or `finish_reason === "error"` (`src/agent/loop.ts:702-723`, `src/agent/loop.ts:746-751`). Aborts do **not** emit `error`; they go straight to `agent:end` with `stopReason: "aborted"`.
+Triggers: a chunk-level `sc.error` from the streaming completion, a thrown error during streaming, or `finish_reason === "error"` (`src/agent/loop.ts`, `runLoop`). Aborts do **not** emit `error`; they go straight to `agent:end` with `stopReason: "aborted"`.
 
 ---
 
 ## `AgentDisplayHooks`
 
-Source: `src/agent/events.ts:46-75`. Optional hooks on `AgentConfig.display` that decorate `agent:start` / `agent:end` events with `display` payloads. Every hook is invoked under a `try/catch` so a buggy hook can't take down the run (`src/agent/loop.ts:202-208`).
+Source: `src/agent/events.ts`. Optional hooks on `AgentConfig.display` that decorate `agent:start` / `agent:end` events with `display` payloads. Every hook is invoked under a `try/catch` so a buggy hook can't take down the run (`src/agent/loop.ts`, `safeDisplay`).
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -525,7 +525,7 @@ Source: `src/agent/events.ts:46-75`. Optional hooks on `AgentConfig.display` tha
 | `end` | `(result: Result) => Partial<EventDisplay>` | no | Universal terminal-state hook. Used for `aborted`, `max_turns`, `length`, `content_filter`, and as the fallback for `done` / `error` when the dedicated hooks are absent. |
 | `retry` | `(info: { turn: number; attempt: number; delayMs: number; error: { code?: number; message: string } }) => Partial<EventDisplay>` | no | Called when emitting a `retry` event. Receives the same data attached to the event. Use to render UI like `"Retrying… (attempt 2/3)"`. Optional, no built-in default. Falls back to `defaultDisplay` when omitted. `delayMs` is the *scheduled* backoff — if the run is aborted during the sleep, the next attempt will not actually fire and an `agent:end` with `stopReason: "aborted"` will follow. |
 
-**Outcome routing for `agent:end`** (`src/agent/loop.ts:283-290`):
+**Outcome routing for `agent:end`** (`src/agent/loop.ts`, `pickAgentEndHook`):
 
 | `stopReason` | Hook tried | Fallback |
 | --- | --- | --- |
@@ -536,11 +536,11 @@ Source: `src/agent/events.ts:46-75`. Optional hooks on `AgentConfig.display` tha
 | `"length"` | `end` | — |
 | `"content_filter"` | `end` | — |
 
-If neither the chosen hook nor the `title` default produces a string `title`, no `display` field is attached to the event (`src/agent/loop.ts:256-270`).
+If neither the chosen hook nor the `title` default produces a string `title`, no `display` field is attached to the event (`src/agent/loop.ts`, `resolveAgentDisplay`).
 
 ## `EventDisplay`
 
-Source: `src/agent/events.ts:20-30`. The pre-rendered, display-friendly representation attached to most events.
+Source: `src/agent/events.ts`. The pre-rendered, display-friendly representation attached to most events.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -549,7 +549,7 @@ Source: `src/agent/events.ts:20-30`. The pre-rendered, display-friendly represen
 
 ## `EventEmit`
 
-Source: `src/agent/events.ts:296-302`.
+Source: `src/agent/events.ts`.
 
 ```ts
 type EventEmit = (event: AgentEvent) => void
@@ -561,13 +561,13 @@ Synchronous, fire-and-forget callback that pushes events into a consumer (an `Ag
 
 ## Loop semantics
 
-Source: `src/agent/loop.ts:579-805`. `runLoop` is the lower-level driver behind `Agent.run`. Most consumers never call it directly, but its semantics define the agent's behavior end-to-end.
+Source: `src/agent/loop.ts`. `runLoop` is the lower-level driver behind `Agent.run`. Most consumers never call it directly, but its semantics define the agent's behavior end-to-end.
 
 ### Lifecycle
 
-1. **`agent:start`** — emitted immediately with the assigned `runId`, before any I/O (`src/agent/loop.ts:595-602`).
-2. **Session load** — if both `options.sessionId` and `config.sessionStore` are set, prior messages are read; a `get` that throws ends the run with `stopReason = "error"` (an `error` event, then `agent:end`) and no turn runs. `system`-role messages from the store are stripped (the system prompt is agent config, not conversation) (`src/agent/loop.ts:608-617`, `src/agent/loop.ts:436-440`).
-3. **Initial messages** — built per `resolveInitialMessages` precedence (`options.system` > embedded `system` in `input` > `config.systemPrompt`). The system message is prepended only on the wire, never stored on the in-memory conversation list (`src/agent/loop.ts:619-622`).
+1. **`agent:start`** — emitted immediately with the assigned `runId`, before any I/O (`src/agent/loop.ts`, `runLoop`).
+2. **Session load** — if both `options.sessionId` and `config.sessionStore` are set, prior messages are read; a `get` that throws ends the run with `stopReason = "error"` (an `error` event, then `agent:end`) and no turn runs. `system`-role messages from the store are stripped (the system prompt is agent config, not conversation) (`src/agent/loop.ts`, `runLoop` and `resolveInitialMessages`).
+3. **Initial messages** — built per `resolveInitialMessages` precedence (`options.system` > embedded `system` in `input` > `config.systemPrompt`). The system message is prepended only on the wire, never stored on the in-memory conversation list (`src/agent/loop.ts`, `resolveInitialMessages`).
 4. **Turn loop**, up to `maxTurns`:
    - If `signal.aborted`, set `stopReason = "aborted"` and break.
    - Stream a completion (`config.openrouter.completeStream`). Collect chunks, emit `message:delta` per non-empty content; fold the turn with the assembler (`assembleCompletionsResponse` in `src/openrouter/assembleCompletionsResponse.ts`). A retried attempt's chunks are dropped, so only the successful attempt is folded.
@@ -579,8 +579,8 @@ Source: `src/agent/loop.ts:579-805`. `runLoop` is the lower-level driver behind 
    - If no tool calls: `stopReason = "done"`, break.
    - Otherwise dispatch each tool call sequentially via `executeToolCall`, append `role: "tool"` messages, continue. This includes a `stop` turn that carries tool calls.
    - An abort during the batch ends it at once. The running tool's `execute` is raced against the signal; it gets a `tool:end` with error `"cancelled"`. A running subagent (an `Agent` used as a tool) is the exception: it stops on the signal itself, so it is awaited and returns its aborted `Result` as usual (its `agent:end` comes before its `tool:end`, and its usage is folded in as an `"agent"` usage-log entry). Each call not yet started is skipped (no `tool:start` or `tool:end`). The running call (unless it is a subagent) and every skipped call get a `role: "tool"` message with content `"Error: cancelled"`, so every `tool_call` in `Result.messages` has a result. Then `stopReason = "aborted"`, break, even on the last allowed turn (the run never ends as `max_turns` after an abort).
-5. **Loop fall-through** — if the loop exited without setting `stopReason`, set `"max_turns"` (`src/agent/loop.ts:772`).
-6. **Transactional persistence** — only on a clean terminal stop reason (`done`, `max_turns`, `length`, `content_filter`) is the conversation written back to the session store; a `set` that throws ends the run with `stopReason = "error"` and an `error` event. On `error` or `aborted` the session is left exactly as it was, so the client can safely retry with the same input (`src/agent/loop.ts:777-784`).
+5. **Loop fall-through** — if the loop exited without setting `stopReason`, set `"max_turns"` (`src/agent/loop.ts`, `runLoop`).
+6. **Transactional persistence** — only on a clean terminal stop reason (`done`, `max_turns`, `length`, `content_filter`) is the conversation written back to the session store; a `set` that throws ends the run with `stopReason = "error"` and an `error` event. On `error` or `aborted` the session is left exactly as it was, so the client can safely retry with the same input (`src/agent/loop.ts`, `runLoop`).
 7. **`agent:end`** — emitted last with the final `Result`, including the run's `runId`, `content` (last assistant text), full `messages` produced this run, `stopReason`, accumulated `usage`, the per-call `usageLog` breakdown (with subagent invocations rolled up as single `"agent"` entries; use `flattenUsageLog` to recurse), every observed `generationIds`, and `error?` (only when `stopReason === "error"`).
 
 ### `Result.messages`
@@ -589,7 +589,7 @@ Contains only the messages this run produced — the new user input, the assista
 
 ### `Result.stopReason`
 
-Source: `src/types/Message.ts:303-309`.
+Source: `src/types/Message.ts`.
 
 | Value | Meaning |
 | --- | --- |
@@ -602,7 +602,7 @@ Source: `src/types/Message.ts:303-309`.
 
 ### Abort / signal
 
-`options.signal` is checked at the top of every turn (`src/agent/loop.ts:671-674`) and propagated to `config.openrouter.completeStream` so in-flight HTTP requests are cancelled at the transport layer (`src/agent/loop.ts:683-687`). An aborted run terminates with `stopReason: "aborted"` and **never** emits an `error` event. An abort during a retry backoff sleep gives up immediately — no further attempts, no `retry` event for the give-up.
+`options.signal` is checked at the top of every turn (`src/agent/loop.ts`, `runLoop`) and propagated to `config.openrouter.completeStream` so in-flight HTTP requests are cancelled at the transport layer (same function). An aborted run terminates with `stopReason: "aborted"` and **never** emits an `error` event. An abort during a retry backoff sleep gives up immediately — no further attempts, no `retry` event for the give-up.
 
 An abort during a tool batch ends the run without waiting for the running tool, unless it is a subagent: a subagent stops on the signal itself, so it is awaited and keeps its usage and `agent:end`. A tool that ignores `deps.signal` is abandoned: it keeps running in the background, but from the moment the final `Result` is built (just before `agent:end`), its `deps.emit` events and the usage of its `deps.complete` / `deps.embed` / `deps.transcribe` calls are dropped, so nothing is emitted after `agent:end` and the returned `Result` (including `usageLog`) doesn't change. The session lock is released as soon as the run ends. See [Lifecycle](#lifecycle) step 4 for the `"Error: cancelled"` tool messages.
 
@@ -624,7 +624,7 @@ The attempt's collected chunks (content, reasoning, refusal, annotations and too
 
 ### Subagent event bubbling
 
-When an `Agent` is invoked as a tool, the wrapper `execute` (`src/agent/Agent.ts:175-203`) creates an internal `AgentRun` whose `emit` forwards every event to **both** the parent's `deps.emit` and the inner handle. The result is that a single outer event stream contains interleaved events from arbitrarily nested subagent runs. Each `agent:start` carries `parentRunId` (set from `deps.runId` at the wrapper boundary); each `agent:end` carries the matching `runId`. Top-level consumers must filter by `runId` to identify a specific run's terminal event — `AgentRun` does this internally so `await run` always resolves to the *outer* run's `Result`.
+When an `Agent` is invoked as a tool, the wrapper `execute` (`src/agent/Agent.ts`, `Agent` constructor) creates an internal `AgentRun` whose `emit` forwards every event to **both** the parent's `deps.emit` and the inner handle. The result is that a single outer event stream contains interleaved events from arbitrarily nested subagent runs. Each `agent:start` carries `parentRunId` (set from `deps.runId` at the wrapper boundary); each `agent:end` carries the matching `runId`. Top-level consumers must filter by `runId` to identify a specific run's terminal event — `AgentRun` does this internally so `await run` always resolves to the *outer* run's `Result`.
 
 **Which client a subagent uses.** A subagent runs on its own `AgentConfig.openrouter` when it has one. Otherwise it uses the calling run's client (`ToolDeps.openrouter`), so a client passed per run reaches every subagent. Only when neither exists does it fall back to the registered client, then to its own client built from `OPENROUTER_API_KEY`. It does not inherit the parent's per-run `client` (`LLMConfig`), `maxTurns`, `system` or `sessionId`.
 
@@ -655,15 +655,15 @@ The following are not exported from the package but document the loop's behavior
 
 | Symbol | Source | Purpose |
 | --- | --- | --- |
-| `FINISH_REASON_TO_STOP` | `src/agent/loop.ts:31-35` | Maps OpenRouter `finish_reason` (`stop`/`length`/`content_filter`) to internal `stopReason`. `tool_calls` is intentionally absent — the loop continues on tool calls. |
-| `newRunId()` | `src/agent/loop.ts:114-116` | Generates `run-XXXX` ids for events. |
-| `zeroUsage()` | `src/agent/loop.ts:134-136` | Zero-initialized `Usage` accumulator. |
-| `addUsage(a, b)` | `src/agent/loop.ts:148-161` | Accumulates token/cost totals across turns. `cost` becomes `undefined` when both sides contribute zero (avoids spurious `0`). |
-| `normalizeToolResult(raw)` | `src/agent/loop.ts:177-192` | Coerces a tool's raw return into `{ content }` / `{ error }` shape. Accepts bare strings, `{ error: string }`, `{ content }`, or anything else (treated as opaque content). |
-| `safeDisplay(fn)` | `src/agent/loop.ts:202-208` | Wraps display-hook calls so a thrown hook returns `undefined` rather than killing the run. |
-| `resolveToolDisplay(tool, args, pickHook)` | `src/agent/loop.ts:225-240` | Merges a tool's phase hook with the `title` default; returns a fully-resolved `EventDisplay` only if a string title exists. |
-| `resolveAgentDisplay(display, input, pickHook)` | `src/agent/loop.ts:256-270` | Same logic for agent-level display hooks. |
-| `pickAgentEndHook(display, result)` | `src/agent/loop.ts:283-290` | Implements the `agent:end` hook routing table. |
-| `executeToolCall(toolCall, toolByName, deps, runId, emit)` | `src/agent/loop.ts:312-396` | Single-tool dispatcher: validates args, calls `Tool.execute`, normalizes the result, emits `tool:start` / `tool:end`, returns the `role: "tool"` `Message` to append. Logs to stderr when `OPENROUTER_DEBUG` env var is set. |
-| `resolveInitialMessages(input, systemOverride, systemFromConfig, sessionMessages)` | `src/agent/loop.ts:467-513` | Builds the seed `messages` array and resolves the system prompt with `systemOverride` > embedded `system` > `systemFromConfig` precedence. Strips `system`-role messages from both session history and seed input. |
-| `lastAssistantContent(messages)` | `src/agent/loop.ts:523-531` | Walks messages backwards and returns the most recent `assistant` message with string content. Returns `""` if none exist (empty `Result.content` on tool-only final turns). |
+| `FINISH_REASON_TO_STOP` | `src/agent/loop.ts` | Maps OpenRouter `finish_reason` (`stop`/`length`/`content_filter`) to internal `stopReason`. `tool_calls` is intentionally absent — the loop continues on tool calls. |
+| `newRunId()` | `src/agent/loop.ts` | Generates `run-XXXX` ids for events. |
+| `zeroUsage()` | `src/agent/loop.ts` | Zero-initialized `Usage` accumulator. |
+| `addUsage(a, b)` | `src/agent/loop.ts` | Accumulates token/cost totals across turns. `cost` becomes `undefined` when both sides contribute zero (avoids spurious `0`). |
+| `normalizeToolResult(raw)` | `src/agent/loop.ts` | Coerces a tool's raw return into `{ content }` / `{ error }` shape. Accepts bare strings, `{ error: string }`, `{ content }`, or anything else (treated as opaque content). |
+| `safeDisplay(fn)` | `src/agent/loop.ts` | Wraps display-hook calls so a thrown hook returns `undefined` rather than killing the run. |
+| `resolveToolDisplay(tool, args, pickHook)` | `src/agent/loop.ts` | Merges a tool's phase hook with the `title` default; returns a fully-resolved `EventDisplay` only if a string title exists. |
+| `resolveAgentDisplay(display, input, pickHook)` | `src/agent/loop.ts` | Same logic for agent-level display hooks. |
+| `pickAgentEndHook(display, result)` | `src/agent/loop.ts` | Implements the `agent:end` hook routing table. |
+| `executeToolCall(toolCall, toolByName, deps, runId, emit)` | `src/agent/loop.ts` | Single-tool dispatcher: validates args, calls `Tool.execute`, normalizes the result, emits `tool:start` / `tool:end`, returns the `role: "tool"` `Message` to append. Logs to stderr when `OPENROUTER_DEBUG` env var is set. |
+| `resolveInitialMessages(input, systemOverride, systemFromConfig, sessionMessages)` | `src/agent/loop.ts` | Builds the seed `messages` array and resolves the system prompt with `systemOverride` > embedded `system` > `systemFromConfig` precedence. Strips `system`-role messages from both session history and seed input. |
+| `lastAssistantContent(messages)` | `src/agent/loop.ts` | Walks messages backwards and returns the most recent `assistant` message with string content. Returns `""` if none exist (empty `Result.content` on tool-only final turns). |

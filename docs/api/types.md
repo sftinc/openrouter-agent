@@ -4,8 +4,8 @@ The `src/types/` folder holds the wire-shape primitives that the agent loop exch
 
 Source files:
 
-- `src/types/Message.ts` — every type defined here (`src/types/Message.ts:1`).
-- `src/types/index.ts` — folder barrel (`src/types/index.ts:1`).
+- `src/types/Message.ts` — every type defined here.
+- `src/types/index.ts` — folder barrel.
 - `src/index.ts` — package entrypoint, re-exports `Message`, `ContentPart`, `ToolCall`, `ReasoningDetail`, `Annotation`, `Usage`, `Result`, `UsageLogSource`, `UsageLogEntry`, plus the helper `flattenUsageLog`.
 
 ## Imports
@@ -32,7 +32,7 @@ All nine types and the `flattenUsageLog` helper above are re-exported from the p
 
 ## `Message`
 
-A single chat message exchanged with the LLM. Defined at `src/types/Message.ts:72-116` as a discriminated union over `role`. Each variant mirrors one of the four message kinds accepted by OpenRouter's chat completions endpoint.
+A single chat message exchanged with the LLM. Defined at `src/types/Message.ts` as a discriminated union over `role`. Each variant mirrors one of the four message kinds accepted by OpenRouter's chat completions endpoint.
 
 Allowed `role` values: `"system" | "user" | "assistant" | "tool"`.
 
@@ -40,7 +40,7 @@ By convention, `system` messages are sourced from `Agent` configuration rather t
 
 ### Variant: `role: "system"`
 
-`src/types/Message.ts:80`
+`src/types/Message.ts`
 
 | Field    | Type     | Required | Default | Description                                                |
 | -------- | -------- | -------- | ------- | ---------------------------------------------------------- |
@@ -54,7 +54,7 @@ const m: Message = { role: "system", content: "You are a helpful assistant." };
 
 ### Variant: `role: "user"`
 
-`src/types/Message.ts:90`
+`src/types/Message.ts`
 
 | Field    | Type                              | Required | Default | Description                                                                                          |
 | -------- | --------------------------------- | -------- | ------- | ---------------------------------------------------------------------------------------------------- |
@@ -78,7 +78,7 @@ const m2: Message = {
 
 ### Variant: `role: "assistant"`
 
-`src/types/Message.ts:103`
+`src/types/Message.ts`
 
 | Field        | Type             | Required | Default | Description                                                                                                                                                  |
 | ------------ | ---------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -109,7 +109,7 @@ const m2: Message = {
 
 ### Variant: `role: "tool"`
 
-`src/types/Message.ts:116`
+`src/types/Message.ts`
 
 | Field          | Type     | Required | Default | Description                                                                                                                |
 | -------------- | -------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -128,13 +128,13 @@ const m: Message = {
 
 ## `ContentPart`
 
-One element of a multimodal `user` message body. Defined at `src/types/Message.ts:139-156` as a discriminated union over `type`. Used as the array form of `Message.content` for `role: "user"` turns.
+One element of a multimodal `user` message body. Defined at `src/types/Message.ts` as a discriminated union over `type`. Used as the array form of `Message.content` for `role: "user"` turns.
 
 Allowed `type` values: `"text" | "image_url" | "file" | "input_audio" | "video_url"`.
 
 ### Variant: `type: "text"`
 
-`src/types/Message.ts:146`
+`src/types/Message.ts`
 
 | Field   | Type     | Required | Default | Description                                          |
 | ------- | -------- | -------- | ------- | ---------------------------------------------------- |
@@ -147,7 +147,7 @@ const part: ContentPart = { type: "text", text: "What is in this image?" };
 
 ### Variant: `type: "image_url"`
 
-`src/types/Message.ts:156`
+`src/types/Message.ts`
 
 | Field                | Type        | Required | Default | Description                                                                                                                |
 | -------------------- | ----------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -211,7 +211,7 @@ const part: ContentPart = {
 
 ## `ToolCall`
 
-A single tool invocation requested by the assistant. Defined at `src/types/Message.ts:187-199`. Appears inside the `tool_calls` array of an assistant `Message`. The host is expected to execute the named function with the supplied arguments and reply with a `role: "tool"` message whose `tool_call_id` matches `id`.
+A single tool invocation requested by the assistant. Defined at `src/types/Message.ts`. Appears inside the `tool_calls` array of an assistant `Message`. The host is expected to execute the named function with the supplied arguments and reply with a `role: "tool"` message whose `tool_call_id` matches `id`.
 
 | Field                  | Type         | Required | Default | Description                                                                                                                                            |
 | ---------------------- | ------------ | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -307,7 +307,7 @@ for (const ann of message.annotations ?? []) {
 
 ## `Usage`
 
-Cumulative token and cost accounting for a single agent run. Defined at `src/types/Message.ts:215-275`. The shape mirrors OpenRouter's `ResponseUsage` field on a chat-completion response.
+Cumulative token and cost accounting for a single agent run. Defined at `src/types/Message.ts`. The shape mirrors OpenRouter's `ResponseUsage` field on a chat-completion response.
 
 **Accumulation semantics.** Every LLM call performed during a run contributes to a single `Usage` record. Numeric fields (including `cost`, every `*_tokens` field, and every nested `*_details` field) are **summed across calls**, recursively; `cost` is `0` (not absent) when every call cost `0`. Optional fields are **omitted** (rather than zeroed) when no provider in the run reported them. The agent reports the union of every field any provider returned during the run. **Booleans, strings and `null` are skipped, so `is_byok` is not on the run-level aggregate** — consult `Result.usageLog[i].usage.is_byok` for the per-call value. The merging logic lives in `src/lib/` (internal) and is invoked on each completion before being surfaced as `Result.usage`.
 
@@ -357,7 +357,7 @@ const usage: Usage = {
 
 ## `Result`
 
-The result of an agent run. Defined at `src/types/Message.ts:291-339`. Returned by `Agent.run()` and surfaced as the payload of the `agent:end` event. Captures the run's id, the final assistant text, the full message transcript produced during the run, the reason the loop terminated, cumulative `Usage`, the per-call `usageLog` breakdown, every OpenRouter generation id observed, and — only for `stopReason === "error"` — a structured error.
+The result of an agent run. Defined at `src/types/Message.ts`. Returned by `Agent.run()` and surfaced as the payload of the `agent:end` event. Captures the run's id, the final assistant text, the full message transcript produced during the run, the reason the loop terminated, cumulative `Usage`, the per-call `usageLog` breakdown, every OpenRouter generation id observed, and — only for `stopReason === "error"` — a structured error.
 
 | Field             | Type                                                                                  | Required | Default | Description                                                                                                                                              |
 | ----------------- | ------------------------------------------------------------------------------------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -397,7 +397,7 @@ const result: Result = {
 
 ## `UsageLogSource`
 
-Origin tag for a `UsageLogEntry`. Discriminates which kind of LLM call the entry accounts for. Defined at `src/types/Message.ts:358`.
+Origin tag for a `UsageLogEntry`. Discriminates which kind of LLM call the entry accounts for. Defined at `src/types/Message.ts`.
 
 ```ts
 type UsageLogSource = "turn" | "tool" | "agent" | "embed" | "transcribe";
@@ -413,7 +413,7 @@ type UsageLogSource = "turn" | "tool" | "agent" | "embed" | "transcribe";
 
 ## `UsageLogEntry`
 
-A single LLM call's contribution to a run's accumulated usage. Defined at `src/types/Message.ts:383-402`. One entry is appended for every chat, embedding, or transcription call the run made, regardless of where in the call tree it originated. Entries are in chronological order of completion.
+A single LLM call's contribution to a run's accumulated usage. Defined at `src/types/Message.ts`. One entry is appended for every chat, embedding, or transcription call the run made, regardless of where in the call tree it originated. Entries are in chronological order of completion.
 
 The run-level invariant: `result.usage ≈ Σ result.usageLog[i].usage`, field-by-field for fields defined on at least one entry. `is_byok` is excluded from the aggregate.
 
@@ -451,7 +451,7 @@ const flat = flattenUsageLog(result.usageLog);
 
 ## `stopReason` values
 
-`Result.stopReason` is the discriminator over how the agent loop terminated. Defined as a union literal at `src/types/Message.ts:303-309` and re-exported as the runtime array `STOP_REASONS` and the `StopReason` literal-union alias at `src/types/Message.ts:352-365`.
+`Result.stopReason` is the discriminator over how the agent loop terminated. Defined as a union literal at `src/types/Message.ts` and re-exported as the runtime array `STOP_REASONS` and the `StopReason` literal-union alias at `src/types/Message.ts`.
 
 | Value              | Required `error` field? | When it occurs                                                                                                                              |
 | ------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -464,11 +464,11 @@ const flat = flattenUsageLog(result.usageLog);
 
 ## Folder-internal exports (not on package root)
 
-These are exported from `src/types/index.ts` (`src/types/index.ts:30-36`) but are **not** re-exported from the package root in `src/index.ts`. They are listed here for completeness; external consumers should not rely on importing them from `@sftinc/openrouter-agent` until they are added to the public surface.
+These are exported from `src/types/index.ts` but are **not** re-exported from the package root in `src/index.ts`. They are listed here for completeness; external consumers should not rely on importing them from `@sftinc/openrouter-agent` until they are added to the public surface.
 
 ### `MESSAGE_ROLES`
 
-Runtime tuple of valid `Message.role` values, declared `as const`. `src/types/Message.ts:331`.
+Runtime tuple of valid `Message.role` values, declared `as const`. `src/types/Message.ts`.
 
 ```ts
 const MESSAGE_ROLES = ["system", "user", "assistant", "tool"] as const;
@@ -478,11 +478,11 @@ Use when validating untrusted input or building UIs that need to enumerate roles
 
 ### `MessageRole`
 
-Literal-union type derived from `MESSAGE_ROLES`. `src/types/Message.ts:337`. Equivalent to `"system" | "user" | "assistant" | "tool"`.
+Literal-union type derived from `MESSAGE_ROLES`. `src/types/Message.ts`. Equivalent to `"system" | "user" | "assistant" | "tool"`.
 
 ### `STOP_REASONS`
 
-Runtime tuple of valid `Result.stopReason` values, declared `as const`. `src/types/Message.ts:352-359`. Order matches the union in `Result.stopReason`.
+Runtime tuple of valid `Result.stopReason` values, declared `as const`. `src/types/Message.ts`. Order matches the union in `Result.stopReason`.
 
 ```ts
 const STOP_REASONS = [
@@ -497,4 +497,4 @@ const STOP_REASONS = [
 
 ### `StopReason`
 
-Literal-union type derived from `STOP_REASONS`. `src/types/Message.ts:365`. Equivalent to `"done" | "max_turns" | "aborted" | "length" | "content_filter" | "error"`.
+Literal-union type derived from `STOP_REASONS`. `src/types/Message.ts`. Equivalent to `"done" | "max_turns" | "aborted" | "length" | "content_filter" | "error"`.
