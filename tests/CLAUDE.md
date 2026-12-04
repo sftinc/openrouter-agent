@@ -1,4 +1,4 @@
-The Vitest suite. Folders mirror `src/`, plus `fixtures/` and `integration/`. No test touches the network or needs a real API key.
+The Vitest suite. Folders mirror `src/`, plus `fixtures/` and `integration/`. At the root, `setup.ts` is the shared setup file and `index.test.ts` pins the package root's runtime exports. Update `index.test.ts` with any export change. No test touches the network or needs a real API key.
 
 `tests/setup.ts` replaces `fetch` with a guard that records each call and fails the test in an `afterEach`, even when the code under test catches the error. Stub `fetch` in every test that sends a request.
 
@@ -23,5 +23,4 @@ The Vitest suite. Folders mirror `src/`, plus `fixtures/` and `integration/`. No
 ## `integration/`
 
 - `end-to-end.test.ts` runs the real `Agent`, `Tool` and `OpenRouterClient` against a stubbed `fetch`.
-- `retry.test.ts` pins the retry boundary through `Agent.run`: retry before the first delta, error with no session write after it, abort during backoff, and `maxAttempts: 1`, and a case with a real `OpenRouterClient` over a stubbed `fetch` (HTTP 503 retries share the turn's budget).
-- `index.test.ts` pins the package root's runtime exports; update it with any export change.
+- `retry.test.ts` pins the retry boundary through `Agent.run`: retry before the first delta, error with no session write after it, abort during backoff, `maxAttempts: 1`, and a case with a real `OpenRouterClient` over a stubbed `fetch` (HTTP 503 retries share the turn's budget).
