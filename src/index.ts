@@ -269,10 +269,10 @@ export { INNER_RESULT_KEY } from "./types/index.js";
  *
  * - {@link AgentConfig} — constructor argument for `new Agent(...)`
  *   (`name`, `description`, optional `client` / `systemPrompt` / `tools` /
- *   `parallelTools` / `inputSchema` / `maxTurns` / `sessionStore` /
+ *   `parallelTools` / `inputSchema` / `maxTurns` / `maxCost` / `sessionStore` /
  *   `display` / `asTool` / `retry` / `cache`).
  * - {@link AgentRunOptions} — second argument to `agent.run`
- *   (`sessionId`, `system`, `signal`, `maxTurns`, per-run `client`
+ *   (`sessionId`, `system`, `signal`, `maxTurns`, `maxCost`, per-run `client`
  *   overrides, `retry`, `context`, `approve`, internal `parentRunId`).
  * - {@link AgentRun} — the handle returned from `agent.run`; satisfies both
  *   `PromiseLike<Result>` and `AsyncIterable<AgentEvent>`.

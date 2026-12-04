@@ -74,7 +74,7 @@ export interface SessionStore {
   get(sessionId: string): Promise<SessionRecord | null>;
   /**
    * Replace the stored messages for a session. Called only on clean
-   * terminal stop reasons (`done`, `max_turns`, `length`, `content_filter`);
+   * terminal stop reasons (`done`, `max_turns`, `max_cost`, `length`, `content_filter`);
    * runs ending in `error` or `aborted` leave the store untouched so the
    * caller can safely retry with the same user input.
    *

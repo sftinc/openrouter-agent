@@ -42,5 +42,5 @@ const agent = new Agent({
 const result = await agent.run("What is 347 * 29?");
 
 console.log("[content]", result.content); // assistant's final content
-console.log("\n[stopReason]", result.stopReason); // "done" | "max_turns" | "length" | "content_filter" | "error" | "aborted"
+console.log("\n[stopReason]", result.stopReason); // "done" | "max_turns" | "max_cost" | "length" | "content_filter" | "error" | "aborted"
 console.log("\n[Usage]", result.usage); // token + cost totals across the whole run

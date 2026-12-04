@@ -547,9 +547,12 @@ export interface Result {
   /**
    * Why the loop stopped. `done` is the clean path; the others indicate a
    * truncation, cancellation, provider-imposed limit, content-policy block,
-   * or runtime error respectively.
+   * or runtime error respectively. `max_turns` means the turn cap was hit,
+   * and `max_cost` that the run's cost reached the spending cap
+   * (`maxCost`) before a model call; both are clean stops that save the
+   * session.
    */
-  stopReason: "done" | "max_turns" | "aborted" | "length" | "content_filter" | "error";
+  stopReason: "done" | "max_turns" | "max_cost" | "aborted" | "length" | "content_filter" | "error";
   /**
    * Accumulated usage across every LLM call this run made — including calls
    * via `deps.chat`, embedding calls via `deps.embed`, transcription calls

@@ -142,6 +142,31 @@ export interface AgentConfig<Input> {
    */
   maxTurns?: number;
   /**
+   * Spending cap for each run, in US dollars. Before each turn's model call
+   * the loop compares the run's `Result.usage.cost` with it and, at or over it,
+   * stops with `stopReason: "max_cost"`. That cost includes `deps.chat`,
+   * `embed`, `transcribe`, `decide` and sub-agent costs; usage without a
+   * `cost` counts as `0`. `0` stops before the first call. Unset by default:
+   * no cap.
+   *
+   * The check runs only between calls, so a run can pass the cap by one
+   * model call plus its tool batch (approvals included). `done`, `aborted`,
+   * `error`, `length`, `content_filter` and, on the last allowed turn,
+   * `max_turns` win over it. It is a clean stop: the session is saved.
+   * `AgentRunOptions.maxCost` overrides it for one run. A sub-agent's cap
+   * comes only from its own config; a parent's cap is not passed down.
+   *
+   * @throws {RangeError} From the constructor, when negative or not finite.
+   *
+   * @example
+   * ```ts
+   * import { Agent } from "@sftinc/openrouter-agent";
+   *
+   * const agent = new Agent({ name: "researcher", description: "research", maxCost: 0.5 });
+   * ```
+   */
+  maxCost?: number;
+  /**
    * Optional session backing store. When supplied alongside
    * `options.sessionId` to {@link Agent.run}, conversation state persists
    * across runs. Defaults to a fresh {@link InMemorySessionStore}.
@@ -312,6 +337,18 @@ const DEFAULT_INPUT_SCHEMA = z.object({ input: z.string() });
 const activeSessions = new WeakMap<SessionStore, Set<string>>();
 
 /**
+ * Check a spending cap before it is used.
+ *
+ * @param maxCost The cap in US dollars, or `undefined` for none.
+ * @throws {RangeError} When `maxCost` is defined and negative or not finite.
+ */
+function assertMaxCost(maxCost: number | undefined): void {
+  if (maxCost !== undefined && !(Number.isFinite(maxCost) && maxCost >= 0)) {
+    throw new RangeError("maxCost must be a finite number of US dollars, 0 or more");
+  }
+}
+
+/**
  * Turn a sub-agent's validated tool `args` into the string the child run
  * and the synthesized display hooks receive as input.
  *
@@ -358,6 +395,8 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
   private readonly agentTools: (Tool<any> | ServerTool)[];
   /** Maximum LLM/tool turns per run before forced termination. Defaults to `10`. */
   private readonly maxTurns: number;
+  /** Spending cap in US dollars per run, or `undefined` for none. */
+  private readonly maxCost?: number;
   /** Backing session store; defaults to an `InMemorySessionStore` if not provided. */
   private readonly sessionStore: SessionStore;
   /** The client from {@link AgentConfig.openrouter}, if one was given. */
@@ -502,6 +541,8 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
     this.systemPrompt = config.systemPrompt;
     this.agentTools = config.tools ?? [];
     this.maxTurns = config.maxTurns ?? 10;
+    assertMaxCost(config.maxCost);
+    this.maxCost = config.maxCost;
     this.sessionStore = config.sessionStore ?? new InMemorySessionStore();
     this.openrouterClient = config.openrouter;
     this.agentDisplay = config.display;
@@ -536,6 +577,9 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
    * @throws {SessionBusyError} Synchronously, if `options.sessionId` is
    *   already running on this agent's session store instance (the lock is
    *   per store instance within one process).
+   * @throws {RangeError} Synchronously, when `options.maxCost` is negative
+   *   or not finite. It is thrown before the client is resolved and the
+   *   session lock is taken.
    * @throws {Error} Synchronously, when no client resolves and neither
    *   `OPENROUTER_API_KEY` nor an `apiKey` is set. It is thrown before the
    *   session lock is taken, so the same `sessionId` can run again once a
@@ -560,6 +604,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
    * ```
    */
   run(input: string | Message[], options: AgentRunOptions = {}): AgentRun {
+    assertMaxCost(options.maxCost);
     const client = this.resolveClient(options.openrouter ?? this.openrouterClient);
     const release = this.acquireSession(options.sessionId);
     return new AgentRun(async (emit) => {
@@ -629,6 +674,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
       client: this.clientOverrides,
       tools: this.agentTools,
       maxTurns: this.maxTurns,
+      maxCost: this.maxCost,
       sessionStore: this.sessionStore,
       openrouter: {
         createStream: (req, opts) => client.chat.createStream(req, opts),

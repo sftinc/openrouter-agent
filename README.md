@@ -75,7 +75,7 @@ const agent = new Agent({
 const result = await agent.run("What is 347 * 29?");
 
 console.log(result.content); // assistant's final text
-console.log(result.stopReason); // "done" | "max_turns" | "length" | "content_filter" | "error" | "aborted"
+console.log(result.stopReason); // "done" | "max_turns" | "max_cost" | "length" | "content_filter" | "error" | "aborted"
 console.log(result.usage); // token + cost totals across the whole run
 ```
 
@@ -196,6 +196,18 @@ const result = await agent.run("Plan a trip.", {
 Each retried-and-classified-retryable failure emits one `retry` event before the backoff sleep, carrying `{ runId, turn, attempt, delayMs, error }`. The give-up after exhausting the budget emits the existing `error` event — there is no `retry` event for the give-up. HTTP and connection retries made inside the client emit no `retry` event.
 
 `AbortSignal` always wins: an abort during the backoff sleep gives up immediately and surfaces as `stopReason: "aborted"` with no further attempts.
+
+### Spending cap
+
+`maxCost` caps a run's spend in US dollars. Before each turn's model call the loop compares the run's `usage.cost` (`deps.chat`, `embed`, `transcribe`, `decide` and sub-agent calls included) with it, and at or over the cap the run stops with `stopReason: "max_cost"`, a clean stop that saves the session. The check runs only between calls, so a run can pass the cap by one model call plus its tool batch, approvals included. Set it on the agent, or per run with `agent.run(input, { maxCost })`.
+
+```ts
+import { Agent } from "@sftinc/openrouter-agent";
+
+const agent = new Agent({ name: "researcher", description: "research", maxCost: 0.5 });
+const result = await agent.run("Research this.");
+if (result.stopReason === "max_cost") console.log(`stopped at $${result.usage.cost}`);
+```
 
 ## Subagents
 
@@ -318,8 +330,8 @@ Concretely, an `Agent`:
 1. Resolves the client when a run starts: the run's `openrouter`, the agent's, the registered one, else one built from `OPENROUTER_API_KEY`.
 2. On each `run`, loads prior history from its `SessionStore` (defaulting to `InMemorySessionStore`), strips any persisted `system` messages, prepends the agent's `systemPrompt`, and appends the new user input.
 3. Posts the conversation to OpenRouter, observes `tool_calls`, validates each call's arguments with Zod, runs the turn's tool calls together (one at a time with `parallelTools: false`), and feeds each result back as a `role: "tool"` message.
-4. Repeats until the model returns a final assistant message, hits `maxTurns`, errors, or is aborted.
-5. On a clean stop only (`done` / `max_turns` / `length` / `content_filter`), persists the new tail back to the session — failed and aborted runs leave the session untouched, so retry is safe.
+4. Repeats until the model returns a final assistant message, hits `maxTurns`, reaches `maxCost`, errors, or is aborted.
+5. On a clean stop only (`done` / `max_turns` / `max_cost` / `length` / `content_filter`), persists the new tail back to the session — failed and aborted runs leave the session untouched, so retry is safe.
 
 ## API reference
 

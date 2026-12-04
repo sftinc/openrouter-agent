@@ -39,7 +39,7 @@ export interface EventDisplay {
  * Outcome routing for `agent:end`:
  *   - `stopReason === "done"`   → `success` (falls back to `end`)
  *   - `stopReason === "error"`  → `error`   (falls back to `end`)
- *   - `aborted` / `max_turns` / `length` / `content_filter` → `end`
+ *   - `aborted` / `max_turns` / `max_cost` / `length` / `content_filter` → `end`
  *
  * If only `end` is supplied, it handles every terminal state. Hooks are
  * invoked through a try/catch so a throw can't take down the run.
@@ -69,7 +69,7 @@ export interface AgentDisplayHooks {
   error?: (result: Result) => Partial<EventDisplay>;
   /**
    * Universal terminal-state hook. Used for `aborted`, `max_turns`,
-   * `length`, `content_filter`, and as the fallback for `done` / `error`
+   * `max_cost`, `length`, `content_filter`, and as the fallback for `done` / `error`
    * when their dedicated hooks aren't supplied.
    */
   end?: (result: Result) => Partial<EventDisplay>;

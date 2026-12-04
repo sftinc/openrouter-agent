@@ -867,6 +867,24 @@ describe("Agent", () => {
     );
     expect(ends.map((e) => e.result.stopReason)).toEqual(["aborted", "aborted"]);
   });
+
+  test.each([-1, Number.NaN, Number.POSITIVE_INFINITY])(
+    "maxCost must be a finite number, 0 or more (%s)",
+    async (v) => {
+      fetchSpy.mockImplementation(async () => mockOkSse("ok"));
+      expect(() => new Agent({ name: "a", description: "a", maxCost: v })).toThrow(RangeError);
+      const agent = new Agent({ name: "a", description: "a" });
+      expect(() => agent.run("x", { maxCost: v, sessionId: "s" })).toThrow(RangeError);
+      expect((await agent.run("x", { sessionId: "s" })).stopReason).toBe("done");
+    },
+  );
+
+  test("a run-level maxCost set to undefined keeps the agent's cap", async () => {
+    const agent = new Agent({ name: "a", description: "a", maxCost: 0 });
+    const result = await agent.run("x", { maxCost: undefined });
+    expect(result.stopReason).toBe("max_cost");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });
 
 /** An SSE response whose one turn calls tool `name` with `args`. */

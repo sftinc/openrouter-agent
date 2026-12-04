@@ -3396,3 +3396,137 @@ describe("runLoop — tool approval", () => {
     expect(result.stopReason).toBe("aborted");
   });
 });
+
+describe("runLoop — maxCost", () => {
+  const costed = (cost?: number): Usage => ({
+    prompt_tokens: 1,
+    completion_tokens: 1,
+    total_tokens: 2,
+    ...(cost === undefined ? {} : { cost }),
+  });
+  const echoTurn = (cost?: number) =>
+    mockStream(
+      mockChunks({
+        content: null,
+        finish_reason: "tool_calls",
+        tool_calls: [echoCall],
+        usage: costed(cost),
+      }),
+    );
+
+  test("stops with max_cost before the next model call once the cap is passed, and saves the session", async () => {
+    const execute = vi.fn(async () => "ran");
+    const store = new InMemorySessionStore();
+    const cfg = mkConfig({ maxCost: 0.5, tools: [echoTool(execute)], sessionStore: store });
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() => echoTurn(0.6));
+    const result = await runLoop(cfg, "go", { sessionId: "s1" }, () => {});
+    expect(cfg.openrouter.createStream).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(result.stopReason).toBe("max_cost");
+    expect((await store.get("s1"))!.messages.map((m) => m.role)).toEqual([
+      "user",
+      "assistant",
+      "tool",
+    ]);
+  });
+
+  test("maxCost: 0 stops before the first model call", async () => {
+    const cfg = mkConfig({ maxCost: 0 });
+    const result = await runLoop(cfg, "go", {}, () => {});
+    expect(cfg.openrouter.createStream).not.toHaveBeenCalled();
+    expect(result.stopReason).toBe("max_cost");
+    expect(result.messages).toEqual([{ role: "user", content: "go" }]);
+  });
+
+  test.each([
+    ["stop", "done"],
+    ["length", "length"],
+  ])("a turn that ends the run reports its own reason over max_cost (%s)", async (finish, want) => {
+    const cfg = mkConfig({ maxCost: 0.5 });
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
+      mockStream(mockChunks({ content: "hi", finish_reason: finish, usage: costed(1) })),
+    );
+    const result = await runLoop(cfg, "go", {}, () => {});
+    expect(result.stopReason).toBe(want);
+  });
+
+  test("the last allowed turn ends max_turns, not max_cost", async () => {
+    const cfg = mkConfig({ maxCost: 0.5, maxTurns: 1, tools: [echoTool()] });
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() => echoTurn(1));
+    const result = await runLoop(cfg, "go", {}, () => {});
+    expect(result.stopReason).toBe("max_turns");
+  });
+
+  test("usage without a cost counts as 0", async () => {
+    const cfg = mkConfig({
+      maxCost: 0.01,
+      tools: [echoTool()],
+      openrouter: toolCallThenText("echo", "{}"),
+    });
+    const result = await runLoop(cfg, "go", {}, () => {});
+    expect(result.stopReason).toBe("done");
+    expect(cfg.openrouter.createStream).toHaveBeenCalledTimes(2);
+  });
+
+  test("deps.chat cost counts toward the cap", async () => {
+    const ask = namedTool("ask", async (_a, deps) => {
+      await deps.chat([{ role: "user", content: "q" }]);
+      return "ok";
+    });
+    const cfg = mkConfig({ maxCost: 0.5, tools: [ask] });
+    (cfg.openrouter.createStream as any)
+      .mockImplementationOnce(() =>
+        mockStream(
+          mockChunks({
+            content: null,
+            finish_reason: "tool_calls",
+            tool_calls: [callTo("c1", "ask")],
+          }),
+        ),
+      )
+      .mockImplementationOnce(() => mockStream(mockChunks({ content: "a", usage: costed(1) })));
+    const result = await runLoop(cfg, "go", {}, () => {});
+    expect(result.stopReason).toBe("max_cost");
+    expect(cfg.openrouter.createStream).toHaveBeenCalledTimes(2);
+  });
+
+  test("the run's maxCost wins over the agent's", async () => {
+    const cfg = mkConfig({ maxCost: 0 });
+    const result = await runLoop(cfg, "go", { maxCost: 10 }, () => {});
+    expect(result.stopReason).toBe("done");
+  });
+
+  test("a sub-agent stopped by its own cap returns a normal tool result", async () => {
+    const inner = new Agent({
+      name: "inner",
+      description: "inner",
+      maxCost: 0,
+      openrouter: { chat: { createStream: vi.fn() }, embeddings: {}, audio: {} } as any,
+    });
+    const cfg = mkConfig({ tools: [inner] });
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
+      mockStream(
+        mockChunks({
+          content: null,
+          finish_reason: "tool_calls",
+          tool_calls: [
+            {
+              id: "c1",
+              type: "function",
+              function: { name: "inner", arguments: '{"input":"hi"}' },
+            },
+          ],
+        }),
+      ),
+    );
+    const events: AgentEvent[] = [];
+    const result = await runLoop(cfg, "go", {}, collect(events));
+    const innerEnd = events.find((e) => e.type === "agent:end" && e.runId !== result.runId);
+    expect((innerEnd as Extract<AgentEvent, { type: "agent:end" }>).result.stopReason).toBe(
+      "max_cost",
+    );
+    const toolEnd = events.find((e) => e.type === "tool:end" && e.toolName === "inner");
+    expect(toolEnd).not.toHaveProperty("error");
+    expect(result.stopReason).toBe("done");
+  });
+});

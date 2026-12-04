@@ -1,6 +1,6 @@
 # Session Layer (`src/session/`)
 
-The session layer provides pluggable conversation persistence so that successive `Agent.run` calls that share a `sessionId` can resume against the prior message history. The contract is intentionally narrow: a `SessionStore` only needs `get`, `set`, and `delete`. The `system` role is **never** persisted — it is treated as agent configuration, not conversation state, and is stripped both by the loop before calling `set` and defensively on load. Writes are **transactional**: `set` is invoked only on clean terminal stop reasons (`done`, `max_turns`, `length`, `content_filter`); runs that error or are aborted leave the store untouched, so callers can safely retry the same user message. Per-session single-flight is enforced by the `Agent` (not the store) — overlapping runs for the same `sessionId` raise a `SessionBusyError`.
+The session layer provides pluggable conversation persistence so that successive `Agent.run` calls that share a `sessionId` can resume against the prior message history. The contract is intentionally narrow: a `SessionStore` only needs `get`, `set`, and `delete`. The `system` role is **never** persisted — it is treated as agent configuration, not conversation state, and is stripped both by the loop before calling `set` and defensively on load. Writes are **transactional**: `set` is invoked only on clean terminal stop reasons (`done`, `max_turns`, `max_cost`, `length`, `content_filter`); runs that error or are aborted leave the store untouched, so callers can safely retry the same user message. Per-session single-flight is enforced by the `Agent` (not the store) — overlapping runs for the same `sessionId` raise a `SessionBusyError`.
 
 Every persisted session also carries `createdAt` and `updatedAt` timestamps (ISO 8601 UTC strings) on the [`SessionRecord`](#sessionrecord-type) returned from `get`. Backends are responsible for stamping these — `createdAt` on the first write, `updatedAt` on every write. The bundled `InMemorySessionStore` uses them to drive optional [idle-TTL eviction](#inmemorysessionstoreoptions).
 
@@ -100,7 +100,7 @@ Replace the persisted message history for a session with the run's final tail. T
 
 **Semantics**
 
-- Invoked **only** on clean terminal stop reasons: `done`, `max_turns`, `length`, `content_filter`. Runs ending in `error` or `aborted` skip `set` entirely so callers can retry safely.
+- Invoked **only** on clean terminal stop reasons: `done`, `max_turns`, `max_cost`, `length`, `content_filter`. Runs ending in `error` or `aborted` skip `set` entirely so callers can retry safely.
 - Implementations should snapshot `messages` (e.g. with a shallow copy) so subsequent loop mutations do not retroactively change persisted state.
 - The supplied `messages` will not contain a `system` entry; persisting one anyway is harmless because of the load-side filter, but wasteful.
 

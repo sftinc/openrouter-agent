@@ -185,6 +185,12 @@ export interface RunLoopConfig {
    * order. Set from `AgentConfig.parallelTools`.
    */
   parallelTools?: boolean;
+  /**
+   * Spending cap in US dollars. Checked before each turn's model call against
+   * the run's accumulated `usage.cost`; see {@link RunLoopOptions.maxCost}.
+   * Set from `AgentConfig.maxCost`.
+   */
+  maxCost?: number;
 }
 
 /**
@@ -275,6 +281,32 @@ export interface RunLoopOptions {
    * ```
    */
   approve?: (request: ToolApprovalRequest, signal?: AbortSignal) => Promise<boolean>;
+  /**
+   * Per-call override for {@link RunLoopConfig.maxCost}: a spending cap in US
+   * dollars.
+   *
+   * Before each turn's model call the loop compares the run's accumulated
+   * `Result.usage.cost` with the cap and, at or over it, stops with
+   * `stopReason: "max_cost"`. That cost includes `deps.chat`, `embed`,
+   * `transcribe`, `decide` and sub-agent costs; usage without a `cost`
+   * counts as `0`. `0` stops before the first call. It is a clean stop: the
+   * session is saved. The check runs only between calls, so a run can pass
+   * the cap by one model call plus its tool batch (approvals included).
+   * `done`, `aborted`, `error`, `length`, `content_filter` and, on the last
+   * allowed turn, `max_turns` win over it. A sub-agent has its own cap from
+   * its own config; this one is not passed down.
+   *
+   * @example
+   * ```ts
+   * import { Agent } from "@sftinc/openrouter-agent";
+   *
+   * declare const agent: Agent;
+   *
+   * const result = await agent.run("Research this.", { maxCost: 0.25 });
+   * if (result.stopReason === "max_cost") console.log(`spent $${result.usage.cost}`);
+   * ```
+   */
+  maxCost?: number;
 }
 
 /**
@@ -832,8 +864,11 @@ const withToolCallIds = (calls: ToolCall[]): ToolCall[] =>
  *       time when {@link RunLoopConfig.parallelTools} is `false`), append the
  *       tool messages in the model's order, and continue.
  *  4. If the loop exits without setting `stopReason`, terminate with
- *     `"max_turns"`.
- *  5. On a clean stop reason (`done` / `max_turns` / `length` /
+ *     `"max_turns"`. At the top of each turn, if `maxCost` is set and the
+ *     run's accumulated `usage.cost` has reached it, terminate with
+ *     `"max_cost"` instead of making the call (on the last allowed turn the
+ *     run ends `"max_turns"`, since no call follows).
+ *  5. On a clean stop reason (`done` / `max_turns` / `max_cost` / `length` /
  *     `content_filter`), persist the conversation back to the session
  *     store. On `error` or `aborted`, the session is left untouched so the
  *     client can safely retry with the same input. A session store `get` or
@@ -883,6 +918,7 @@ export async function runLoop(
   const runStartedAt = Date.now();
   const parentRunId = options.parentRunId;
   const maxTurns = options.maxTurns ?? config.maxTurns;
+  const maxCost = options.maxCost ?? config.maxCost;
   const signal = options.signal;
   const overrides: LLMConfig = {
     ...config.client,
@@ -1161,6 +1197,10 @@ export async function runLoop(
       stopReason = "aborted";
       break;
     }
+    if (maxCost !== undefined && (usage.cost ?? 0) >= maxCost) {
+      stopReason = "max_cost";
+      break;
+    }
 
     const budget = createRetryBudget(retryConfig);
 
@@ -1350,6 +1390,7 @@ export async function runLoop(
   const persistable =
     stopReason === "done" ||
     stopReason === "max_turns" ||
+    stopReason === "max_cost" ||
     stopReason === "length" ||
     stopReason === "content_filter";
   if (persistable && options.sessionId && config.sessionStore) {
