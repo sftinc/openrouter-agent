@@ -1,12 +1,12 @@
 # Conversation Types (`src/types/`)
 
-The `src/types/` folder holds the wire-shape primitives that the agent loop exchanges with OpenRouter — the `Message` discriminated union, its supporting `ContentPart` and `ToolCall` shapes, the cumulative `Usage` accounting record — together with `Result`, the value returned from `Agent.run()`. These mirror the OpenAI-compatible chat completions schema OpenRouter speaks; see [OpenRouter's chat-completion API docs](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request) for the underlying wire contract. Public re-exports flow through `src/types/index.ts` and then through the package entrypoint `src/index.ts` so consumers can import them directly from `@sftinc/openrouter-agent`.
+The `src/types/` folder holds the wire-shape primitives that the agent loop exchanges with OpenRouter — the `Message` discriminated union, its supporting `ContentPart` (text, image, file, audio and video parts), `ToolCall`, `ReasoningDetail` and `Annotation` shapes, the cumulative `Usage` accounting record — together with `Result`, the value returned from `Agent.run()`. These mirror the OpenAI-compatible chat completions schema OpenRouter speaks; see [OpenRouter's chat-completion API docs](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request) for the underlying wire contract. Public re-exports flow through `src/types/index.ts` and then through the package entrypoint `src/index.ts` so consumers can import them directly from `@sftinc/openrouter-agent`.
 
 Source files:
 
 - `src/types/Message.ts` — every type defined here (`src/types/Message.ts:1`).
 - `src/types/index.ts` — folder barrel (`src/types/index.ts:1`).
-- `src/index.ts` — package entrypoint, re-exports `Message`, `ContentPart`, `ToolCall`, `Usage`, `Result`, `UsageLogSource`, `UsageLogEntry`, plus the helper `flattenUsageLog`.
+- `src/index.ts` — package entrypoint, re-exports `Message`, `ContentPart`, `ToolCall`, `ReasoningDetail`, `Annotation`, `Usage`, `Result`, `UsageLogSource`, `UsageLogEntry`, plus the helper `flattenUsageLog`.
 
 ## Imports
 
@@ -17,6 +17,8 @@ import type {
   Message,
   ContentPart,
   ToolCall,
+  ReasoningDetail,
+  Annotation,
   Usage,
   Result,
   UsageLogSource,
@@ -26,7 +28,7 @@ import type {
 import { flattenUsageLog } from "@sftinc/openrouter-agent";
 ```
 
-All seven types and the `flattenUsageLog` helper above are re-exported from the package root. Two additional helpers — the runtime arrays `MESSAGE_ROLES` / `STOP_REASONS` and their derived literal-union aliases `MessageRole` / `StopReason` — are exported from `src/types/index.ts` but are **not** currently re-exported from the package entrypoint. They are documented at the bottom of this page for completeness; if you need them externally, import them via a deep path or open an issue requesting public re-export.
+All nine types and the `flattenUsageLog` helper above are re-exported from the package root. Two additional helpers — the runtime arrays `MESSAGE_ROLES` / `STOP_REASONS` and their derived literal-union aliases `MessageRole` / `StopReason` — are exported from `src/types/index.ts` but are **not** currently re-exported from the package entrypoint. They are documented at the bottom of this page for completeness; if you need them externally, import them via a deep path or open an issue requesting public re-export.
 
 ## `Message`
 
@@ -84,6 +86,10 @@ const m2: Message = {
 | `content`    | `string \| null` | required | —       | Natural-language reply, or `null` when the turn produced only `tool_calls` and no visible text.                                                              |
 | `tool_calls` | `ToolCall[]`     | optional | —       | List of tool invocations the model is requesting. When present, the host must respond with one `role: "tool"` message per call before the next assistant turn. |
 | `name`       | `string`         | optional | —       | Participant name forwarded to the provider.                                                                                                                  |
+| `reasoning`  | `string \| null` | optional | —       | Plain-text reasoning the model produced before its reply. Comes from the model; send it back as stored.                                                      |
+| `reasoning_details` | `ReasoningDetail[]` | optional | — | Structured reasoning entries. Come from the model; send them back unchanged on later turns. See [`ReasoningDetail`](#reasoningdetail).                  |
+| `refusal`    | `string \| null` | optional | —       | Refusal message when the model declined to answer. Comes from the model; send it back as stored.                                                             |
+| `annotations` | `Annotation[]`  | optional | —       | Citations and file records attached to the reply. Come from the model; send them back as stored. See [`Annotation`](#annotation).                            |
 
 ```ts
 // Plain assistant text turn
@@ -124,7 +130,7 @@ const m: Message = {
 
 One element of a multimodal `user` message body. Defined at `src/types/Message.ts:139-156` as a discriminated union over `type`. Used as the array form of `Message.content` for `role: "user"` turns.
 
-Allowed `type` values: `"text" | "image_url"`.
+Allowed `type` values: `"text" | "image_url" | "file" | "input_audio" | "video_url"`.
 
 ### Variant: `type: "text"`
 
@@ -157,6 +163,52 @@ const part: ContentPart = {
 };
 ```
 
+### Variant: `type: "file"`
+
+| Field              | Type     | Required | Default | Description                                                     |
+| ------------------ | -------- | -------- | ------- | --------------------------------------------------------------- |
+| `type`             | `"file"` | required | —       | Discriminator. Always the string `"file"`.                      |
+| `file`             | `object` | required | —       | File source object (see fields below).                          |
+| `file.filename`    | `string` | optional | —       | File name; helps the provider pick a parser.                    |
+| `file.file_data`   | `string` | optional | —       | URL or base64 `data:` URI holding the file.                     |
+| `file.file_id`     | `string` | optional | —       | Provider file id, used instead of `file_data`.                  |
+
+```ts
+const part: ContentPart = {
+  type: "file",
+  file: { filename: "a.pdf", file_data: "data:application/pdf;base64,QUJD" },
+};
+```
+
+### Variant: `type: "input_audio"`
+
+| Field                | Type            | Required | Default | Description                                   |
+| -------------------- | --------------- | -------- | ------- | --------------------------------------------- |
+| `type`               | `"input_audio"` | required | —       | Discriminator. Always the string `"input_audio"`. |
+| `input_audio`        | `object`        | required | —       | Audio source object (see fields below).       |
+| `input_audio.data`   | `string`        | required | —       | Base64-encoded audio bytes.                   |
+| `input_audio.format` | `string`        | required | —       | Audio format, e.g. `"wav"` or `"mp3"`.        |
+
+```ts
+const part: ContentPart = { type: "input_audio", input_audio: { data: "UklGRg==", format: "wav" } };
+```
+
+### Variant: `type: "video_url"`
+
+| Field                    | Type          | Required | Default | Description                                                                                  |
+| ------------------------ | ------------- | -------- | ------- | -------------------------------------------------------------------------------------------- |
+| `type`                   | `"video_url"` | required | —       | Discriminator. Always the string `"video_url"`.                                              |
+| `video_url`              | `object`      | required | —       | Video source object (see fields below).                                                      |
+| `video_url.url`          | `string`      | required | —       | HTTP(S) URL or `data:` URI for the video.                                                    |
+| `video_url.processing`   | `"agentic" \| "static" \| string` | optional | — | Processing hint. Other strings are passed through.                              |
+
+```ts
+const part: ContentPart = {
+  type: "video_url",
+  video_url: { url: "https://example.com/clip.mp4", processing: "static" },
+};
+```
+
 ## `ToolCall`
 
 A single tool invocation requested by the assistant. Defined at `src/types/Message.ts:187-199`. Appears inside the `tool_calls` array of an assistant `Message`. The host is expected to execute the named function with the supplied arguments and reply with a `role: "tool"` message whose `tool_call_id` matches `id`.
@@ -175,6 +227,82 @@ const call: ToolCall = {
   type: "function",
   function: { name: "search", arguments: '{"q":"bun runtime"}' },
 };
+```
+
+## `ReasoningDetail`
+
+A structured reasoning entry on an assistant `Message` (`reasoning_details`). Defined in `src/types/Message.ts` as a discriminated union over `type`. Entries come from the model and must be sent back unchanged on later turns; providers that need them (for example Anthropic with tool use) can reject the request otherwise.
+
+Every variant also carries these optional fields:
+
+| Field    | Type             | Required | Default | Description                                         |
+| -------- | ---------------- | -------- | ------- | --------------------------------------------------- |
+| `id`     | `string \| null` | optional | —       | Id the provider assigned to this entry.             |
+| `format` | `string \| null` | optional | —       | Deprecated on the wire; still sent back unchanged.  |
+| `index`  | `number`         | optional | —       | Position of this entry within the reply's reasoning. |
+
+| `type`                         | Extra fields                                                                                                                              |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `"reasoning.text"`             | `text?: string \| null`, `signature?: string \| null` — raw reasoning text with an optional provider signature.                          |
+| `"reasoning.summary"`          | `summary: string` — a short summary of the reasoning.                                                                                     |
+| `"reasoning.encrypted"`        | `data: string` — encrypted reasoning the provider needs back verbatim.                                                                    |
+| `"reasoning.server_tool_call"` | `tool_name: string`, `arguments: string`, `result: string`, `tool_call_id?: string \| null`, plus any other keys — a server-side tool call made during reasoning. |
+
+```ts
+const detail: ReasoningDetail = { type: "reasoning.summary", summary: "Checked the units." };
+```
+
+## `Annotation`
+
+Any annotation on an assistant `Message` (`annotations`): a `UrlCitationAnnotation`, `FileAnnotation` or `WebSearchCitationAnnotation`. Discriminate on `type`. `Annotation` is a package-root export; the three variant interfaces are folder exports only (`src/types/index.ts`, and `UrlCitationAnnotation` also from `src/openrouter/index.ts`).
+
+```ts
+type Annotation = UrlCitationAnnotation | FileAnnotation | WebSearchCitationAnnotation;
+```
+
+### `UrlCitationAnnotation`
+
+URL citation populated by OpenRouter when a server tool (e.g. web search) returns sources.
+
+| Field                      | Type             | Required | Default | Description                                                            |
+| -------------------------- | ---------------- | -------- | ------- | ---------------------------------------------------------------------- |
+| `type`                     | `"url_citation"` | required | —       | Discriminator.                                                         |
+| `url_citation.url`         | `string`         | required | —       | Absolute URL of the cited source.                                      |
+| `url_citation.title`       | `string`         | required | —       | Page title as found by the search backend.                             |
+| `url_citation.start_index` | `number`         | required | —       | Inclusive start index of the cited span within the assistant content.  |
+| `url_citation.end_index`   | `number`         | required | —       | Exclusive end index of the cited span within the assistant content.    |
+| `url_citation.content`     | `string`         | optional | —       | Snippet from the source.                                               |
+| `url_citation.uncited`     | `true`           | optional | —       | Set when the source was found but not cited in the reply.              |
+
+### `FileAnnotation`
+
+Parsed-file record. Sending it back on a later turn lets OpenRouter skip re-parsing the file.
+
+| Field          | Type                                                                                    | Required | Default | Description                                   |
+| -------------- | --------------------------------------------------------------------------------------- | -------- | ------- | --------------------------------------------- |
+| `type`         | `"file"`                                                                                | required | —       | Discriminator.                                |
+| `file.hash`    | `string`                                                                                | required | —       | Content hash OpenRouter uses to recognize the file. |
+| `file.name`    | `string`                                                                                | optional | —       | Original file name.                           |
+| `file.content` | `Array<{ type: "text"; text: string } \| { type: "image_url"; image_url: { url: string } }>` | required | —       | Parsed content.                               |
+
+### `WebSearchCitationAnnotation`
+
+Web-search citation from providers that run their own search.
+
+| Field                                  | Type                    | Required | Default | Description                                         |
+| -------------------------------------- | ----------------------- | -------- | ------- | --------------------------------------------------- |
+| `type`                                 | `"web_search_citation"` | required | —       | Discriminator.                                      |
+| `web_search_citation.url`              | `string`                | required | —       | Absolute URL of the cited source.                   |
+| `web_search_citation.title`            | `string \| null`        | required | —       | Page title, or `null` when the provider gave none.  |
+| `web_search_citation.cited_text`       | `string`                | optional | —       | Text the provider quoted from the source.           |
+| `web_search_citation.encrypted_index`  | `string`                | optional | —       | Opaque index the provider needs back verbatim.      |
+
+```ts
+for (const ann of message.annotations ?? []) {
+  if (ann.type === "url_citation") {
+    console.log(ann.url_citation.title, "→", ann.url_citation.url);
+  }
+}
 ```
 
 ## `Usage`

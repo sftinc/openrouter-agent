@@ -100,8 +100,27 @@ export type Message =
    *   present, the host must respond with one `tool` message per call before
    *   the next assistant turn.
    * @property name - Optional participant name forwarded to the provider.
+   * @property reasoning - Optional plain-text reasoning the model produced
+   *   before its reply. Comes from the model; send it back as stored.
+   * @property reasoning_details - Optional structured reasoning entries
+   *   ({@link ReasoningDetail}). Comes from the model; send them back
+   *   unchanged on later turns.
+   * @property refusal - Optional refusal message when the model declined to
+   *   answer. Comes from the model; send it back as stored.
+   * @property annotations - Optional citations and file records
+   *   ({@link Annotation}) attached to the reply. Comes from the model; send
+   *   them back as stored.
    */
-  | { role: "assistant"; content: string | null; tool_calls?: ToolCall[]; name?: string }
+  | {
+      role: "assistant";
+      content: string | null;
+      tool_calls?: ToolCall[];
+      name?: string;
+      reasoning?: string | null;
+      reasoning_details?: ReasoningDetail[];
+      refusal?: string | null;
+      annotations?: Annotation[];
+    }
   /**
    * Tool message — the result of executing a previously requested tool call.
    *
@@ -124,6 +143,11 @@ export type Message =
  * - `"image_url"` — an image referenced by URL (or data URI). The optional
  *   `detail` field follows OpenAI's vision conventions (e.g. `"low"`,
  *   `"high"`, `"auto"`); providers that don't recognize it ignore it.
+ * - `"file"` — a file, given inline as `file_data` (URL or base64 data URI) or
+ *   by a provider `file_id`, with an optional `filename`.
+ * - `"input_audio"` — base64 audio with its `format` (e.g. `"wav"`, `"mp3"`).
+ * - `"video_url"` — a video referenced by URL (or data URI). The optional
+ *   `processing` field is `"agentic"` or `"static"`; other strings pass through.
  *
  * Used as the array form of `Message.content` for `role: "user"` turns.
  *
@@ -154,7 +178,33 @@ export type ContentPart =
    * @property image_url.detail - Optional resolution hint (e.g. `"low"`,
    *   `"high"`, `"auto"`). Provider-dependent; ignored when unsupported.
    */
-  | { type: "image_url"; image_url: { url: string; detail?: string } };
+  | { type: "image_url"; image_url: { url: string; detail?: string } }
+  /**
+   * A file in a multimodal user message.
+   *
+   * @property type - Discriminator. Always `"file"`.
+   * @property file.filename - Optional file name; helps the provider pick a parser.
+   * @property file.file_data - Optional URL or base64 `data:` URI holding the file.
+   * @property file.file_id - Optional provider file id, used instead of `file_data`.
+   */
+  | { type: "file"; file: { filename?: string; file_data?: string; file_id?: string } }
+  /**
+   * Audio input in a multimodal user message.
+   *
+   * @property type - Discriminator. Always `"input_audio"`.
+   * @property input_audio.data - Base64-encoded audio bytes.
+   * @property input_audio.format - Audio format, e.g. `"wav"` or `"mp3"`.
+   */
+  | { type: "input_audio"; input_audio: { data: string; format: string } }
+  /**
+   * A video reference in a multimodal user message.
+   *
+   * @property type - Discriminator. Always `"video_url"`.
+   * @property video_url.url - HTTP(S) URL or `data:` URI for the video.
+   * @property video_url.processing - Optional hint: `"agentic"` or `"static"`;
+   *   other strings are passed through.
+   */
+  | { type: "video_url"; video_url: { url: string; processing?: "agentic" | "static" | (string & {}) } };
 
 /**
  * A single tool invocation requested by the assistant.
@@ -198,6 +248,164 @@ export type ToolCall = {
     arguments: string;
   };
 };
+
+type ReasoningDetailBase = {
+  /** Optional id the provider assigned to this entry. */
+  id?: string | null;
+  /** Deprecated on the wire; still sent back unchanged. */
+  format?: string | null;
+  /** Position of this entry within the reply's reasoning. */
+  index?: number;
+};
+
+/**
+ * One structured reasoning entry on an assistant {@link Message}.
+ *
+ * Discriminated union over `type`: `"reasoning.text"`, `"reasoning.summary"`,
+ * `"reasoning.encrypted"` and `"reasoning.server_tool_call"`. Entries come from
+ * the model and must be sent back unchanged on later turns, or providers that
+ * require them (for example Anthropic with tool use) can reject the request.
+ *
+ * @example
+ * ```ts
+ * import type { ReasoningDetail } from "./types";
+ *
+ * const detail: ReasoningDetail = { type: "reasoning.summary", summary: "Checked the units." };
+ * ```
+ *
+ * @see {@link Message}
+ */
+export type ReasoningDetail =
+  /** Raw reasoning text, with an optional provider signature. */
+  | (ReasoningDetailBase & { type: "reasoning.text"; text?: string | null; signature?: string | null })
+  /** A short summary of the reasoning. */
+  | (ReasoningDetailBase & { type: "reasoning.summary"; summary: string })
+  /** Encrypted reasoning the provider needs back verbatim. */
+  | (ReasoningDetailBase & { type: "reasoning.encrypted"; data: string })
+  /** A server-side tool call made during reasoning, with its result. */
+  | (ReasoningDetailBase & {
+      type: "reasoning.server_tool_call";
+      tool_name: string;
+      arguments: string;
+      result: string;
+      tool_call_id?: string | null;
+      [key: string]: unknown;
+    });
+
+/**
+ * URL citation attached to an assistant message. Populated by OpenRouter when
+ * a server tool (e.g. web search) returns sources, normalized across providers.
+ *
+ * @example
+ * ```ts
+ * import type { UrlCitationAnnotation } from "./types";
+ *
+ * const a: UrlCitationAnnotation = {
+ *   type: "url_citation",
+ *   url_citation: { url: "https://example.com", title: "Example", start_index: 0, end_index: 7 },
+ * };
+ * ```
+ *
+ * @see {@link Annotation}
+ */
+export interface UrlCitationAnnotation {
+  /** Discriminator. Always `"url_citation"`. */
+  type: "url_citation";
+  /** Citation payload. */
+  url_citation: {
+    /** Absolute URL of the cited source. */
+    url: string;
+    /** Page title as found by the search backend. */
+    title: string;
+    /** Inclusive start index of the cited span within the assistant content. */
+    start_index: number;
+    /** Exclusive end index of the cited span within the assistant content. */
+    end_index: number;
+    /** Optional snippet from the source. */
+    content?: string;
+    /** `true` when the source was found but not cited in the reply. */
+    uncited?: true;
+  };
+}
+
+/**
+ * Parsed-file record attached to an assistant message. Sending it back on a
+ * later turn lets OpenRouter skip re-parsing the file.
+ *
+ * @example
+ * ```ts
+ * import type { FileAnnotation } from "./types";
+ *
+ * const a: FileAnnotation = {
+ *   type: "file",
+ *   file: { hash: "abc123", name: "a.pdf", content: [{ type: "text", text: "Page one" }] },
+ * };
+ * ```
+ *
+ * @see {@link Annotation}
+ */
+export interface FileAnnotation {
+  /** Discriminator. Always `"file"`. */
+  type: "file";
+  /** Parsed file payload. */
+  file: {
+    /** Content hash OpenRouter uses to recognize the file. */
+    hash: string;
+    /** Optional original file name. */
+    name?: string;
+    /** Parsed content: text and image parts. */
+    content: Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }>;
+  };
+}
+
+/**
+ * Web-search citation attached to an assistant message by providers that run
+ * their own search.
+ *
+ * @example
+ * ```ts
+ * import type { WebSearchCitationAnnotation } from "./types";
+ *
+ * const a: WebSearchCitationAnnotation = {
+ *   type: "web_search_citation",
+ *   web_search_citation: { url: "https://example.com", title: null },
+ * };
+ * ```
+ *
+ * @see {@link Annotation}
+ */
+export interface WebSearchCitationAnnotation {
+  /** Discriminator. Always `"web_search_citation"`. */
+  type: "web_search_citation";
+  /** Citation payload. */
+  web_search_citation: {
+    /** Absolute URL of the cited source. */
+    url: string;
+    /** Page title, or `null` when the provider gave none. */
+    title: string | null;
+    /** Optional text the provider quoted from the source. */
+    cited_text?: string;
+    /** Optional opaque index the provider needs back verbatim. */
+    encrypted_index?: string;
+  };
+}
+
+/**
+ * Any annotation on an assistant {@link Message}: a {@link UrlCitationAnnotation},
+ * {@link FileAnnotation} or {@link WebSearchCitationAnnotation}. Discriminate on
+ * `type`.
+ *
+ * @example
+ * ```ts
+ * import type { Annotation } from "./types";
+ *
+ * const urls = (annotations: Annotation[]) =>
+ *   annotations.flatMap((a) => (a.type === "url_citation" ? [a.url_citation.url] : []));
+ * ```
+ *
+ * @see {@link Message}
+ */
+export type Annotation = UrlCitationAnnotation | FileAnnotation | WebSearchCitationAnnotation;
 
 /**
  * Cumulative token and cost accounting for a single agent run.

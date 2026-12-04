@@ -1040,37 +1040,13 @@ See also: `OpenRouterError` (the thrown form).
 
 ## `Annotation`
 
-Open union of message-level annotations. Currently only `UrlCitationAnnotation` is defined. Source: `src/openrouter/types.ts:280`.
-
-```ts
-type Annotation = UrlCitationAnnotation;
-```
+See [`Annotation`](./types.md#annotation).
 
 ---
 
 ## `UrlCitationAnnotation`
 
-URL citation attached to an assistant message — populated by OpenRouter when a server tool (e.g. `WebSearchServerTool`) returns sources. Source: `src/openrouter/types.ts:258-274`.
-
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `type` | `"url_citation"` | yes | — | Discriminator. |
-| `url_citation.url` | `string` | yes | — | Absolute URL of the cited source. |
-| `url_citation.title` | `string` | yes | — | Human-readable page title as discovered by the search backend. |
-| `url_citation.content` | `string` | no | — | Optional snippet/extract from the source. |
-| `url_citation.start_index` | `number` | no | — | Inclusive start index of the citation span within the assistant content. |
-| `url_citation.end_index` | `number` | no | — | Exclusive end index of the citation span within the assistant content. |
-
-### Example
-
-```ts
-const choice = res.choices[0]!;
-for (const ann of choice.message.annotations ?? []) {
-  if (ann.type === "url_citation") {
-    console.log(ann.url_citation.title, "→", ann.url_citation.url);
-  }
-}
-```
+See [`UrlCitationAnnotation`](./types.md#urlcitationannotation).
 
 ---
 
@@ -1249,10 +1225,10 @@ The following symbols live in `src/openrouter/` but are **not** re-exported from
 | `getOpenRouterClient` | `src/openrouter/default.ts:68-70` | Folder-exported, **not** package-exported | Internal accessor used by the `Agent` constructor to read the project-singleton client (returns `undefined` if none registered). External consumers should not rely on it. |
 | `parseSseStream` | `src/openrouter/sse.ts:47-93` | Folder-exported, **not** package-exported | Low-level SSE parser used by `client.chat.completeStream`. Yields the JSON-parsed payload of each non-empty `data:` frame; terminates on the `[DONE]` sentinel. Exported from the folder so callers that want to consume an OpenRouter SSE stream directly can do so without going through the client. |
 | `FunctionTool` / `DatetimeServerTool` / `WebSearchServerTool` (types) | `src/openrouter/types.ts` | Folder-exported, **not** package-exported | The three variants of `OpenRouterTool`. Use `OpenRouterTool` from the package root and discriminate on `type`. |
-| `NonStreamingChoice` / `StreamingChoice` / `CompletionChunk` / `ToolCallDelta` / `ErrorResponse` / `Annotation` / `UrlCitationAnnotation` | `src/openrouter/types.ts` | Folder-exported, **not** package-exported | Wire-shape detail types. Useful when consuming raw `OpenRouterClient` responses or building an SSE consumer; not needed for the high-level `Agent` API. |
+| `NonStreamingChoice` / `StreamingChoice` / `CompletionChunk` / `ToolCallDelta` / `ErrorResponse` | `src/openrouter/types.ts` | Folder-exported, **not** package-exported | Wire-shape detail types. Useful when consuming raw `OpenRouterClient` responses or building an SSE consumer; not needed for the high-level `Agent` API. |
 | `assembleCompletionsResponse` | `src/openrouter/client.ts:417-509` | **Not exported** | Folds streaming chunks into a single `CompletionsResponse` for `OPENROUTER_DEBUG` logging only; not on any export path. |
 | `BASE_URL` | `src/openrouter/client.ts:122` | **Not exported** | Module-private constant `"https://openrouter.ai/api/v1"`. |
 | `projectClient` | `src/openrouter/default.ts:23` | **Not exported** | Module-scope singleton holder. Mutated by `setOpenRouterClient`, read by `getOpenRouterClient`. |
 | `findFrameSeparator` / `extractData` | `src/openrouter/sse.ts:107-142` | **Not exported** | Helpers used by `parseSseStream`. |
 
-> **Note on type re-exports:** several wire-shape types (`NonStreamingChoice`, `StreamingChoice`, `CompletionChunk`, `ToolCallDelta`, `ErrorResponse`, `Annotation`, `UrlCitationAnnotation`, `FunctionTool`, `DatetimeServerTool`, `WebSearchServerTool`) are exported from `src/openrouter/index.ts` but **not** from `src/index.ts`. If you need them in application code, the recommended path is to discriminate on the public union types (`OpenRouterTool`, `Annotation`) or — at your own risk — deep-import from the package's internal path. A future minor version may promote some of these to the public root.
+> **Note on type re-exports:** several wire-shape types (`NonStreamingChoice`, `StreamingChoice`, `CompletionChunk`, `ToolCallDelta`, `ErrorResponse`, `UrlCitationAnnotation`, `FunctionTool`, `DatetimeServerTool`, `WebSearchServerTool`) are exported from `src/openrouter/index.ts` but **not** from `src/index.ts`. If you need them in application code, the recommended path is to discriminate on the public union types (`OpenRouterTool`; `Annotation` is a root export from `src/types`) or — at your own risk — deep-import from the package's internal path. A future minor version may promote some of these to the public root.

@@ -331,6 +331,10 @@ export type {
  *   (text, image, etc.) used inside multimodal `content` arrays.
  * - {@link ToolCall} — the wire shape of a model-emitted tool invocation
  *   (id, type, function name + JSON-string arguments).
+ * - {@link ReasoningDetail} — a structured reasoning entry on an assistant
+ *   message; send entries back unchanged on later turns.
+ * - {@link Annotation} — a citation or parsed-file record on an assistant
+ *   message (`url_citation`, `file` or `web_search_citation`).
  * - {@link Usage} — token and cost totals returned by OpenRouter; the loop
  *   accumulates these across every completion in a run.
  * - {@link Result} — the final value returned from `Agent.run()`:
@@ -346,6 +350,8 @@ export type {
   Message,
   ContentPart,
   ToolCall,
+  ReasoningDetail,
+  Annotation,
   Usage,
   Result,
   UsageLogSource,

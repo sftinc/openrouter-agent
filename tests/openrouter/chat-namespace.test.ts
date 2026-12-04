@@ -207,6 +207,19 @@ describe.each([true, false])("complete() with a mid-stream error ([DONE] sent: %
     expect(res.choices[0]!.message.content).toBe("par");
     expect(res.choices[0]!.error).toEqual({ code: 502, message: "Unknown error from provider" });
   });
+
+  test("a user message with a file part reaches the body unchanged", async () => {
+    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream([
+      { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop", native_finish_reason: "stop" }] } as any,
+    ]), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    const content = [
+      { type: "text", text: "summarize" },
+      { type: "file", file: { filename: "a.pdf", file_data: "data:application/pdf;base64,QUJD" } },
+    ];
+    await new ChatNamespace(new Transport({ apiKey: "sk-test" })).complete({ messages: [{ role: "user", content: content as any }] });
+    const body = JSON.parse((globalThis.fetch as any).mock.calls[0][1].body);
+    expect(body.messages[0].content).toEqual(content);
+  });
 });
 
 describe("ChatNamespace.completeStream", () => {

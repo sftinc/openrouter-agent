@@ -20,8 +20,8 @@
 import { Transport, type RequestOptions } from "./transport.js";
 import { parseSseStream } from "./sse.js";
 import { StreamTruncatedError } from "./errors.js";
+import type { Annotation } from "../types/index.js";
 import type {
-	Annotation,
 	CompletionChunk,
 	CompletionsRequest,
 	CompletionsResponse,

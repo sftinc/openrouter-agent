@@ -18,9 +18,8 @@ export type {
 	CompletionChunk,
 	ToolCallDelta,
 	ErrorResponse,
-	Annotation,
-	UrlCitationAnnotation,
 } from "./types.js";
+export type { Annotation, UrlCitationAnnotation } from "../types/index.js";
 
 export { OpenRouterClient, OpenRouterError } from "./client.js";
 export type {

@@ -19,7 +19,7 @@ Node.js + TypeScript. An agent wrapper around OpenRouter, published as `@sftinc/
 
 Two `src/` folders have no file of their own:
 
-- `src/types/` — conversation and result shapes (`Message`, `Usage`, `Result`). It imports nothing. The final text on a `Result` is `content`.
+- `src/types/` — conversation and result shapes (`Message`, `Usage`, `Result`, `Annotation`, `ReasoningDetail`). It imports nothing. The final text on a `Result` is `content`.
 - `src/lib/` — internal helpers used by the loop. Only `flattenUsageLog` is exported from the package root.
 
 Only `docs/api/` is tracked under `docs/`; the rest (`docs/openrouter/` included) is gitignored and local.

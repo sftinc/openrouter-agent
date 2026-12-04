@@ -14,7 +14,7 @@
  * registry on the agent).
  */
 
-import type { Message, ToolCall, Usage } from '../types/index.js'
+import type { Annotation, Message, ToolCall, Usage } from '../types/index.js'
 
 /**
  * User-facing configuration mirroring OpenRouter's chat completions
@@ -255,35 +255,6 @@ export interface WebSearchServerTool {
  * ({@link DatetimeServerTool}, {@link WebSearchServerTool}).
  */
 export type OpenRouterTool = FunctionTool | DatetimeServerTool | WebSearchServerTool
-
-/**
- * URL citation annotation attached to an assistant message. Populated by
- * OpenRouter when a server tool (e.g. {@link WebSearchServerTool}) returns
- * sources, normalized across providers.
- */
-export interface UrlCitationAnnotation {
-	/** Discriminator: literal `"url_citation"`. */
-	type: 'url_citation'
-	/** Citation payload. */
-	url_citation: {
-		/** Absolute URL of the cited source. */
-		url: string
-		/** Human-readable page title as discovered by the search backend. */
-		title: string
-		/** Optional snippet/extract from the source. */
-		content?: string
-		/** Inclusive start index of the citation span within the assistant content. */
-		start_index?: number
-		/** Exclusive end index of the citation span within the assistant content. */
-		end_index?: number
-	}
-}
-
-/**
- * Any message-level annotation. Currently only {@link UrlCitationAnnotation}
- * is defined; the union is open for future annotation types.
- */
-export type Annotation = UrlCitationAnnotation
 
 /**
  * Non-streaming choice shape from OpenRouter — one entry per

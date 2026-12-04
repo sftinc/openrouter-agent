@@ -3,7 +3,8 @@
  *
  * Re-exports the core conversation type definitions used across the
  * sft-agent codebase: the {@link Message} discriminated union and its
- * supporting shapes ({@link ContentPart}, {@link ToolCall}), the cumulative
+ * supporting shapes ({@link ContentPart}, {@link ToolCall},
+ * {@link ReasoningDetail}, {@link Annotation}), the cumulative
  * {@link Usage} accounting record, and the agent-run {@link Result}. Also
  * re-exports the runtime arrays {@link MESSAGE_ROLES} / {@link STOP_REASONS}
  * and their derived literal-union aliases {@link MessageRole} /
@@ -25,6 +26,11 @@ export type {
   Message,
   ContentPart,
   ToolCall,
+  ReasoningDetail,
+  Annotation,
+  UrlCitationAnnotation,
+  FileAnnotation,
+  WebSearchCitationAnnotation,
   Usage,
   Result,
   UsageLogSource,
