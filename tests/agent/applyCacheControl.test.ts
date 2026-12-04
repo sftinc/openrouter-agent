@@ -53,9 +53,7 @@ describe("applyCacheControl", () => {
     const result = applyCacheControl(messages, undefined, { systemPrompt: true });
     expect(result.messages[0]).toEqual({
       role: "system",
-      content: [
-        { type: "text", text: "you are helpful", cache_control: { type: "ephemeral" } },
-      ],
+      content: [{ type: "text", text: "you are helpful", cache_control: { type: "ephemeral" } }],
     });
     expect(result.messages[1]).toEqual({ role: "user", content: "hi" });
   });
@@ -78,11 +76,9 @@ describe("applyCacheControl", () => {
   test("systemPrompt: { type: 'ephemeral' } object form produces the same wire shape as `true`", () => {
     const messages: Message[] = [{ role: "system", content: "sys" }];
     const byTrue = applyCacheControl(messages, undefined, { systemPrompt: true });
-    const byObject = applyCacheControl(
-      messages,
-      undefined,
-      { systemPrompt: { type: "ephemeral" } }
-    );
+    const byObject = applyCacheControl(messages, undefined, {
+      systemPrompt: { type: "ephemeral" },
+    });
     expect(byObject.messages).toEqual(byTrue.messages);
   });
 
@@ -141,9 +137,7 @@ describe("applyCacheControl", () => {
     });
     expect(result.messages[0]).toEqual({
       role: "system",
-      content: [
-        { type: "text", text: "sys", cache_control: { type: "ephemeral" } },
-      ],
+      content: [{ type: "text", text: "sys", cache_control: { type: "ephemeral" } }],
     });
     expect((result.tools as any[])[2]).toEqual({
       ...sampleTools[2],

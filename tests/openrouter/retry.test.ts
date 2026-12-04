@@ -1,5 +1,15 @@
 import { describe, test, expect, vi } from "vitest";
-import { parseRetryAfter, defaultIsRetryable, resolveRetryConfig, computeBackoffDelay, abortableSleep, createRetryBudget, withRetry, type RetryBudget, type RetryConfig } from "../../src/openrouter/retry.js";
+import {
+  parseRetryAfter,
+  defaultIsRetryable,
+  resolveRetryConfig,
+  computeBackoffDelay,
+  abortableSleep,
+  createRetryBudget,
+  withRetry,
+  type RetryBudget,
+  type RetryConfig,
+} from "../../src/openrouter/retry.js";
 import { StreamTruncatedError, IdleTimeoutError } from "../../src/openrouter/errors.js";
 import { OpenRouterError } from "../../src/openrouter/index.js";
 
@@ -92,7 +102,9 @@ describe("defaultIsRetryable", () => {
 describe("computeBackoffDelay", () => {
   test("with random near 1 it doubles per attempt and stays under the cap", () => {
     const cfg = resolveRetryConfig({ initialDelayMs: 500, maxDelayMs: 8000 });
-    const delays = [1, 2, 3, 4, 5, 6].map((a) => computeBackoffDelay(a, cfg, undefined, () => 0.999999));
+    const delays = [1, 2, 3, 4, 5, 6].map((a) =>
+      computeBackoffDelay(a, cfg, undefined, () => 0.999999),
+    );
     expect(delays).toEqual([499, 999, 1999, 3999, 7999, 7999]);
   });
 });
@@ -102,7 +114,9 @@ describe("abortableSleep", () => {
     vi.useFakeTimers();
     const p = abortableSleep(100);
     let resolved = false;
-    p.then(() => { resolved = true; });
+    p.then(() => {
+      resolved = true;
+    });
     await vi.advanceTimersByTimeAsync(99);
     expect(resolved).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
@@ -126,7 +140,9 @@ describe("abortableSleep", () => {
 
   test("zero delay still yields a microtask", async () => {
     let synchronous = true;
-    const p = abortableSleep(0).then(() => { synchronous = false; });
+    const p = abortableSleep(0).then(() => {
+      synchronous = false;
+    });
     expect(synchronous).toBe(true);
     await p;
     expect(synchronous).toBe(false);
@@ -158,7 +174,7 @@ describe("withRetry", () => {
         config: cfg,
         onRetry: (info) => events.push({ attempt: info.attempt, delayMs: info.delayMs }),
         random: () => 0,
-      }
+      },
     );
     expect(result).toBe("ok");
     expect(calls).toBe(3);
@@ -173,7 +189,14 @@ describe("withRetry", () => {
     const budget = createRetryBudget(cfg);
     const err = new Error("aborted");
     err.name = "AbortError";
-    await expect(withRetry(async () => { throw err; }, { budget, config: cfg })).rejects.toBe(err);
+    await expect(
+      withRetry(
+        async () => {
+          throw err;
+        },
+        { budget, config: cfg },
+      ),
+    ).rejects.toBe(err);
     expect(budget.remaining).toBe(4); // unchanged: never decremented
   });
 
@@ -182,51 +205,76 @@ describe("withRetry", () => {
     const budget = createRetryBudget(cfg);
     const events: number[] = [];
     await expect(
-      withRetry(async () => { throw new Error("boom"); }, {
-        budget,
-        config: cfg,
-        onRetry: (info) => events.push(info.attempt),
-        random: () => 0,
-      })
+      withRetry(
+        async () => {
+          throw new Error("boom");
+        },
+        {
+          budget,
+          config: cfg,
+          onRetry: (info) => events.push(info.attempt),
+          random: () => 0,
+        },
+      ),
     ).rejects.toThrow("boom");
     expect(events).toEqual([1]);
     expect(budget.remaining).toBe(0);
   });
 
   test("honors Retry-After as a floor on backoff", async () => {
-    const cfg = resolveRetryConfigForTest({ maxAttempts: 2, initialDelayMs: 100, maxDelayMs: 8000 });
+    const cfg = resolveRetryConfigForTest({
+      maxAttempts: 2,
+      initialDelayMs: 100,
+      maxDelayMs: 8000,
+    });
     const budget = createRetryBudget(cfg);
     let delayObserved = -1;
     const err = new OpenRouterError({ code: 429, message: "rate limited", retryAfterMs: 3000 });
     let calls = 0;
     await withRetry(
-      async () => { calls++; if (calls === 1) throw err; return "ok"; },
+      async () => {
+        calls++;
+        if (calls === 1) throw err;
+        return "ok";
+      },
       {
         budget,
         config: cfg,
-        onRetry: (info) => { delayObserved = info.delayMs; },
+        onRetry: (info) => {
+          delayObserved = info.delayMs;
+        },
         random: () => 0,
         sleep: async () => {},
-      }
+      },
     );
     expect(delayObserved).toBe(3000);
   });
 
   test("caps Retry-After at maxDelayMs", async () => {
-    const cfg = resolveRetryConfigForTest({ maxAttempts: 2, initialDelayMs: 100, maxDelayMs: 5000 });
+    const cfg = resolveRetryConfigForTest({
+      maxAttempts: 2,
+      initialDelayMs: 100,
+      maxDelayMs: 5000,
+    });
     const budget = createRetryBudget(cfg);
     let delayObserved = -1;
     const err = new OpenRouterError({ code: 429, message: "rate limited", retryAfterMs: 60_000 });
     let calls = 0;
     await withRetry(
-      async () => { calls++; if (calls === 1) throw err; return "ok"; },
+      async () => {
+        calls++;
+        if (calls === 1) throw err;
+        return "ok";
+      },
       {
         budget,
         config: cfg,
-        onRetry: (info) => { delayObserved = info.delayMs; },
+        onRetry: (info) => {
+          delayObserved = info.delayMs;
+        },
         random: () => 0,
         sleep: async () => {},
-      }
+      },
     );
     expect(delayObserved).toBe(5000);
   });
@@ -238,13 +286,16 @@ describe("withRetry", () => {
     let calls = 0;
     const events: number[] = [];
     const promise = withRetry(
-      async () => { calls++; throw new Error("boom"); },
+      async () => {
+        calls++;
+        throw new Error("boom");
+      },
       {
         budget,
         config: cfg,
         signal: ctrl.signal,
         onRetry: (info) => events.push(info.attempt),
-      }
+      },
     );
     await Promise.resolve();
     await Promise.resolve();

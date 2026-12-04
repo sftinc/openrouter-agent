@@ -1,0 +1,7 @@
+dist/
+coverage/
+tmp/
+.claude/
+.superpowers/
+CHANGELOG.md
+package-lock.json

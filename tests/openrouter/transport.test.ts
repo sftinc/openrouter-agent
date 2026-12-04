@@ -45,7 +45,10 @@ describe("Transport", () => {
 
   test("fetchWithRetry POSTs to BASE_URL + path and returns the response on 2xx", async () => {
     const t = new Transport({ apiKey: "sk-test" });
-    const fakeRes = new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } });
+    const fakeRes = new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
     (globalThis.fetch as any).mockResolvedValueOnce(fakeRes);
 
     const res = await t.fetchWithRetry("/chat/completions", {
@@ -73,7 +76,9 @@ describe("Transport", () => {
       .mockResolvedValueOnce(makeRes())
       .mockResolvedValueOnce(makeRes());
 
-    const err = await t.fetchWithRetry("/chat/completions", { method: "POST", body: "{}" }).catch((e: unknown) => e);
+    const err = await t
+      .fetchWithRetry("/chat/completions", { method: "POST", body: "{}" })
+      .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(OpenRouterError);
     expect(err).toMatchObject({
       code: 429,
@@ -90,7 +95,9 @@ describe("Transport", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     (globalThis.fetch as any)
       .mockResolvedValueOnce(new Response("bad gateway", { status: 502 }))
-      .mockResolvedValueOnce(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
+      .mockResolvedValueOnce(
+        new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }),
+      );
     const t = new Transport({ apiKey: "sk-test", retry: { initialDelayMs: 0, maxDelayMs: 0 } });
     await t.fetchWithRetry("/chat/completions", { method: "POST", body: "{}" });
     expect(err).not.toHaveBeenCalled();

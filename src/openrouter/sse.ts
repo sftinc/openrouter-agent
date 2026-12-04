@@ -64,7 +64,7 @@ export interface ParseSseStreamOptions {
  */
 export async function* parseSseStream(
   body: ReadableStream<Uint8Array>,
-  options: ParseSseStreamOptions = {}
+  options: ParseSseStreamOptions = {},
 ): AsyncGenerator<unknown, void, void> {
   const reader = body.getReader();
   const decoder = new TextDecoder("utf-8");
@@ -74,9 +74,10 @@ export async function* parseSseStream(
   try {
     while (true) {
       const readPromise = reader.read();
-      const { value, done } = idleTimeoutMs != null
-        ? await raceIdleTimeout(readPromise, idleTimeoutMs)
-        : await readPromise;
+      const { value, done } =
+        idleTimeoutMs != null
+          ? await raceIdleTimeout(readPromise, idleTimeoutMs)
+          : await readPromise;
       if (value) buffer += decoder.decode(value, { stream: true });
       if (done) buffer += decoder.decode();
 
@@ -188,10 +189,12 @@ async function raceIdleTimeout<T>(readPromise: Promise<T>, idleMs: number): Prom
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timerPromise = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
-      reject(new IdleTimeoutError({
-        message: `SSE idle timeout after ${idleMs}ms`,
-        idleMs,
-      }));
+      reject(
+        new IdleTimeoutError({
+          message: `SSE idle timeout after ${idleMs}ms`,
+          idleMs,
+        }),
+      );
     }, idleMs);
   });
   try {

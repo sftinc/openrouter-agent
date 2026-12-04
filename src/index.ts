@@ -245,7 +245,12 @@ export { INNER_RESULT_KEY } from "./types/index.js";
  * - {@link AgentRun} — the handle returned from `agent.run`; satisfies both
  *   `PromiseLike<Result>` and `AsyncIterable<AgentEvent>`.
  */
-export type { AgentConfig, AgentRunOptions, CacheConfig, CacheControlInput } from "./agent/index.js";
+export type {
+  AgentConfig,
+  AgentRunOptions,
+  CacheConfig,
+  CacheControlInput,
+} from "./agent/index.js";
 /**
  * Session layer.
  *
@@ -261,10 +266,7 @@ export type { AgentConfig, AgentRunOptions, CacheConfig, CacheControlInput } fro
  *   in a `try/catch` rather than wrapping the `await`. Surface this as HTTP
  *   409 from your server.
  */
-export {
-  InMemorySessionStore,
-  SessionBusyError,
-} from "./session/index.js";
+export { InMemorySessionStore, SessionBusyError } from "./session/index.js";
 /**
  * Session type surface.
  *
@@ -313,7 +315,19 @@ export type { SessionStore, SessionRecord, InMemorySessionStoreOptions } from ".
  *   {@link pipeEventsToNodeResponse} / {@link eventsToWebResponse} when
  *   you need custom request handling.
  */
-export { defaultDisplay, displayOf, consumeAgentEvents, streamText, serializeEvent, serializeEventsAsNDJSON, readEventStream, pipeEventsToNodeResponse, eventsToWebResponse, handleAgentRun, handleAgentRunWebResponse } from "./helpers/index.js";
+export {
+  defaultDisplay,
+  displayOf,
+  consumeAgentEvents,
+  streamText,
+  serializeEvent,
+  serializeEventsAsNDJSON,
+  readEventStream,
+  pipeEventsToNodeResponse,
+  eventsToWebResponse,
+  handleAgentRun,
+  handleAgentRunWebResponse,
+} from "./helpers/index.js";
 export type { AgentEventHandlers } from "./helpers/index.js";
 export type { NodeResponseLike, ResponseAdapterOptions } from "./helpers/index.js";
 export type { HandleAgentRunOptions, HandleAgentRunNodeOptions } from "./helpers/index.js";
@@ -336,12 +350,7 @@ export type { HandleAgentRunOptions, HandleAgentRunNodeOptions } from "./helpers
  *   internally to push events into the stream (also exposed to tools via
  *   `deps.emit`).
  */
-export type {
-  AgentDisplayHooks,
-  AgentEvent,
-  EventDisplay,
-  EventEmit,
-} from "./agent/index.js";
+export type { AgentDisplayHooks, AgentEvent, EventDisplay, EventEmit } from "./agent/index.js";
 /**
  * Conversation primitives and run result.
  *

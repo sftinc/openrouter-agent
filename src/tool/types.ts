@@ -10,7 +10,16 @@
  * @module tool/types
  */
 import type { Message, ToolCall, Usage } from "../types/index.js";
-import type { Annotation, EmbedRequest, EmbedResponse, LLMConfig, OpenRouterClient, OpenRouterTool, TranscriptionRequest, TranscriptionResponse } from "../openrouter/index.js";
+import type {
+  Annotation,
+  EmbedRequest,
+  EmbedResponse,
+  LLMConfig,
+  OpenRouterClient,
+  OpenRouterTool,
+  TranscriptionRequest,
+  TranscriptionResponse,
+} from "../openrouter/index.js";
 import type { AgentEvent } from "../agent/index.js";
 
 /**
@@ -90,7 +99,7 @@ export interface ToolDeps {
    */
   complete: (
     messages: Message[],
-    options?: { client?: LLMConfig; tools?: OpenRouterTool[] }
+    options?: { client?: LLMConfig; tools?: OpenRouterTool[] },
   ) => Promise<{
     content: string | null;
     usage: Usage;

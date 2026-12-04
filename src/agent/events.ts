@@ -328,9 +328,7 @@ export function defaultDisplay(event: AgentEvent): EventDisplay {
       const seconds = Math.max(1, Math.round(event.elapsedMs / 1000));
       const errored = event.result.stopReason === "error";
       return {
-        title: errored
-          ? `Completed with errors in ${seconds}s`
-          : `Completed in ${seconds}s`,
+        title: errored ? `Completed with errors in ${seconds}s` : `Completed in ${seconds}s`,
       };
     }
     case "message:delta":

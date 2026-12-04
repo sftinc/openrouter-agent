@@ -4,7 +4,10 @@ import { Tool } from "../../src/tool/Tool.js";
 import type { ToolDeps } from "../../src/tool/types.js";
 
 const noopDeps: ToolDeps = {
-  complete: async () => ({ content: null, usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }),
+  complete: async () => ({
+    content: null,
+    usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+  }),
   embed: async () => {
     throw new Error("not implemented");
   },
@@ -15,11 +18,24 @@ const noopDeps: ToolDeps = {
 
 describe("Tool", () => {
   test("throws at construction when the schema has no JSON Schema form", () => {
-    expect(() => new Tool({ name: "when", description: "d", inputSchema: z.object({ when: z.date() }), execute: async () => "x" })).toThrow();
+    expect(
+      () =>
+        new Tool({
+          name: "when",
+          description: "d",
+          inputSchema: z.object({ when: z.date() }),
+          execute: async () => "x",
+        }),
+    ).toThrow();
   });
 
   test("toOpenRouterTool returns the object built at construction", () => {
-    const t = new Tool({ name: "t", description: "d", inputSchema: z.object({ a: z.string() }), execute: async () => "" });
+    const t = new Tool({
+      name: "t",
+      description: "d",
+      inputSchema: z.object({ a: z.string() }),
+      execute: async () => "",
+    });
     expect(t.toOpenRouterTool()).toBe(t.toOpenRouterTool());
   });
 
@@ -67,8 +83,12 @@ describe("Tool", () => {
 
   describe("toOpenRouterTool schema", () => {
     const params = (inputSchema: z.ZodType) =>
-      new Tool({ name: "t", description: "d", inputSchema, execute: async () => "" }).toOpenRouterTool().function
-        .parameters as any;
+      new Tool({
+        name: "t",
+        description: "d",
+        inputSchema,
+        execute: async () => "",
+      }).toOpenRouterTool().function.parameters as any;
 
     test("leaves .default() fields out of required", () => {
       const p = params(z.object({ city: z.string(), units: z.enum(["c", "f"]).default("c") }));
@@ -77,7 +97,9 @@ describe("Tool", () => {
     });
 
     test("keeps catchall and loose additionalProperties", () => {
-      expect(params(z.object({ a: z.string() }).catchall(z.number())).additionalProperties).toEqual({ type: "number" });
+      expect(params(z.object({ a: z.string() }).catchall(z.number())).additionalProperties).toEqual(
+        { type: "number" },
+      );
       expect(params(z.looseObject({ a: z.string() })).additionalProperties).toEqual({});
     });
 

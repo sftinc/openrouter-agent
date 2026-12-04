@@ -6,17 +6,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Node.js + TypeScript. An agent wrapper around OpenRouter, published as `@sftinc/openrouter-agent`. OpenRouter's OpenAPI spec (`https://openrouter.ai/openapi.json`) and its docs are the source of truth for wire shapes. For offline work, save it with `curl -sS --create-dirs -o docs/openrouter/openapi.json https://openrouter.ai/openapi.json` (gitignored) and refresh it before relying on it. The user-facing API reference lives in `docs/api/` — keep it in sync with the SDK surface when changing exports, signatures, or behavior, and link only to tracked files and public URLs from there.
 
-| Directory | What it is |
-| --- | --- |
-| `src/agent/` | `Agent`, the `AgentRun` handle, the run loop, the event union, prompt-cache transform |
-| `src/openrouter/` | HTTP client, SSE parsing, retry, wire types, default-client registry |
-| `src/tool/` | `Tool` class and the types a tool's `execute` works with |
-| `src/session/` | `SessionStore` contract, the in-memory store, `SessionBusyError` |
-| `src/helpers/` | Event display and consumption, NDJSON codec, Node and Web HTTP adapters |
-| `tests/` | Vitest suite and the fake-OpenRouter fixtures |
-| `examples/` | Runnable demos, published with the package |
-| `docs/api/` | User-facing API reference, published with the package |
-| `scripts/` | `check-doc-snippets.mjs`, the doc-sample typecheck run by `npm run typecheck` |
+| Directory         | What it is                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------- |
+| `src/agent/`      | `Agent`, the `AgentRun` handle, the run loop, the event union, prompt-cache transform |
+| `src/openrouter/` | HTTP client, SSE parsing, retry, wire types, default-client registry                  |
+| `src/tool/`       | `Tool` class and the types a tool's `execute` works with                              |
+| `src/session/`    | `SessionStore` contract, the in-memory store, `SessionBusyError`                      |
+| `src/helpers/`    | Event display and consumption, NDJSON codec, Node and Web HTTP adapters               |
+| `tests/`          | Vitest suite and the fake-OpenRouter fixtures                                         |
+| `examples/`       | Runnable demos, published with the package                                            |
+| `docs/api/`       | User-facing API reference, published with the package                                 |
+| `scripts/`        | `check-doc-snippets.mjs`, the doc-sample typecheck run by `npm run typecheck`         |
 
 Two `src/` folders have no file of their own:
 

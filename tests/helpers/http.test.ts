@@ -17,24 +17,29 @@ function makeMockRes() {
   return {
     writes,
     closeListeners,
-    get head() { return head; },
-    get writableEnded() { return writableEnded; },
-    writeHead(status: number, headers: Record<string, string>) { head = { status, headers }; },
+    get head() {
+      return head;
+    },
+    get writableEnded() {
+      return writableEnded;
+    },
+    writeHead(status: number, headers: Record<string, string>) {
+      head = { status, headers };
+    },
     write(chunk: string | Uint8Array): boolean {
       writes.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
       return true;
     },
-    end() { writableEnded = true; },
+    end() {
+      writableEnded = true;
+    },
     on(event: "close", listener: () => void) {
       if (event === "close") closeListeners.push(listener);
     },
   };
 }
 
-function fakeAgent(opts: {
-  events?: AgentEvent[];
-  throwSync?: unknown;
-}): Agent {
+function fakeAgent(opts: { events?: AgentEvent[]; throwSync?: unknown }): Agent {
   const agent = new Agent({ name: "fake", description: "fake" });
   // Replace `run` with a stub. AgentRun is async-iterable + has .result, but
   // for these tests we only need the async iterator path that
@@ -125,12 +130,22 @@ describe("handleAgentRun", () => {
     const agent = new Agent({ name: "fake", description: "fake" });
     const res = makeMockRes();
     let signal: AbortSignal | undefined;
-    const run = vi.spyOn(agent, "run").mockImplementation(((_input: unknown, opts?: { signal?: AbortSignal }) => {
+    const run = vi.spyOn(agent, "run").mockImplementation(((
+      _input: unknown,
+      opts?: { signal?: AbortSignal },
+    ) => {
       signal = opts?.signal;
-      return { async *[Symbol.asyncIterator]() { for (const l of res.closeListeners) l(); } } as never; // only the iterator is used
+      return {
+        async *[Symbol.asyncIterator]() {
+          for (const l of res.closeListeners) l();
+        },
+      } as never; // only the iterator is used
     }) as never);
     await handleAgentRun(agent, "hello", res, { sessionId: "s1" });
-    expect(run).toHaveBeenCalledWith("hello", expect.objectContaining({ sessionId: "s1", signal: expect.any(AbortSignal) }));
+    expect(run).toHaveBeenCalledWith(
+      "hello",
+      expect.objectContaining({ sessionId: "s1", signal: expect.any(AbortSignal) }),
+    );
     expect(signal?.aborted).toBe(true);
   });
 });
@@ -168,13 +183,19 @@ describe("handleAgentRunWebResponse", () => {
   test("handleAgentRunWebResponse passes input, sessionId and a signal that aborts when the body is cancelled", async () => {
     const agent = new Agent({ name: "fake", description: "fake" });
     let signal: AbortSignal | undefined;
-    const run = vi.spyOn(agent, "run").mockImplementation(((_input: unknown, opts?: { signal?: AbortSignal }) => {
+    const run = vi.spyOn(agent, "run").mockImplementation(((
+      _input: unknown,
+      opts?: { signal?: AbortSignal },
+    ) => {
       signal = opts?.signal;
       return { async *[Symbol.asyncIterator]() {} } as never; // only the iterator is used
     }) as never);
     const response = await handleAgentRunWebResponse(agent, "hello", { sessionId: "s1" });
     await response.body!.cancel();
-    expect(run).toHaveBeenCalledWith("hello", expect.objectContaining({ sessionId: "s1", signal: expect.any(AbortSignal) }));
+    expect(run).toHaveBeenCalledWith(
+      "hello",
+      expect.objectContaining({ sessionId: "s1", signal: expect.any(AbortSignal) }),
+    );
     expect(signal?.aborted).toBe(true);
   });
 });

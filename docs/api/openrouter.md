@@ -49,16 +49,16 @@ All examples below assume that import path. Internal callers inside this repo im
 
 The `OpenRouterClient` surface is now organized into per-endpoint namespaces. There is no top-level `model`, `embedModel`, `temperature`, or other `LLMConfig` field on the client; every default lives under the namespace that consumes it. The hardcoded `DEFAULT_MODEL` constant has been removed — each namespace falls back to its own per-endpoint default model.
 
-| Before | After |
-| --- | --- |
-| `client.complete(...)` | `client.chat.complete(...)` |
-| `client.completeStream(...)` | `client.chat.completeStream(...)` |
-| `client.embed(...)` | `client.embeddings.create(...)` |
-| _(new)_ | `client.audio.transcriptions.create(...)` |
-| `new OpenRouterClient({ model, temperature, max_completion_tokens })` | `new OpenRouterClient({ chat: { model, temperature, max_completion_tokens } })` |
-| `new OpenRouterClient({ embedModel })` | `new OpenRouterClient({ embeddings: { model } })` |
-| `import { DEFAULT_MODEL } from "@sftinc/openrouter-agent"` | _(removed; per-namespace fallbacks)_ |
-| `client.llmDefaults` | `client.chat.defaults` (also `client.embeddings.defaults`, `client.audio.transcriptions.defaults`) |
+| Before                                                                | After                                                                                              |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `client.complete(...)`                                                | `client.chat.complete(...)`                                                                        |
+| `client.completeStream(...)`                                          | `client.chat.completeStream(...)`                                                                  |
+| `client.embed(...)`                                                   | `client.embeddings.create(...)`                                                                    |
+| _(new)_                                                               | `client.audio.transcriptions.create(...)`                                                          |
+| `new OpenRouterClient({ model, temperature, max_completion_tokens })` | `new OpenRouterClient({ chat: { model, temperature, max_completion_tokens } })`                    |
+| `new OpenRouterClient({ embedModel })`                                | `new OpenRouterClient({ embeddings: { model } })`                                                  |
+| `import { DEFAULT_MODEL } from "@sftinc/openrouter-agent"`            | _(removed; per-namespace fallbacks)_                                                               |
+| `client.llmDefaults`                                                  | `client.chat.defaults` (also `client.embeddings.defaults`, `client.audio.transcriptions.defaults`) |
 
 ---
 
@@ -70,7 +70,7 @@ Register the project-wide `OpenRouterClient`. Every `Agent` run without its own 
 
 ```ts
 function setOpenRouterClient(
-  clientOrOptions: OpenRouterClient | OpenRouterClientOptions
+  clientOrOptions: OpenRouterClient | OpenRouterClientOptions,
 ): OpenRouterClient;
 ```
 
@@ -78,9 +78,9 @@ Source: `src/openrouter/default.ts`.
 
 ### Parameters
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `clientOrOptions` | `OpenRouterClient \| OpenRouterClientOptions` | yes | — | Either a pre-built client (used as-is) or an options object that will be passed to `new OpenRouterClient(...)`. The branch is chosen via `instanceof OpenRouterClient`. |
+| Name              | Type                                          | Required | Default | Description                                                                                                                                                             |
+| ----------------- | --------------------------------------------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `clientOrOptions` | `OpenRouterClient \| OpenRouterClientOptions` | yes      | —       | Either a pre-built client (used as-is) or an options object that will be passed to `new OpenRouterClient(...)`. The branch is chosen via `instanceof OpenRouterClient`. |
 
 ### Return value
 
@@ -143,12 +143,12 @@ class ChatNamespace {
 
   complete(
     request: CompletionsRequest,
-    signalOrOptions?: AbortSignal | RequestOptions
+    signalOrOptions?: AbortSignal | RequestOptions,
   ): Promise<CompletionsResponse>;
 
   completeStream(
     request: CompletionsRequest,
-    signalOrOptions?: AbortSignal | RequestOptions
+    signalOrOptions?: AbortSignal | RequestOptions,
   ): AsyncGenerator<CompletionChunk, void, void>;
 }
 
@@ -157,7 +157,7 @@ class EmbeddingsNamespace {
 
   create(
     request: EmbedRequest,
-    signalOrOptions?: AbortSignal | RequestOptions
+    signalOrOptions?: AbortSignal | RequestOptions,
   ): Promise<EmbedResponse>;
 }
 
@@ -166,7 +166,7 @@ class TranscriptionsNamespace {
 
   create(
     request: TranscriptionRequest,
-    signalOrOptions?: AbortSignal | RequestOptions
+    signalOrOptions?: AbortSignal | RequestOptions,
   ): Promise<TranscriptionResponse>;
 }
 ```
@@ -175,20 +175,20 @@ Source: `src/openrouter/client.ts`, `src/openrouter/chat.ts`, `src/openrouter/em
 
 ### Constructor parameters
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `options` | `OpenRouterClientOptions` | no | `{}` | Transport options (`apiKey`, `referer`, `title`, `retry`) plus per-namespace defaults (`chat`, `embeddings`, `audio.transcriptions`). See the `OpenRouterClientOptions` section below for field-by-field docs. |
+| Name      | Type                      | Required | Default | Description                                                                                                                                                                                                    |
+| --------- | ------------------------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options` | `OpenRouterClientOptions` | no       | `{}`    | Transport options (`apiKey`, `referer`, `title`, `retry`) plus per-namespace defaults (`chat`, `embeddings`, `audio.transcriptions`). See the `OpenRouterClientOptions` section below for field-by-field docs. |
 
 The constructor builds a single private `Transport` from `{ apiKey, referer, title, retry }` and hands it to each namespace along with that namespace's defaults. If `apiKey` is absent it falls back to `process.env.OPENROUTER_API_KEY`; if neither is set the `Transport` constructor throws.
 
 ### Properties
 
-| Name | Type | Description |
-| --- | --- | --- |
-| `chat` | `ChatNamespace` | Chat completions. |
-| `embeddings` | `EmbeddingsNamespace` | Embeddings. |
-| `audio` | `AudioNamespace` | `audio.transcriptions`. |
-| `retry` | `Required<RetryConfig>` (readonly) | The resolved retry policy: `options.retry` with every unset field filled from the defaults (`maxAttempts: 3`, `initialDelayMs: 500`, `maxDelayMs: 8000`, `idleTimeoutMs: 60_000`, `isRetryable: defaultIsRetryable`). The transport retries connections with it, and an `Agent` run on this client starts from it: the agent's `retry`, then the run's, are merged on top, field by field. |
+| Name         | Type                               | Description                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `chat`       | `ChatNamespace`                    | Chat completions.                                                                                                                                                                                                                                                                                                                                                                          |
+| `embeddings` | `EmbeddingsNamespace`              | Embeddings.                                                                                                                                                                                                                                                                                                                                                                                |
+| `audio`      | `AudioNamespace`                   | `audio.transcriptions`.                                                                                                                                                                                                                                                                                                                                                                    |
+| `retry`      | `Required<RetryConfig>` (readonly) | The resolved retry policy: `options.retry` with every unset field filled from the defaults (`maxAttempts: 3`, `initialDelayMs: 500`, `maxDelayMs: 8000`, `idleTimeoutMs: 60_000`, `isRetryable: defaultIsRetryable`). The transport retries connections with it, and an `Agent` run on this client starts from it: the agent's `retry`, then the run's, are merged on top, field by field. |
 
 The constructor also emits `console.warn` advisories when:
 
@@ -211,9 +211,9 @@ const client = new OpenRouterClient({
   embeddings: { model: "openai/text-embedding-3-small" },
   audio: { transcriptions: { model: "openai/gpt-transcribe" } },
 });
-console.log(client.chat.defaults);                  // { model: "openai/gpt-6.1-terra", temperature: 0.5 }
-console.log(client.embeddings.defaults);            // { model: "openai/text-embedding-3-small" }
-console.log(client.audio.transcriptions.defaults);  // { model: "openai/gpt-transcribe" }
+console.log(client.chat.defaults); // { model: "openai/gpt-6.1-terra", temperature: 0.5 }
+console.log(client.embeddings.defaults); // { model: "openai/text-embedding-3-small" }
+console.log(client.audio.transcriptions.defaults); // { model: "openai/gpt-transcribe" }
 ```
 
 The agent loop reads `client.chat.defaults` to know which `LLMConfig` fields the client will already supply.
@@ -224,10 +224,10 @@ Drains `chat.completeStream` and assembles a single `CompletionsResponse`. The w
 
 #### Parameters
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `request` | `CompletionsRequest` | yes | — | The completion request body. `messages` is required; everything else may be omitted to inherit defaults. |
-| `signalOrOptions` | `AbortSignal \| RequestOptions` | no | `undefined` | Cancellation/options. Bare `AbortSignal` form is supported for back-compat; the object form lets you share a `RetryBudget` and override `RetryConfig` per call. |
+| Name              | Type                            | Required | Default     | Description                                                                                                                                                     |
+| ----------------- | ------------------------------- | -------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `request`         | `CompletionsRequest`            | yes      | —           | The completion request body. `messages` is required; everything else may be omitted to inherit defaults.                                                        |
+| `signalOrOptions` | `AbortSignal \| RequestOptions` | no       | `undefined` | Cancellation/options. Bare `AbortSignal` form is supported for back-compat; the object form lets you share a `RetryBudget` and override `RetryConfig` per call. |
 
 #### Body precedence (lowest → highest)
 
@@ -286,10 +286,10 @@ POSTs a chat completion with `stream: true` and yields parsed SSE `CompletionChu
 
 #### Parameters
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `request` | `CompletionsRequest` | yes | — | The completion request body. `messages` is required. |
-| `signalOrOptions` | `AbortSignal \| RequestOptions` | no | `undefined` | Cancellation/options. Bare `AbortSignal` form is supported for back-compat; the object form lets you share a `RetryBudget` and override `RetryConfig` per call. |
+| Name              | Type                            | Required | Default     | Description                                                                                                                                                     |
+| ----------------- | ------------------------------- | -------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `request`         | `CompletionsRequest`            | yes      | —           | The completion request body. `messages` is required.                                                                                                            |
+| `signalOrOptions` | `AbortSignal \| RequestOptions` | no       | `undefined` | Cancellation/options. Bare `AbortSignal` form is supported for back-compat; the object form lets you share a `RetryBudget` and override `RetryConfig` per call. |
 
 #### Body precedence (lowest → highest)
 
@@ -344,10 +344,10 @@ POSTs a non-streaming embeddings request to `${BASE_URL}/embeddings` and resolve
 
 #### Parameters
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `request` | `EmbedRequest` | yes | — | The embed request body. `input` is required. Every request field is sent, including ones the type does not name. `model` falls back to `EmbeddingsDefaults.model`, then to `"openai/text-embedding-3-small"`; `dimensions`, `encoding_format`, `input_type`, `user` and `provider` each fall back to the same field of `EmbeddingsDefaults`. A field set to `undefined` is not sent. |
-| `signalOrOptions` | `AbortSignal \| RequestOptions` | no | `undefined` | Cancellation/options. Bare `AbortSignal` is supported for back-compat. |
+| Name              | Type                            | Required | Default     | Description                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------- | ------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request`         | `EmbedRequest`                  | yes      | —           | The embed request body. `input` is required. Every request field is sent, including ones the type does not name. `model` falls back to `EmbeddingsDefaults.model`, then to `"openai/text-embedding-3-small"`; `dimensions`, `encoding_format`, `input_type`, `user` and `provider` each fall back to the same field of `EmbeddingsDefaults`. A field set to `undefined` is not sent. |
+| `signalOrOptions` | `AbortSignal \| RequestOptions` | no       | `undefined` | Cancellation/options. Bare `AbortSignal` is supported for back-compat.                                                                                                                                                                                                                                                                                                               |
 
 #### Model precedence (lowest → highest)
 
@@ -398,10 +398,10 @@ POSTs a transcription request to `${BASE_URL}/audio/transcriptions` and resolves
 
 #### Parameters
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `request` | `TranscriptionRequest` | yes | — | The transcription request body. Every field is sent as given. `input_audio` is required (`{ data: <base64>, format }` or `{ url }`). `model`, `language`, `temperature` and `provider` fall back to `TranscriptionsDefaults`; `model` then to `"openai/gpt-transcribe"`. |
-| `signalOrOptions` | `AbortSignal \| RequestOptions` | no | `undefined` | Cancellation/options. Bare `AbortSignal` is supported for back-compat. |
+| Name              | Type                            | Required | Default     | Description                                                                                                                                                                                                                                                              |
+| ----------------- | ------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request`         | `TranscriptionRequest`          | yes      | —           | The transcription request body. Every field is sent as given. `input_audio` is required (`{ data: <base64>, format }` or `{ url }`). `model`, `language`, `temperature` and `provider` fall back to `TranscriptionsDefaults`; `model` then to `"openai/gpt-transcribe"`. |
+| `signalOrOptions` | `AbortSignal \| RequestOptions` | no       | `undefined` | Cancellation/options. Bare `AbortSignal` is supported for back-compat.                                                                                                                                                                                                   |
 
 #### Model precedence (lowest → highest)
 
@@ -476,22 +476,22 @@ Source: `src/openrouter/errors.ts`. The `retryAfterMs` field is parsed from the 
 
 ### Constructor parameters
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `params.code` | `number` | yes | — | HTTP status code that triggered the error. |
-| `params.message` | `string` | yes | — | Human-readable message; becomes `Error.message`. The client prefers `body.error.message` from the response when available, falling back to `"HTTP {status}"` (extracted in `src/openrouter/transport.ts`, `Transport`). |
-| `params.body` | `unknown` | no | `undefined` | Parsed JSON body of the error response, or `undefined` if the body was not JSON. |
-| `params.metadata` | `Record<string, unknown>` | no | `undefined` | Provider-specific extra detail, extracted from `body.error.metadata`. |
-| `params.retryAfterMs` | `number` | no | `undefined` | Parsed `Retry-After` response header in milliseconds. Used as a lower bound for retry backoff. |
+| Name                  | Type                      | Required | Default     | Description                                                                                                                                                                                                             |
+| --------------------- | ------------------------- | -------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `params.code`         | `number`                  | yes      | —           | HTTP status code that triggered the error.                                                                                                                                                                              |
+| `params.message`      | `string`                  | yes      | —           | Human-readable message; becomes `Error.message`. The client prefers `body.error.message` from the response when available, falling back to `"HTTP {status}"` (extracted in `src/openrouter/transport.ts`, `Transport`). |
+| `params.body`         | `unknown`                 | no       | `undefined` | Parsed JSON body of the error response, or `undefined` if the body was not JSON.                                                                                                                                        |
+| `params.metadata`     | `Record<string, unknown>` | no       | `undefined` | Provider-specific extra detail, extracted from `body.error.metadata`.                                                                                                                                                   |
+| `params.retryAfterMs` | `number`                  | no       | `undefined` | Parsed `Retry-After` response header in milliseconds. Used as a lower bound for retry backoff.                                                                                                                          |
 
 ### Common codes
 
-| Code | Meaning |
-| --- | --- |
-| `401` | Missing or invalid API key. |
-| `402` | Out of credits. |
+| Code  | Meaning                                           |
+| ----- | ------------------------------------------------- |
+| `401` | Missing or invalid API key.                       |
+| `402` | Out of credits.                                   |
 | `429` | Rate limited; inspect `metadata` for retry hints. |
-| `503` | Upstream provider unavailable. |
+| `503` | Upstream provider unavailable.                    |
 
 ### Example
 
@@ -518,15 +518,15 @@ Constructor argument for `OpenRouterClient`. Top-level fields are transport-shar
 
 ### Fields
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `apiKey` | `string` | no | `process.env.OPENROUTER_API_KEY` | OpenRouter API key. The `Transport` constructor throws if neither this nor the env var is set. |
-| `referer` | `string` | no | `undefined` | Referer URL, sent as the `HTTP-Referer` header for OpenRouter rankings/attribution. |
-| `title` | `string` | no | `undefined` | Human-readable site/app name, sent as the `X-OpenRouter-Title` header. OpenRouter ignores it unless `referer` is also set; the constructor warns on mismatched configurations (including localhost referers without a title). |
-| `retry` | `RetryConfig` | no | built-in defaults | Retry policy shared across all namespaces. See [Retry surface](#retry-surface). |
-| `chat` | `LLMConfig` | no | `{}` | Per-call defaults for `client.chat.complete` / `client.chat.completeStream`. Every `LLMConfig` field (`model`, `temperature`, `max_completion_tokens`, `top_p`, `reasoning`, `response_format`, …) is valid here. Falls back to `"openai/gpt-6.1-terra"` when `model` is omitted at every layer. |
-| `embeddings` | `EmbeddingsDefaults` | no | `{}` | Per-call defaults for `client.embeddings.create`. Falls back to `"openai/text-embedding-3-small"` when `model` is omitted at every layer. |
-| `audio` | `{ transcriptions?: TranscriptionsDefaults }` | no | `{}` | Container for audio sub-namespace defaults. `audio.transcriptions` falls back to `"openai/gpt-transcribe"` when `model` is omitted at every layer. |
+| Field        | Type                                          | Required | Default                          | Description                                                                                                                                                                                                                                                                                      |
+| ------------ | --------------------------------------------- | -------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apiKey`     | `string`                                      | no       | `process.env.OPENROUTER_API_KEY` | OpenRouter API key. The `Transport` constructor throws if neither this nor the env var is set.                                                                                                                                                                                                   |
+| `referer`    | `string`                                      | no       | `undefined`                      | Referer URL, sent as the `HTTP-Referer` header for OpenRouter rankings/attribution.                                                                                                                                                                                                              |
+| `title`      | `string`                                      | no       | `undefined`                      | Human-readable site/app name, sent as the `X-OpenRouter-Title` header. OpenRouter ignores it unless `referer` is also set; the constructor warns on mismatched configurations (including localhost referers without a title).                                                                    |
+| `retry`      | `RetryConfig`                                 | no       | built-in defaults                | Retry policy shared across all namespaces. See [Retry surface](#retry-surface).                                                                                                                                                                                                                  |
+| `chat`       | `LLMConfig`                                   | no       | `{}`                             | Per-call defaults for `client.chat.complete` / `client.chat.completeStream`. Every `LLMConfig` field (`model`, `temperature`, `max_completion_tokens`, `top_p`, `reasoning`, `response_format`, …) is valid here. Falls back to `"openai/gpt-6.1-terra"` when `model` is omitted at every layer. |
+| `embeddings` | `EmbeddingsDefaults`                          | no       | `{}`                             | Per-call defaults for `client.embeddings.create`. Falls back to `"openai/text-embedding-3-small"` when `model` is omitted at every layer.                                                                                                                                                        |
+| `audio`      | `{ transcriptions?: TranscriptionsDefaults }` | no       | `{}`                             | Container for audio sub-namespace defaults. `audio.transcriptions` falls back to `"openai/gpt-transcribe"` when `model` is omitted at every layer.                                                                                                                                               |
 
 ### Example
 
@@ -563,34 +563,34 @@ The canonical "knobs" shape — every wire-body field except `messages` and `too
 
 ### Fields
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `model` | `string` | no | `"openai/gpt-6.1-terra"` | Chat model slug. Falls back through every layer (request → namespace defaults → hardcoded fallback `"openai/gpt-6.1-terra"`). |
-| `max_completion_tokens` | `number` | no | provider default | Hard cap on completion tokens, reasoning tokens included. |
-| `temperature` | `number` | no | provider default (typically `1.0`) | Sampling temperature, range `[0, 2]`. Higher = more random. |
-| `top_p` | `number` | no | provider default (typically `1.0`) | Nucleus sampling cutoff, range `(0, 1]`. |
-| `top_k` | `number` | no | provider default | Top-k cutoff. Silently ignored on OpenAI models. |
-| `min_p` | `number` | no | provider default | Minimum token-probability cutoff. Not supported on OpenAI models. |
-| `top_a` | `number` | no | provider default | Alternative top-k/top-p hybrid. Not supported on OpenAI models. |
-| `frequency_penalty` | `number` | no | `0` | Per-token-frequency penalty, range `[-2, 2]`. Positive discourages repetition. |
-| `presence_penalty` | `number` | no | `0` | Per-token-presence penalty, range `[-2, 2]`. Positive discourages already-seen tokens. |
-| `repetition_penalty` | `number` | no | `1.0` | Multiplicative repetition penalty, range `(0, 2]`. Above `1.0` discourages repetition. |
-| `seed` | `number` | no | none | RNG seed for deterministic sampling. Provider support is best-effort. |
-| `stop` | `string \| string[]` | no | none | Stop string(s). The first match terminates the response and is excluded from output. |
-| `logit_bias` | `Record<number, number>` | no | none | Per-token-id bias map; values in `[-100, 100]` added to logits pre-softmax. |
-| `top_logprobs` | `number` | no | none | If set, return top-N alternative tokens per position. Max `20`. |
-| `parallel_tool_calls` | `boolean` | no | provider default | Whether the model may emit several tool calls in one response. |
-| `session_id` | `string` | no | none | Sent to OpenRouter as its sticky-routing key: requests that share it go to the same provider, which helps prompt-cache hits. An `Agent` run sends its `sessionId` (at most 256 characters) or its `runId` unless a `client` layer or the client's chat defaults set it. |
-| `cache_control` | `CacheControl` | no | none | Top-level automatic prompt caching for the whole request. Provider support varies. See [`cache` and prompt caching](./agent.md#cache-and-prompt-caching). |
-| `response_format` | `{ type: "text" } \| { type: "json_object" } \| { type: "python" } \| { type: "grammar"; grammar: string } \| { type: "json_schema"; json_schema: { name: string; description?: string; strict?: boolean; schema: object } }` | no | none | Force structured output. `json_object` is loose; `json_schema` validates against a JSON Schema with optional `strict` mode; `grammar` and `python` are for providers that support them. |
-| `tool_choice` | `"none" \| "auto" \| "required" \| { type: "function"; function: { name: string } } \| { type: \`openrouter:${string}\` }` | no | `"auto"` when tools are present | How the model picks a tool. `"none"` disables tool-calling for this turn; `"required"` forces some tool call; the function object forces a specific function; the `openrouter:` form selects a server tool. Some models reject a forced choice with a 400. |
-| `prediction` | `{ type: "content"; content: string \| { type: "text"; text: string }[] } \| null` | no | none | Expected response prefix (predicted outputs) for latency optimization. `null` clears it. Ignored where unsupported. |
-| `reasoning` | `{ effort?: "max" \| "xhigh" \| "high" \| "medium" \| "low" \| "minimal" \| "none" \| string \| null; max_tokens?: number \| null; enabled?: boolean; exclude?: boolean; summary?: "auto" \| "concise" \| "detailed" \| string \| null; context?: "auto" \| "all_turns" \| "current_turn" \| string \| null; mode?: "standard" \| "pro" \| string \| null }` | no | enabled on capable models | Reasoning controls. `effort` is a budget knob and OpenRouter maps an unsupported level to the nearest supported one. `max_tokens` caps reasoning tokens. `enabled: false` disables reasoning; some models reject that with a 400. `exclude: true` keeps the reasoning out of the response. `summary`, `context` and `mode` choose the summary detail, which turns' reasoning the model sees again, and standard or pro mode. |
-| `user` | `string` | no | none | Stable end-user identifier for OpenRouter attribution and abuse monitoring. |
-| `models` | `string[]` | no | none | Fallback models tried in order when a request fails; nothing else is needed. |
-| `provider` | `Record<string, unknown>` | no | none | Provider-routing constraints. Common keys: `allow_fallbacks`, `require_parameters`, `data_collection`, `order`, `sort`. Pass-through so future keys do not require a type bump. |
-| `plugins` | `Array<{ id: string; [key: string]: unknown }>` | no | none | Plugin pipeline. Each entry has a required `id` plus plugin-specific fields. `response-healing` never applies here because this client always streams. For web search use the `openrouter:web_search` server tool, not a plugin. |
-| `debug` | `{ echo_upstream_body?: boolean }` | no | none | Debug flags. `echo_upstream_body: true` makes OpenRouter echo back the transformed upstream request body for inspection. |
+| Field                   | Type                                                                                                                                                                                                                                                                                                                                                         | Required | Default                            | Description                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`                 | `string`                                                                                                                                                                                                                                                                                                                                                     | no       | `"openai/gpt-6.1-terra"`           | Chat model slug. Falls back through every layer (request → namespace defaults → hardcoded fallback `"openai/gpt-6.1-terra"`).                                                                                                                                                                                                                                                                                                |
+| `max_completion_tokens` | `number`                                                                                                                                                                                                                                                                                                                                                     | no       | provider default                   | Hard cap on completion tokens, reasoning tokens included.                                                                                                                                                                                                                                                                                                                                                                    |
+| `temperature`           | `number`                                                                                                                                                                                                                                                                                                                                                     | no       | provider default (typically `1.0`) | Sampling temperature, range `[0, 2]`. Higher = more random.                                                                                                                                                                                                                                                                                                                                                                  |
+| `top_p`                 | `number`                                                                                                                                                                                                                                                                                                                                                     | no       | provider default (typically `1.0`) | Nucleus sampling cutoff, range `(0, 1]`.                                                                                                                                                                                                                                                                                                                                                                                     |
+| `top_k`                 | `number`                                                                                                                                                                                                                                                                                                                                                     | no       | provider default                   | Top-k cutoff. Silently ignored on OpenAI models.                                                                                                                                                                                                                                                                                                                                                                             |
+| `min_p`                 | `number`                                                                                                                                                                                                                                                                                                                                                     | no       | provider default                   | Minimum token-probability cutoff. Not supported on OpenAI models.                                                                                                                                                                                                                                                                                                                                                            |
+| `top_a`                 | `number`                                                                                                                                                                                                                                                                                                                                                     | no       | provider default                   | Alternative top-k/top-p hybrid. Not supported on OpenAI models.                                                                                                                                                                                                                                                                                                                                                              |
+| `frequency_penalty`     | `number`                                                                                                                                                                                                                                                                                                                                                     | no       | `0`                                | Per-token-frequency penalty, range `[-2, 2]`. Positive discourages repetition.                                                                                                                                                                                                                                                                                                                                               |
+| `presence_penalty`      | `number`                                                                                                                                                                                                                                                                                                                                                     | no       | `0`                                | Per-token-presence penalty, range `[-2, 2]`. Positive discourages already-seen tokens.                                                                                                                                                                                                                                                                                                                                       |
+| `repetition_penalty`    | `number`                                                                                                                                                                                                                                                                                                                                                     | no       | `1.0`                              | Multiplicative repetition penalty, range `(0, 2]`. Above `1.0` discourages repetition.                                                                                                                                                                                                                                                                                                                                       |
+| `seed`                  | `number`                                                                                                                                                                                                                                                                                                                                                     | no       | none                               | RNG seed for deterministic sampling. Provider support is best-effort.                                                                                                                                                                                                                                                                                                                                                        |
+| `stop`                  | `string \| string[]`                                                                                                                                                                                                                                                                                                                                         | no       | none                               | Stop string(s). The first match terminates the response and is excluded from output.                                                                                                                                                                                                                                                                                                                                         |
+| `logit_bias`            | `Record<number, number>`                                                                                                                                                                                                                                                                                                                                     | no       | none                               | Per-token-id bias map; values in `[-100, 100]` added to logits pre-softmax.                                                                                                                                                                                                                                                                                                                                                  |
+| `top_logprobs`          | `number`                                                                                                                                                                                                                                                                                                                                                     | no       | none                               | If set, return top-N alternative tokens per position. Max `20`.                                                                                                                                                                                                                                                                                                                                                              |
+| `parallel_tool_calls`   | `boolean`                                                                                                                                                                                                                                                                                                                                                    | no       | provider default                   | Whether the model may emit several tool calls in one response.                                                                                                                                                                                                                                                                                                                                                               |
+| `session_id`            | `string`                                                                                                                                                                                                                                                                                                                                                     | no       | none                               | Sent to OpenRouter as its sticky-routing key: requests that share it go to the same provider, which helps prompt-cache hits. An `Agent` run sends its `sessionId` (at most 256 characters) or its `runId` unless a `client` layer or the client's chat defaults set it.                                                                                                                                                      |
+| `cache_control`         | `CacheControl`                                                                                                                                                                                                                                                                                                                                               | no       | none                               | Top-level automatic prompt caching for the whole request. Provider support varies. See [`cache` and prompt caching](./agent.md#cache-and-prompt-caching).                                                                                                                                                                                                                                                                    |
+| `response_format`       | `{ type: "text" } \| { type: "json_object" } \| { type: "python" } \| { type: "grammar"; grammar: string } \| { type: "json_schema"; json_schema: { name: string; description?: string; strict?: boolean; schema: object } }`                                                                                                                                | no       | none                               | Force structured output. `json_object` is loose; `json_schema` validates against a JSON Schema with optional `strict` mode; `grammar` and `python` are for providers that support them.                                                                                                                                                                                                                                      |
+| `tool_choice`           | `"none" \| "auto" \| "required" \| { type: "function"; function: { name: string } } \| { type: \`openrouter:${string}\` }`                                                                                                                                                                                                                                   | no       | `"auto"` when tools are present    | How the model picks a tool. `"none"` disables tool-calling for this turn; `"required"` forces some tool call; the function object forces a specific function; the `openrouter:` form selects a server tool. Some models reject a forced choice with a 400.                                                                                                                                                                   |
+| `prediction`            | `{ type: "content"; content: string \| { type: "text"; text: string }[] } \| null`                                                                                                                                                                                                                                                                           | no       | none                               | Expected response prefix (predicted outputs) for latency optimization. `null` clears it. Ignored where unsupported.                                                                                                                                                                                                                                                                                                          |
+| `reasoning`             | `{ effort?: "max" \| "xhigh" \| "high" \| "medium" \| "low" \| "minimal" \| "none" \| string \| null; max_tokens?: number \| null; enabled?: boolean; exclude?: boolean; summary?: "auto" \| "concise" \| "detailed" \| string \| null; context?: "auto" \| "all_turns" \| "current_turn" \| string \| null; mode?: "standard" \| "pro" \| string \| null }` | no       | enabled on capable models          | Reasoning controls. `effort` is a budget knob and OpenRouter maps an unsupported level to the nearest supported one. `max_tokens` caps reasoning tokens. `enabled: false` disables reasoning; some models reject that with a 400. `exclude: true` keeps the reasoning out of the response. `summary`, `context` and `mode` choose the summary detail, which turns' reasoning the model sees again, and standard or pro mode. |
+| `user`                  | `string`                                                                                                                                                                                                                                                                                                                                                     | no       | none                               | Stable end-user identifier for OpenRouter attribution and abuse monitoring.                                                                                                                                                                                                                                                                                                                                                  |
+| `models`                | `string[]`                                                                                                                                                                                                                                                                                                                                                   | no       | none                               | Fallback models tried in order when a request fails; nothing else is needed.                                                                                                                                                                                                                                                                                                                                                 |
+| `provider`              | `Record<string, unknown>`                                                                                                                                                                                                                                                                                                                                    | no       | none                               | Provider-routing constraints. Common keys: `allow_fallbacks`, `require_parameters`, `data_collection`, `order`, `sort`. Pass-through so future keys do not require a type bump.                                                                                                                                                                                                                                              |
+| `plugins`               | `Array<{ id: string; [key: string]: unknown }>`                                                                                                                                                                                                                                                                                                              | no       | none                               | Plugin pipeline. Each entry has a required `id` plus plugin-specific fields. `response-healing` never applies here because this client always streams. For web search use the `openrouter:web_search` server tool, not a plugin.                                                                                                                                                                                             |
+| `debug`                 | `{ echo_upstream_body?: boolean }`                                                                                                                                                                                                                                                                                                                           | no       | none                               | Debug flags. `echo_upstream_body: true` makes OpenRouter echo back the transformed upstream request body for inspection.                                                                                                                                                                                                                                                                                                     |
 
 ### Example
 
@@ -640,21 +640,21 @@ Application code that uses the high-level `Tool` class never builds these by han
 
 ### Variant: `FunctionTool` (client-side function tool)
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `type` | `"function"` | yes | — | Discriminator. |
-| `function.name` | `string` | yes | — | Name the model uses to invoke this tool. Must be unique within a request. Use letters, digits, `_` and `-`, at most 64 characters (`^[A-Za-z0-9_-]{1,64}$`). |
-| `function.description` | `string` | yes | — | Natural-language description shown to the model. |
-| `function.parameters` | `object` | yes | — | JSON Schema (subset) describing arguments. The model emits `arguments` as a JSON string conforming to this schema. |
+| Field                  | Type         | Required | Default | Description                                                                                                                                                  |
+| ---------------------- | ------------ | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `type`                 | `"function"` | yes      | —       | Discriminator.                                                                                                                                               |
+| `function.name`        | `string`     | yes      | —       | Name the model uses to invoke this tool. Must be unique within a request. Use letters, digits, `_` and `-`, at most 64 characters (`^[A-Za-z0-9_-]{1,64}$`). |
+| `function.description` | `string`     | yes      | —       | Natural-language description shown to the model.                                                                                                             |
+| `function.parameters`  | `object`     | yes      | —       | JSON Schema (subset) describing arguments. The model emits `arguments` as a JSON string conforming to this schema.                                           |
 
 ### Variant: `ServerTool` (server-side, OpenRouter-hosted)
 
 OpenRouter runs the tool and sends no `tool_calls` for it, so your code never executes it. The `openrouter:` prefix keeps it apart from a `FunctionTool`. `parameters` is passed through untouched, so any option the tool accepts can be set.
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `type` | `` `openrouter:${string}` `` | yes | — | The tool id, for example `"openrouter:datetime"` or `"openrouter:web_search"`. |
-| `parameters` | `Record<string, unknown>` | no | omitted | Tool configuration, sent to OpenRouter as given. For `openrouter:web_search`, `user_location` is a flat object: `{ type: "approximate", country, city, region, timezone }`. |
+| Field        | Type                         | Required | Default | Description                                                                                                                                                                 |
+| ------------ | ---------------------------- | -------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`       | `` `openrouter:${string}` `` | yes      | —       | The tool id, for example `"openrouter:datetime"` or `"openrouter:web_search"`.                                                                                              |
+| `parameters` | `Record<string, unknown>`    | no       | omitted | Tool configuration, sent to OpenRouter as given. For `openrouter:web_search`, `user_location` is a flat object: `{ type: "approximate", country, city, region, timezone }`. |
 
 ### Example
 
@@ -693,12 +693,12 @@ Body POSTed to `/chat/completions`. Extends `LLMConfig` with the two fields the 
 
 ### Fields
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `messages` | `Message[]` | yes | — | Full conversation history including the current turn. |
-| `tools` | `OpenRouterTool[]` | no | none | Tools available to the model on this turn. |
-| `stream` | `boolean` | no | client-method-controlled | Whether to stream via SSE. Both `client.chat.complete` and `client.chat.completeStream` hardcode `stream: true` upstream; `complete` simply drains the stream and returns one assembled response. Callers normally leave this unset. |
-| …all `LLMConfig` fields | see `LLMConfig` | no | — | Per-call overrides for any LLM knob. |
+| Field                   | Type               | Required | Default                  | Description                                                                                                                                                                                                                          |
+| ----------------------- | ------------------ | -------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `messages`              | `Message[]`        | yes      | —                        | Full conversation history including the current turn.                                                                                                                                                                                |
+| `tools`                 | `OpenRouterTool[]` | no       | none                     | Tools available to the model on this turn.                                                                                                                                                                                           |
+| `stream`                | `boolean`          | no       | client-method-controlled | Whether to stream via SSE. Both `client.chat.complete` and `client.chat.completeStream` hardcode `stream: true` upstream; `complete` simply drains the stream and returns one assembled response. Callers normally leave this unset. |
+| …all `LLMConfig` fields | see `LLMConfig`    | no       | —                        | Per-call overrides for any LLM knob.                                                                                                                                                                                                 |
 
 ### Example
 
@@ -723,32 +723,32 @@ Full non-streaming response from `/chat/completions`. Returned by `client.chat.c
 
 ### Fields
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `id` | `string` | yes | — | Server-assigned generation id. Use to look up the generation in OpenRouter logs. |
-| `choices` | `NonStreamingChoice[]` | yes | — | One entry per `n` (default `n=1`). |
-| `created` | `number` | yes | — | Unix epoch (seconds) when the response was created. |
-| `model` | `string` | yes | — | The model that actually served the request (may differ from the requested slug after fallback). |
-| `object` | `"chat.completion"` | yes | — | Object discriminator. |
-| `system_fingerprint` | `string` | no | — | Provider fingerprint (OpenAI-style). Absent on most non-OpenAI models. |
-| `usage` | `Usage` | no | — | Token usage and (optionally) cost. Populated when the provider reports it. |
-| `provider` | `string` | no | — | Upstream provider that served the response (e.g. `"OpenAI"`, `"Anthropic"`). Forwarded verbatim by OpenRouter. |
-| `error` | `ErrorResponse` | no | — | Top-level error reported during the response (e.g. server-tool failure mid-stream). Distinct from per-choice `NonStreamingChoice.error` — surfaces errors not tied to a specific choice. Latest error wins when multiple chunks report one. |
+| Field                | Type                   | Required | Default | Description                                                                                                                                                                                                                                 |
+| -------------------- | ---------------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                 | `string`               | yes      | —       | Server-assigned generation id. Use to look up the generation in OpenRouter logs.                                                                                                                                                            |
+| `choices`            | `NonStreamingChoice[]` | yes      | —       | One entry per `n` (default `n=1`).                                                                                                                                                                                                          |
+| `created`            | `number`               | yes      | —       | Unix epoch (seconds) when the response was created.                                                                                                                                                                                         |
+| `model`              | `string`               | yes      | —       | The model that actually served the request (may differ from the requested slug after fallback).                                                                                                                                             |
+| `object`             | `"chat.completion"`    | yes      | —       | Object discriminator.                                                                                                                                                                                                                       |
+| `system_fingerprint` | `string`               | no       | —       | Provider fingerprint (OpenAI-style). Absent on most non-OpenAI models.                                                                                                                                                                      |
+| `usage`              | `Usage`                | no       | —       | Token usage and (optionally) cost. Populated when the provider reports it.                                                                                                                                                                  |
+| `provider`           | `string`               | no       | —       | Upstream provider that served the response (e.g. `"OpenAI"`, `"Anthropic"`). Forwarded verbatim by OpenRouter.                                                                                                                              |
+| `error`              | `ErrorResponse`        | no       | —       | Top-level error reported during the response (e.g. server-tool failure mid-stream). Distinct from per-choice `NonStreamingChoice.error` — surfaces errors not tied to a specific choice. Latest error wins when multiple chunks report one. |
 
 ### `NonStreamingChoice`
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `finish_reason` | `string \| null` | yes | — | Normalized finish reason (`"stop"`, `"length"`, `"tool_calls"`, `"content_filter"`, `"error"`, …). |
-| `native_finish_reason` | `string \| null` | yes | — | Provider-specific raw finish reason (unmapped). Useful for debugging. |
-| `message.content` | `string \| null` | yes | — | Free-form text. May be `null` if the turn produced only tool calls. |
-| `message.role` | `string` | yes | — | Producer role — typically `"assistant"`. |
-| `message.tool_calls` | `ToolCall[]` | no | — | Tool calls the model emitted, if any. |
-| `message.reasoning` | `string \| null` | no | — | Plain-text reasoning the model produced before its reply. |
-| `message.reasoning_details` | `ReasoningDetail[]` | no | — | Structured reasoning entries. Send them back unchanged on later turns. |
-| `message.refusal` | `string \| null` | no | — | Refusal message when the model declined to answer. |
-| `message.annotations` | `Annotation[]` | no | — | Annotations such as URL citations from server tools. |
-| `error` | `ErrorResponse` | no | — | Populated when `finish_reason === "error"`. |
+| Field                       | Type                | Required | Default | Description                                                                                        |
+| --------------------------- | ------------------- | -------- | ------- | -------------------------------------------------------------------------------------------------- |
+| `finish_reason`             | `string \| null`    | yes      | —       | Normalized finish reason (`"stop"`, `"length"`, `"tool_calls"`, `"content_filter"`, `"error"`, …). |
+| `native_finish_reason`      | `string \| null`    | yes      | —       | Provider-specific raw finish reason (unmapped). Useful for debugging.                              |
+| `message.content`           | `string \| null`    | yes      | —       | Free-form text. May be `null` if the turn produced only tool calls.                                |
+| `message.role`              | `string`            | yes      | —       | Producer role — typically `"assistant"`.                                                           |
+| `message.tool_calls`        | `ToolCall[]`        | no       | —       | Tool calls the model emitted, if any.                                                              |
+| `message.reasoning`         | `string \| null`    | no       | —       | Plain-text reasoning the model produced before its reply.                                          |
+| `message.reasoning_details` | `ReasoningDetail[]` | no       | —       | Structured reasoning entries. Send them back unchanged on later turns.                             |
+| `message.refusal`           | `string \| null`    | no       | —       | Refusal message when the model declined to answer.                                                 |
+| `message.annotations`       | `Annotation[]`      | no       | —       | Annotations such as URL citations from server tools.                                               |
+| `error`                     | `ErrorResponse`     | no       | —       | Populated when `finish_reason === "error"`.                                                        |
 
 ### Example
 
@@ -768,18 +768,18 @@ Body POSTed to `/embeddings`. Every field is sent as given, and the type has an 
 
 ### Fields
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `model` | `string` | no | `EmbeddingsDefaults.model`, then `"openai/text-embedding-3-small"` | Embedding model id. |
-| `input` | `string \| string[] \| string[][] \| number[] \| number[][] \| Array<{ content: Array<...> }>` | yes | — | What to embed. A string or strings; `string[][]` (each inner array is the chunks of one document); token ids (`number[]`, `number[][]`); or multimodal inputs, each `{ content: [...] }` holding `{ type: "text"; text }`, `{ type: "image_url"; image_url: { url } }`, `{ type: "input_audio"; input_audio: { data; format? } }`, `{ type: "input_video"; input_video: { data; format? } }` or `{ type: "input_file"; input_file: { data; format? } }` parts. Which shapes work depends on the model. |
-| `dimensions` | `number` | no | provider default | Output dimensionality. Rejected by models that do not support it. |
-| `encoding_format` | `"float" \| "base64" \| string` | no | `"float"` | `"base64"` returns each vector as a base64 string. Open enum: other strings are sent unchanged. |
-| `input_type` | `string` | no | none | Provider-specific classification (e.g. Cohere `"search_query"`/`"search_document"`/`"classification"`/`"clustering"`, Voyage `"query"`/`"document"`). Open-typed deliberately. |
-| `user` | `string` | no | none | End-user identifier. OpenRouter uses it; it is never sent to the provider. |
-| `provider` | `Record<string, unknown>` | no | `EmbeddingsDefaults.provider` | Provider routing preferences (`order`, `only`, `ignore`, `allow_fallbacks`, ...). Sent unchanged. |
-| `session_id` | `string` | no | none | Session identifier for grouping requests. Sent unchanged. |
-| `trace` | `Record<string, unknown>` | no | none | Tracing metadata. Sent unchanged. |
-| `[key: string]` | `unknown` | no | — | Any other field is sent unchanged. |
+| Field             | Type                                                                                           | Required | Default                                                            | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------- | ---------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `model`           | `string`                                                                                       | no       | `EmbeddingsDefaults.model`, then `"openai/text-embedding-3-small"` | Embedding model id.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `input`           | `string \| string[] \| string[][] \| number[] \| number[][] \| Array<{ content: Array<...> }>` | yes      | —                                                                  | What to embed. A string or strings; `string[][]` (each inner array is the chunks of one document); token ids (`number[]`, `number[][]`); or multimodal inputs, each `{ content: [...] }` holding `{ type: "text"; text }`, `{ type: "image_url"; image_url: { url } }`, `{ type: "input_audio"; input_audio: { data; format? } }`, `{ type: "input_video"; input_video: { data; format? } }` or `{ type: "input_file"; input_file: { data; format? } }` parts. Which shapes work depends on the model. |
+| `dimensions`      | `number`                                                                                       | no       | provider default                                                   | Output dimensionality. Rejected by models that do not support it.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `encoding_format` | `"float" \| "base64" \| string`                                                                | no       | `"float"`                                                          | `"base64"` returns each vector as a base64 string. Open enum: other strings are sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `input_type`      | `string`                                                                                       | no       | none                                                               | Provider-specific classification (e.g. Cohere `"search_query"`/`"search_document"`/`"classification"`/`"clustering"`, Voyage `"query"`/`"document"`). Open-typed deliberately.                                                                                                                                                                                                                                                                                                                         |
+| `user`            | `string`                                                                                       | no       | none                                                               | End-user identifier. OpenRouter uses it; it is never sent to the provider.                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `provider`        | `Record<string, unknown>`                                                                      | no       | `EmbeddingsDefaults.provider`                                      | Provider routing preferences (`order`, `only`, `ignore`, `allow_fallbacks`, ...). Sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `session_id`      | `string`                                                                                       | no       | none                                                               | Session identifier for grouping requests. Sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `trace`           | `Record<string, unknown>`                                                                      | no       | none                                                               | Tracing metadata. Sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `[key: string]`   | `unknown`                                                                                      | no       | —                                                                  | Any other field is sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ### Example
 
@@ -801,17 +801,17 @@ Parsed response from `client.embeddings.create`. Faithful to the OpenRouter (Ope
 
 ### Fields
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `id` | `string` | yes | — | Server-assigned response id. |
-| `error` | `ErrorResponse` | no | — | Set when the provider answers HTTP 200 with an error body. `embeddings.create` never resolves with it: it throws an `OpenRouterError` built from it. |
-| `object` | `"list"` | yes | — | Object discriminator. |
-| `model` | `string` | yes | — | The model that actually served the request. |
-| `data` | `Array<{ object: "embedding"; index: number; embedding: number[] \| string }>` | yes | — | One entry per input, index-aligned. `embedding` is `number[]` for `encoding_format: "float"` (default), `string` for `"base64"`. Discriminate with `typeof embedding === "string"`. |
-| `usage.prompt_tokens` | `number` | yes | — | Input token count. |
-| `usage.total_tokens` | `number` | yes | — | Same as `prompt_tokens` for embeddings. |
-| `usage.cost` | `number` | no | — | Credit cost. Some providers report it, others omit. |
-| `usage.prompt_tokens_details` | `{ cached_tokens?: number; [key: string]: number \| undefined }` | no | — | Per-modality / cache breakdown. |
+| Field                         | Type                                                                           | Required | Default | Description                                                                                                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------ | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                          | `string`                                                                       | yes      | —       | Server-assigned response id.                                                                                                                                                        |
+| `error`                       | `ErrorResponse`                                                                | no       | —       | Set when the provider answers HTTP 200 with an error body. `embeddings.create` never resolves with it: it throws an `OpenRouterError` built from it.                                |
+| `object`                      | `"list"`                                                                       | yes      | —       | Object discriminator.                                                                                                                                                               |
+| `model`                       | `string`                                                                       | yes      | —       | The model that actually served the request.                                                                                                                                         |
+| `data`                        | `Array<{ object: "embedding"; index: number; embedding: number[] \| string }>` | yes      | —       | One entry per input, index-aligned. `embedding` is `number[]` for `encoding_format: "float"` (default), `string` for `"base64"`. Discriminate with `typeof embedding === "string"`. |
+| `usage.prompt_tokens`         | `number`                                                                       | yes      | —       | Input token count.                                                                                                                                                                  |
+| `usage.total_tokens`          | `number`                                                                       | yes      | —       | Same as `prompt_tokens` for embeddings.                                                                                                                                             |
+| `usage.cost`                  | `number`                                                                       | no       | —       | Credit cost. Some providers report it, others omit.                                                                                                                                 |
+| `usage.prompt_tokens_details` | `{ cached_tokens?: number; [key: string]: number \| undefined }`               | no       | —       | Per-modality / cache breakdown.                                                                                                                                                     |
 
 ### Example
 
@@ -835,14 +835,14 @@ Per-namespace defaults applied to every `client.embeddings.create` request unles
 
 ### Fields
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `model` | `string` | no | `"openai/text-embedding-3-small"` | Default embedding model. |
-| `dimensions` | `number` | no | provider default | Default output dimensionality. |
-| `encoding_format` | `"float" \| "base64" \| string` | no | `"float"` | Default output encoding. |
-| `input_type` | `string` | no | none | Default provider-specific input classification. |
-| `user` | `string` | no | none | Default end-user identifier. OpenRouter uses it; it is never sent to the provider. |
-| `provider` | `Record<string, unknown>` | no | none | Default provider routing preferences. Replaced whole by `request.provider`, not merged. |
+| Field             | Type                            | Required | Default                           | Description                                                                             |
+| ----------------- | ------------------------------- | -------- | --------------------------------- | --------------------------------------------------------------------------------------- |
+| `model`           | `string`                        | no       | `"openai/text-embedding-3-small"` | Default embedding model.                                                                |
+| `dimensions`      | `number`                        | no       | provider default                  | Default output dimensionality.                                                          |
+| `encoding_format` | `"float" \| "base64" \| string` | no       | `"float"`                         | Default output encoding.                                                                |
+| `input_type`      | `string`                        | no       | none                              | Default provider-specific input classification.                                         |
+| `user`            | `string`                        | no       | none                              | Default end-user identifier. OpenRouter uses it; it is never sent to the provider.      |
+| `provider`        | `Record<string, unknown>`       | no       | none                              | Default provider routing preferences. Replaced whole by `request.provider`, not merged. |
 
 ### Example
 
@@ -866,21 +866,21 @@ Body POSTed to `/audio/transcriptions`. Every field is sent unchanged; the inter
 
 ### Fields
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `model` | `string` | no | `TranscriptionsDefaults.model`, then `"openai/gpt-transcribe"` | Transcription model slug. |
-| `input_audio` | `{ data: string; format: string } \| { url: string; format?: string }` | yes | — | Base64 audio bytes (NOT a data URI) with their format, or a URL. |
-| `language` | `string` | no | `TranscriptionsDefaults.language`, then auto-detected | ISO-639-1 language hint (e.g. `"en"`, `"ja"`). |
-| `temperature` | `number` | no | `TranscriptionsDefaults.temperature`, then provider default | Sampling temperature in `[0, 1]`. |
-| `prompt` | `string` | no | none | Text that biases the transcription. |
-| `keyterms` | `string[]` | no | none | Terms the audio is likely to contain. |
-| `response_format` | `"json" \| "verbose_json" \| string` | no | provider default | `"verbose_json"` adds `segments`, `words` and `entities` where the provider has them. |
-| `timestamp_granularities` | `Array<"word" \| "segment" \| string>` | no | none | Timestamp detail to return. |
-| `diarize` | `boolean` | no | none | Label speakers in the output. |
-| `provider` | `Record<string, unknown>` | no | `TranscriptionsDefaults.provider` | Provider routing preferences, sent as given. |
-| `user` | `string` | no | none | End-user identifier. Never sent to the provider. |
-| `session_id` | `string` | no | none | Groups related requests under one session. |
-| `trace` | `Record<string, unknown>` | no | none | Observability trace metadata. |
+| Field                     | Type                                                                   | Required | Default                                                        | Description                                                                           |
+| ------------------------- | ---------------------------------------------------------------------- | -------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `model`                   | `string`                                                               | no       | `TranscriptionsDefaults.model`, then `"openai/gpt-transcribe"` | Transcription model slug.                                                             |
+| `input_audio`             | `{ data: string; format: string } \| { url: string; format?: string }` | yes      | —                                                              | Base64 audio bytes (NOT a data URI) with their format, or a URL.                      |
+| `language`                | `string`                                                               | no       | `TranscriptionsDefaults.language`, then auto-detected          | ISO-639-1 language hint (e.g. `"en"`, `"ja"`).                                        |
+| `temperature`             | `number`                                                               | no       | `TranscriptionsDefaults.temperature`, then provider default    | Sampling temperature in `[0, 1]`.                                                     |
+| `prompt`                  | `string`                                                               | no       | none                                                           | Text that biases the transcription.                                                   |
+| `keyterms`                | `string[]`                                                             | no       | none                                                           | Terms the audio is likely to contain.                                                 |
+| `response_format`         | `"json" \| "verbose_json" \| string`                                   | no       | provider default                                               | `"verbose_json"` adds `segments`, `words` and `entities` where the provider has them. |
+| `timestamp_granularities` | `Array<"word" \| "segment" \| string>`                                 | no       | none                                                           | Timestamp detail to return.                                                           |
+| `diarize`                 | `boolean`                                                              | no       | none                                                           | Label speakers in the output.                                                         |
+| `provider`                | `Record<string, unknown>`                                              | no       | `TranscriptionsDefaults.provider`                              | Provider routing preferences, sent as given.                                          |
+| `user`                    | `string`                                                               | no       | none                                                           | End-user identifier. Never sent to the provider.                                      |
+| `session_id`              | `string`                                                               | no       | none                                                           | Groups related requests under one session.                                            |
+| `trace`                   | `Record<string, unknown>`                                              | no       | none                                                           | Observability trace metadata.                                                         |
 
 ### Example
 
@@ -905,23 +905,23 @@ Parsed response from `client.audio.transcriptions.create`. `text` is always popu
 
 ### Fields
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `text` | `string` | yes | — | The transcribed text. |
-| `error` | `ErrorResponse` | no | — | Set when the provider answers HTTP 200 with an error body. `audio.transcriptions.create` never resolves with it: it throws an `OpenRouterError` built from it. |
-| `usage.seconds` | `number` | no | — | Duration of the input audio in seconds. |
-| `usage.total_tokens` | `number` | yes (within `usage`) | — | Total tokens billed (input + output). |
-| `usage.input_tokens` | `number` | yes (within `usage`) | — | Input tokens billed. |
-| `usage.output_tokens` | `number` | yes (within `usage`) | — | Output tokens generated. |
-| `usage.cost` | `number` | no | — | Optional cost in USD. |
-| `task` | `string` | no | — | Task name (`verbose_json` only). |
-| `language` | `string` | no | — | Detected language (`verbose_json` only). |
-| `duration` | `number` | no | — | Audio duration in seconds (`verbose_json` only). |
-| `confidence` | `number` | no | — | Overall confidence (`verbose_json` only, provider-dependent). |
-| `language_confidence` | `number` | no | — | Language detection confidence (`verbose_json` only, provider-dependent). |
-| `segments` | `Array<{ id, start, end, text, seek?, tokens?, temperature?, avg_logprob?, compression_ratio?, no_speech_prob?, channel?, speaker?, speaker_label? }>` | no | — | Timed segments (`verbose_json` only). |
-| `words` | `Array<{ word, start, end, type?, confidence?, channel?, speaker?, speaker_label? }>` | no | — | Timed words; `type` is `"word"`, `"audio_event"` or another string. |
-| `entities` | `Array<{ text, type, start_char, end_char }>` | no | — | Named entities (`verbose_json` only, provider-dependent). |
+| Field                 | Type                                                                                                                                                   | Required             | Default | Description                                                                                                                                                    |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `text`                | `string`                                                                                                                                               | yes                  | —       | The transcribed text.                                                                                                                                          |
+| `error`               | `ErrorResponse`                                                                                                                                        | no                   | —       | Set when the provider answers HTTP 200 with an error body. `audio.transcriptions.create` never resolves with it: it throws an `OpenRouterError` built from it. |
+| `usage.seconds`       | `number`                                                                                                                                               | no                   | —       | Duration of the input audio in seconds.                                                                                                                        |
+| `usage.total_tokens`  | `number`                                                                                                                                               | yes (within `usage`) | —       | Total tokens billed (input + output).                                                                                                                          |
+| `usage.input_tokens`  | `number`                                                                                                                                               | yes (within `usage`) | —       | Input tokens billed.                                                                                                                                           |
+| `usage.output_tokens` | `number`                                                                                                                                               | yes (within `usage`) | —       | Output tokens generated.                                                                                                                                       |
+| `usage.cost`          | `number`                                                                                                                                               | no                   | —       | Optional cost in USD.                                                                                                                                          |
+| `task`                | `string`                                                                                                                                               | no                   | —       | Task name (`verbose_json` only).                                                                                                                               |
+| `language`            | `string`                                                                                                                                               | no                   | —       | Detected language (`verbose_json` only).                                                                                                                       |
+| `duration`            | `number`                                                                                                                                               | no                   | —       | Audio duration in seconds (`verbose_json` only).                                                                                                               |
+| `confidence`          | `number`                                                                                                                                               | no                   | —       | Overall confidence (`verbose_json` only, provider-dependent).                                                                                                  |
+| `language_confidence` | `number`                                                                                                                                               | no                   | —       | Language detection confidence (`verbose_json` only, provider-dependent).                                                                                       |
+| `segments`            | `Array<{ id, start, end, text, seek?, tokens?, temperature?, avg_logprob?, compression_ratio?, no_speech_prob?, channel?, speaker?, speaker_label? }>` | no                   | —       | Timed segments (`verbose_json` only).                                                                                                                          |
+| `words`               | `Array<{ word, start, end, type?, confidence?, channel?, speaker?, speaker_label? }>`                                                                  | no                   | —       | Timed words; `type` is `"word"`, `"audio_event"` or another string.                                                                                            |
+| `entities`            | `Array<{ text, type, start_char, end_char }>`                                                                                                          | no                   | —       | Named entities (`verbose_json` only, provider-dependent).                                                                                                      |
 
 ### Example
 
@@ -945,12 +945,12 @@ Per-namespace defaults applied to every `client.audio.transcriptions.create` req
 
 ### Fields
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `model` | `string` | no | `"openai/gpt-transcribe"` | Default transcription model. |
-| `language` | `string` | no | auto-detected | Default ISO-639-1 language hint. |
-| `temperature` | `number` | no | provider default | Default sampling temperature. |
-| `provider` | `Record<string, unknown>` | no | none | Default provider routing preferences. Replaced whole by `request.provider`, not merged. |
+| Field         | Type                      | Required | Default                   | Description                                                                             |
+| ------------- | ------------------------- | -------- | ------------------------- | --------------------------------------------------------------------------------------- |
+| `model`       | `string`                  | no       | `"openai/gpt-transcribe"` | Default transcription model.                                                            |
+| `language`    | `string`                  | no       | auto-detected             | Default ISO-639-1 language hint.                                                        |
+| `temperature` | `number`                  | no       | provider default          | Default sampling temperature.                                                           |
+| `provider`    | `Record<string, unknown>` | no       | none                      | Default provider routing preferences. Replaced whole by `request.provider`, not merged. |
 
 ### Example
 
@@ -980,19 +980,19 @@ A single completion choice from `CompletionsResponse.choices`. Field-by-field do
 
 A single completion choice within an SSE chunk. Source: `src/openrouter/types.ts`. Exported from the package root.
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `index` | `number` | no | — | The choice's wire index. Optional because some chunks omit it; `assembleCompletionsResponse` falls back to the choice's array position. |
-| `finish_reason` | `string \| null` | yes | — | Normalized finish reason. `null` while content is still streaming; non-null on the final delta for this choice. |
-| `native_finish_reason` | `string \| null` | yes | — | Provider-specific raw finish reason (unmapped). |
-| `delta.content` | `string \| null` | yes | — | Text fragment to append, or `null` for non-text deltas. |
-| `delta.role` | `string` | no | — | Role declaration — typically only present on the very first delta. |
-| `delta.tool_calls` | `ToolCallDelta[]` | no | — | Tool-call fragments. |
-| `delta.reasoning` | `string \| null` | no | — | Reasoning text fragment to append. |
-| `delta.reasoning_details` | `ReasoningDetail[]` | no | — | Reasoning-detail fragments. A `reasoning.text`, `reasoning.summary` or `reasoning.encrypted` entry may arrive in pieces that share a `type` and `index`; join them per (`type`, `index`). |
-| `delta.refusal` | `string \| null` | no | — | Refusal text fragment to append. |
-| `delta.annotations` | `Annotation[]` | no | — | Annotations emitted incrementally on this delta — most commonly URL citations from server tools like `openrouter:web_search`. Each delta may carry zero or more; consumers should concatenate across all deltas of the same choice. |
-| `error` | `ErrorResponse` | no | — | Populated when this choice errored mid-stream. |
+| Field                     | Type                | Required | Default | Description                                                                                                                                                                                                                         |
+| ------------------------- | ------------------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `index`                   | `number`            | no       | —       | The choice's wire index. Optional because some chunks omit it; `assembleCompletionsResponse` falls back to the choice's array position.                                                                                             |
+| `finish_reason`           | `string \| null`    | yes      | —       | Normalized finish reason. `null` while content is still streaming; non-null on the final delta for this choice.                                                                                                                     |
+| `native_finish_reason`    | `string \| null`    | yes      | —       | Provider-specific raw finish reason (unmapped).                                                                                                                                                                                     |
+| `delta.content`           | `string \| null`    | yes      | —       | Text fragment to append, or `null` for non-text deltas.                                                                                                                                                                             |
+| `delta.role`              | `string`            | no       | —       | Role declaration — typically only present on the very first delta.                                                                                                                                                                  |
+| `delta.tool_calls`        | `ToolCallDelta[]`   | no       | —       | Tool-call fragments.                                                                                                                                                                                                                |
+| `delta.reasoning`         | `string \| null`    | no       | —       | Reasoning text fragment to append.                                                                                                                                                                                                  |
+| `delta.reasoning_details` | `ReasoningDetail[]` | no       | —       | Reasoning-detail fragments. A `reasoning.text`, `reasoning.summary` or `reasoning.encrypted` entry may arrive in pieces that share a `type` and `index`; join them per (`type`, `index`).                                           |
+| `delta.refusal`           | `string \| null`    | no       | —       | Refusal text fragment to append.                                                                                                                                                                                                    |
+| `delta.annotations`       | `Annotation[]`      | no       | —       | Annotations emitted incrementally on this delta — most commonly URL citations from server tools like `openrouter:web_search`. Each delta may carry zero or more; consumers should concatenate across all deltas of the same choice. |
+| `error`                   | `ErrorResponse`     | no       | —       | Populated when this choice errored mid-stream.                                                                                                                                                                                      |
 
 ---
 
@@ -1000,17 +1000,17 @@ A single completion choice within an SSE chunk. Source: `src/openrouter/types.ts
 
 A single SSE chunk parsed from `/chat/completions` when `stream: true`. Most chunks carry one or more `StreamingChoice`. One chunk near the end carries `usage`; its `choices` may be non-empty, so read `usage` from whichever chunk has it. Source: `src/openrouter/types.ts`. Exported from the package root.
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `id` | `string` | yes | — | Server-assigned generation id (same value across all chunks of a stream). |
-| `object` | `"chat.completion.chunk"` | yes | — | Object discriminator. |
-| `created` | `number` | yes | — | Unix epoch (seconds) for the start of the response. |
-| `model` | `string` | yes | — | The model actually serving the response. |
-| `choices` | `StreamingChoice[]` | yes | — | Streaming choices in this chunk. May be empty, and may be non-empty on the chunk that carries `usage`. |
-| `usage` | `Usage` | no | — | Token usage. Present on one chunk near the end, which may also carry `choices`. |
-| `provider` | `string` | no | — | Upstream provider that served this chunk (e.g. `"OpenAI"`, `"Anthropic"`). |
-| `system_fingerprint` | `string` | no | — | Provider fingerprint (OpenAI-style). Absent on most non-OpenAI models. |
-| `error` | `ErrorResponse` | no | — | Top-level error reported on this chunk (e.g. server-tool failure mid-stream). Distinct from `StreamingChoice.error` — arrives on chunks that have an empty `choices` array. |
+| Field                | Type                      | Required | Default | Description                                                                                                                                                                 |
+| -------------------- | ------------------------- | -------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                 | `string`                  | yes      | —       | Server-assigned generation id (same value across all chunks of a stream).                                                                                                   |
+| `object`             | `"chat.completion.chunk"` | yes      | —       | Object discriminator.                                                                                                                                                       |
+| `created`            | `number`                  | yes      | —       | Unix epoch (seconds) for the start of the response.                                                                                                                         |
+| `model`              | `string`                  | yes      | —       | The model actually serving the response.                                                                                                                                    |
+| `choices`            | `StreamingChoice[]`       | yes      | —       | Streaming choices in this chunk. May be empty, and may be non-empty on the chunk that carries `usage`.                                                                      |
+| `usage`              | `Usage`                   | no       | —       | Token usage. Present on one chunk near the end, which may also carry `choices`.                                                                                             |
+| `provider`           | `string`                  | no       | —       | Upstream provider that served this chunk (e.g. `"OpenAI"`, `"Anthropic"`).                                                                                                  |
+| `system_fingerprint` | `string`                  | no       | —       | Provider fingerprint (OpenAI-style). Absent on most non-OpenAI models.                                                                                                      |
+| `error`              | `ErrorResponse`           | no       | —       | Top-level error reported on this chunk (e.g. server-tool failure mid-stream). Distinct from `StreamingChoice.error` — arrives on chunks that have an empty `choices` array. |
 
 ---
 
@@ -1018,13 +1018,13 @@ A single SSE chunk parsed from `/chat/completions` when `stream: true`. Most chu
 
 Incremental tool-call piece from a streaming response. `index` identifies which parallel tool call this fragment applies to. Source: `src/openrouter/types.ts`. Exported from the package root.
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `index` | `number` | yes | — | Stable index identifying which parallel tool call this delta belongs to. Concatenate fragments sharing the same `index`. |
-| `id` | `string` | no | — | Tool-call id. Usually only present on the first delta for a given `index`. |
-| `type` | `"function"` | no | — | Discriminator. Usually only present on the first delta. |
-| `function.name` | `string` | no | — | Function name. Usually only present on the first delta. |
-| `function.arguments` | `string` | no | — | JSON-string fragment of arguments to be concatenated across deltas. |
+| Field                | Type         | Required | Default | Description                                                                                                              |
+| -------------------- | ------------ | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `index`              | `number`     | yes      | —       | Stable index identifying which parallel tool call this delta belongs to. Concatenate fragments sharing the same `index`. |
+| `id`                 | `string`     | no       | —       | Tool-call id. Usually only present on the first delta for a given `index`.                                               |
+| `type`               | `"function"` | no       | —       | Discriminator. Usually only present on the first delta.                                                                  |
+| `function.name`      | `string`     | no       | —       | Function name. Usually only present on the first delta.                                                                  |
+| `function.arguments` | `string`     | no       | —       | JSON-string fragment of arguments to be concatenated across deltas.                                                      |
 
 ### Example
 
@@ -1049,11 +1049,11 @@ for await (const chunk of client.chat.completeStream({ messages, tools })) {
 
 Error payload returned by OpenRouter inside a choice or as the body of a non-2xx response. Source: `src/openrouter/types.ts`. Exported from the package root.
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `code` | `number` | yes | — | HTTP-style status code (mirrors the response status). |
-| `message` | `string` | yes | — | Human-readable error message. |
-| `metadata` | `Record<string, unknown>` | no | — | Provider-specific extra detail (rate-limit info, moderation flags, …). |
+| Field      | Type                      | Required | Default | Description                                                            |
+| ---------- | ------------------------- | -------- | ------- | ---------------------------------------------------------------------- |
+| `code`     | `number`                  | yes      | —       | HTTP-style status code (mirrors the response status).                  |
+| `message`  | `string`                  | yes      | —       | Human-readable error message.                                          |
+| `metadata` | `Record<string, unknown>` | no       | —       | Provider-specific extra detail (rate-limit info, moderation flags, …). |
 
 See also: `OpenRouterError` (the thrown form).
 
@@ -1093,21 +1093,21 @@ Per-run overrides merge field-by-field on top of the Agent default, which merges
 
 ```ts
 export interface RetryConfig {
-  maxAttempts?: number;            // default 3
-  initialDelayMs?: number;         // default 500
-  maxDelayMs?: number;             // default 8000
-  idleTimeoutMs?: number;          // default 60_000
+  maxAttempts?: number; // default 3
+  initialDelayMs?: number; // default 500
+  maxDelayMs?: number; // default 8000
+  idleTimeoutMs?: number; // default 60_000
   isRetryable?: (err: unknown) => boolean; // default defaultIsRetryable
 }
 ```
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `maxAttempts` | `number` | no | `3` | Total attempts including the first. `1` disables retries entirely. |
-| `initialDelayMs` | `number` | no | `500` | Base for exponential-with-full-jitter backoff: `delayMs = random(0, min(maxDelayMs, initialDelayMs * 2^(attempt-1)))`. |
-| `maxDelayMs` | `number` | no | `8000` | Cap on a single backoff delay. Also caps honored `Retry-After` so a malicious or buggy provider cannot pin the client. |
-| `idleTimeoutMs` | `number` | no | `60_000` | Idle window for the SSE consumer. If no chunk arrives in this many ms, the consumer raises `IdleTimeoutError`, which `defaultIsRetryable` treats as retryable. Precedence: per-call `retryConfig` / run `retry` → agent `retry` → client `retry` → default. |
-| `isRetryable` | `(err: unknown) => boolean` | no | `defaultIsRetryable` | Override the retryable-error predicate. Receives the raw error thrown by the underlying fetch / SSE / loop. Returning `false` causes the retry helper to immediately re-throw. |
+| Field            | Type                        | Required | Default              | Description                                                                                                                                                                                                                                                 |
+| ---------------- | --------------------------- | -------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `maxAttempts`    | `number`                    | no       | `3`                  | Total attempts including the first. `1` disables retries entirely.                                                                                                                                                                                          |
+| `initialDelayMs` | `number`                    | no       | `500`                | Base for exponential-with-full-jitter backoff: `delayMs = random(0, min(maxDelayMs, initialDelayMs * 2^(attempt-1)))`.                                                                                                                                      |
+| `maxDelayMs`     | `number`                    | no       | `8000`               | Cap on a single backoff delay. Also caps honored `Retry-After` so a malicious or buggy provider cannot pin the client.                                                                                                                                      |
+| `idleTimeoutMs`  | `number`                    | no       | `60_000`             | Idle window for the SSE consumer. If no chunk arrives in this many ms, the consumer raises `IdleTimeoutError`, which `defaultIsRetryable` treats as retryable. Precedence: per-call `retryConfig` / run `retry` → agent `retry` → client `retry` → default. |
+| `isRetryable`    | `(err: unknown) => boolean` | no       | `defaultIsRetryable` | Override the retryable-error predicate. Receives the raw error thrown by the underlying fetch / SSE / loop. Returning `false` causes the retry helper to immediately re-throw.                                                                              |
 
 ### `defaultIsRetryable`
 
@@ -1118,6 +1118,7 @@ function defaultIsRetryable(err: unknown): boolean;
 ```
 
 Returns `true` for:
+
 - `OpenRouterError` whose `code` is one of `408`, `429`, `500`, `502`, `503`, `504`, `524`, `529`.
 - Any `Error` with no `code` and that is **not** an `AbortError` (treated as a network-level failure: ECONNRESET, ECONNREFUSED, ETIMEDOUT, DNS, TLS).
 - `StreamTruncatedError`.
@@ -1125,6 +1126,7 @@ Returns `true` for:
 - The internal `RetryableProviderError` synthesized by the loop from a mid-stream `chunk.error` or `finish_reason: "error"` that occurred before any `message:delta` was emitted, when its `code` is one of the retryable statuses above or absent. With any other code (`400`, `401`, `402`, `403`, ...) it returns `false`.
 
 Returns `false` for:
+
 - `AbortError` (always — user cancellation).
 - `OpenRouterError` whose `code` is in `400`, `401`, `403`, `404`, `409`, `422`, or any other non-retryable 4xx not listed above.
 - Any non-`Error` value (`undefined`, `null`, strings, numbers, plain objects).
@@ -1145,10 +1147,10 @@ class StreamTruncatedError extends Error {
 }
 ```
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `generationId` | `string \| undefined` | OpenRouter generation id observed before truncation, if one was assigned. Useful for log lookup. |
-| `partialContentLength` | `number` | Total `delta.content` length accumulated before the stream was cut. |
+| Field                  | Type                  | Description                                                                                      |
+| ---------------------- | --------------------- | ------------------------------------------------------------------------------------------------ |
+| `generationId`         | `string \| undefined` | OpenRouter generation id observed before truncation, if one was assigned. Useful for log lookup. |
+| `partialContentLength` | `number`              | Total `delta.content` length accumulated before the stream was cut.                              |
 
 `defaultIsRetryable` returns `true` for this error.
 
@@ -1163,8 +1165,8 @@ class IdleTimeoutError extends Error {
 }
 ```
 
-| Field | Type | Description |
-| --- | --- | --- |
+| Field    | Type     | Description                                              |
+| -------- | -------- | -------------------------------------------------------- |
 | `idleMs` | `number` | The configured idle window that elapsed without a chunk. |
 
 `defaultIsRetryable` returns `true` for this error.
@@ -1181,10 +1183,10 @@ class RetryableProviderError extends Error {
 }
 ```
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `code` | `number \| undefined` | Provider-supplied error code (typically HTTP-style). |
-| `metadata` | `Record<string, unknown> \| undefined` | Provider metadata, when available. |
+| Field      | Type                                   | Description                                          |
+| ---------- | -------------------------------------- | ---------------------------------------------------- |
+| `code`     | `number \| undefined`                  | Provider-supplied error code (typically HTTP-style). |
+| `metadata` | `Record<string, unknown> \| undefined` | Provider metadata, when available.                   |
 
 `defaultIsRetryable` returns `true` for this error when `code` is `undefined` or one of `408`, `429`, `500`, `502`, `503`, `504`, `524`, `529`, and `false` otherwise.
 
@@ -1192,10 +1194,10 @@ class RetryableProviderError extends Error {
 
 Mutable per-turn retry budget. The agent loop allocates one per turn and shares it with the OpenRouter client, so the connection-level and stream-level retry layers draw from the same pool and do not compound. Source: `src/openrouter/retry.ts`. Exported from the package root as a type; pass one in through `RequestOptions.retryBudget`.
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `remaining` | `number` | yes | — | Retries left, excluding the in-flight attempt. Decremented just before each retry is scheduled. |
-| `total` | `number` | yes | — | Total attempts allowed for the turn (`maxAttempts`). Read-only: set once at creation. |
+| Field       | Type     | Required | Default | Description                                                                                     |
+| ----------- | -------- | -------- | ------- | ----------------------------------------------------------------------------------------------- |
+| `remaining` | `number` | yes      | —       | Retries left, excluding the in-flight attempt. Decremented just before each retry is scheduled. |
+| `total`     | `number` | yes      | —       | Total attempts allowed for the turn (`maxAttempts`). Read-only: set once at creation.           |
 
 ```ts
 import type { RetryBudget } from "@sftinc/openrouter-agent";
@@ -1221,13 +1223,12 @@ export interface RequestOptions {
 }
 ```
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `signal` | `AbortSignal` | no | `undefined` | Cancellation signal. An abort rejects with an `AbortError`, or with the signal's own `reason` when it was aborted with one. An abort during a retry backoff wait always rejects with a plain `AbortError`. |
-| `retryBudget` | `RetryBudget` | no | newly allocated | Shared budget so the loop layer's stream-level retries do not compound with connection-level retries. |
-| `retryConfig` | `RetryConfig` | no | inherits from client | Per-call override merged field-by-field on top of the client's resolved config, including `idleTimeoutMs` for the stream. |
-| `sessionId` | `string` | no | `undefined` | Default `session_id` for a chat request, below the client's chat defaults and the request. Ignored by embeddings and transcriptions. |
-
+| Field         | Type          | Required | Default              | Description                                                                                                                                                                                                |
+| ------------- | ------------- | -------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signal`      | `AbortSignal` | no       | `undefined`          | Cancellation signal. An abort rejects with an `AbortError`, or with the signal's own `reason` when it was aborted with one. An abort during a retry backoff wait always rejects with a plain `AbortError`. |
+| `retryBudget` | `RetryBudget` | no       | newly allocated      | Shared budget so the loop layer's stream-level retries do not compound with connection-level retries.                                                                                                      |
+| `retryConfig` | `RetryConfig` | no       | inherits from client | Per-call override merged field-by-field on top of the client's resolved config, including `idleTimeoutMs` for the stream.                                                                                  |
+| `sessionId`   | `string`      | no       | `undefined`          | Default `session_id` for a chat request, below the client's chat defaults and the request. Ignored by embeddings and transcriptions.                                                                       |
 
 ### Example: per-Agent retry override
 
@@ -1263,18 +1264,18 @@ See also: `OpenRouterError`, [agent.md `Retry behavior`](./agent.md#retry-behavi
 
 The following symbols live in `src/openrouter/` but are **not** re-exported from the package root (`@sftinc/openrouter-agent`). They are part of the folder's surface for internal use and may change without a major version bump.
 
-| Symbol | Where | Status | Notes |
-| --- | --- | --- | --- |
-| `getOpenRouterClient` | `src/openrouter/default.ts` | Folder-exported, **not** package-exported | Internal accessor `Agent` calls when a run starts without its own client, to read the project-singleton client (returns `undefined` if none registered). External consumers should not rely on it. |
-| `parseSseStream` | `src/openrouter/sse.ts` | Folder-exported, **not** package-exported | Low-level SSE parser used by `client.chat.completeStream`. Yields the JSON-parsed payload of each non-empty `data:` frame; terminates on the `[DONE]` sentinel. Exported from the folder so callers that want to consume an OpenRouter SSE stream directly can do so without going through the client. |
-| `assembleCompletionsResponse` | `src/openrouter/assembleCompletionsResponse.ts` | Folder-exported, **not** package-exported | `assembleCompletionsResponse(chunks: CompletionChunk[]): CompletionsResponse`. Pure: folds one stream's chunks into a `CompletionsResponse`, the way `client.chat.complete` does (see its Returns for what is assembled). |
-| `completionsResponseError` | `src/openrouter/completionsResponseError.ts` | Folder-exported, **not** package-exported | `completionsResponseError(res: CompletionsResponse): OpenRouterError \| undefined`. Pure: builds the `OpenRouterError` for a response that ended on a provider error (a bare `finish_reason: "error"` gets code 502), with the partial response on `err.body`; `undefined` otherwise. `client.chat.complete` and the agent loop both use it. |
-| `withRetry` | `src/openrouter/retry.ts` | Folder-exported, **not** package-exported | `withRetry<T>(fn: (attempt: number) => Promise<T>, options: WithRetryOptions): Promise<T>`. Runs `fn` under a shared retry budget and `RetryConfig` with exponential-jittered backoff. The agent loop uses it to retry a stream until its first content delta. |
-| `createRetryBudget` | `src/openrouter/retry.ts` | Folder-exported, **not** package-exported | `createRetryBudget(cfg: Required<RetryConfig>): RetryBudget`. Builds the per-turn budget (`remaining: maxAttempts - 1`, `total: maxAttempts`) that the transport and the loop draw from. The `RetryBudget` type it returns is a root export. |
-| `resolveRetryConfig` | `src/openrouter/retry.ts` | Folder-exported, **not** package-exported | `resolveRetryConfig(cfg: RetryConfig \| undefined): Required<RetryConfig>`. Pure: fills every unset field from the defaults and returns a fresh object. |
-| `toRequestOptions` | `src/openrouter/transport.ts` | Exported from `transport.ts` only, **not** from the folder index or the package root | `toRequestOptions(signalOrOptions?: AbortSignal \| RequestOptions): RequestOptions`. Normalises the second argument of `chat.completeStream`, `embeddings.create` and `audio.transcriptions.create`: a bare `AbortSignal` gives `{ signal }`, an options object is returned as given (same reference), `undefined` gives `{}`. |
-| `BASE_URL` | `src/openrouter/transport.ts` | **Not exported** | The constant `"https://openrouter.ai/api/v1"`. `Transport.fetchWithRetry` prefixes every request path with it. |
-| `projectClient` | `src/openrouter/default.ts` | **Not exported** | Module-scope singleton holder. Mutated by `setOpenRouterClient`, read by `getOpenRouterClient`. |
-| `findFrameSeparator` / `extractData` | `src/openrouter/sse.ts` | **Not exported** | Helpers used by `parseSseStream`. |
+| Symbol                               | Where                                           | Status                                                                               | Notes                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getOpenRouterClient`                | `src/openrouter/default.ts`                     | Folder-exported, **not** package-exported                                            | Internal accessor `Agent` calls when a run starts without its own client, to read the project-singleton client (returns `undefined` if none registered). External consumers should not rely on it.                                                                                                                                           |
+| `parseSseStream`                     | `src/openrouter/sse.ts`                         | Folder-exported, **not** package-exported                                            | Low-level SSE parser used by `client.chat.completeStream`. Yields the JSON-parsed payload of each non-empty `data:` frame; terminates on the `[DONE]` sentinel. Exported from the folder so callers that want to consume an OpenRouter SSE stream directly can do so without going through the client.                                       |
+| `assembleCompletionsResponse`        | `src/openrouter/assembleCompletionsResponse.ts` | Folder-exported, **not** package-exported                                            | `assembleCompletionsResponse(chunks: CompletionChunk[]): CompletionsResponse`. Pure: folds one stream's chunks into a `CompletionsResponse`, the way `client.chat.complete` does (see its Returns for what is assembled).                                                                                                                    |
+| `completionsResponseError`           | `src/openrouter/completionsResponseError.ts`    | Folder-exported, **not** package-exported                                            | `completionsResponseError(res: CompletionsResponse): OpenRouterError \| undefined`. Pure: builds the `OpenRouterError` for a response that ended on a provider error (a bare `finish_reason: "error"` gets code 502), with the partial response on `err.body`; `undefined` otherwise. `client.chat.complete` and the agent loop both use it. |
+| `withRetry`                          | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `withRetry<T>(fn: (attempt: number) => Promise<T>, options: WithRetryOptions): Promise<T>`. Runs `fn` under a shared retry budget and `RetryConfig` with exponential-jittered backoff. The agent loop uses it to retry a stream until its first content delta.                                                                               |
+| `createRetryBudget`                  | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `createRetryBudget(cfg: Required<RetryConfig>): RetryBudget`. Builds the per-turn budget (`remaining: maxAttempts - 1`, `total: maxAttempts`) that the transport and the loop draw from. The `RetryBudget` type it returns is a root export.                                                                                                 |
+| `resolveRetryConfig`                 | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `resolveRetryConfig(cfg: RetryConfig \| undefined): Required<RetryConfig>`. Pure: fills every unset field from the defaults and returns a fresh object.                                                                                                                                                                                      |
+| `toRequestOptions`                   | `src/openrouter/transport.ts`                   | Exported from `transport.ts` only, **not** from the folder index or the package root | `toRequestOptions(signalOrOptions?: AbortSignal \| RequestOptions): RequestOptions`. Normalises the second argument of `chat.completeStream`, `embeddings.create` and `audio.transcriptions.create`: a bare `AbortSignal` gives `{ signal }`, an options object is returned as given (same reference), `undefined` gives `{}`.               |
+| `BASE_URL`                           | `src/openrouter/transport.ts`                   | **Not exported**                                                                     | The constant `"https://openrouter.ai/api/v1"`. `Transport.fetchWithRetry` prefixes every request path with it.                                                                                                                                                                                                                               |
+| `projectClient`                      | `src/openrouter/default.ts`                     | **Not exported**                                                                     | Module-scope singleton holder. Mutated by `setOpenRouterClient`, read by `getOpenRouterClient`.                                                                                                                                                                                                                                              |
+| `findFrameSeparator` / `extractData` | `src/openrouter/sse.ts`                         | **Not exported**                                                                     | Helpers used by `parseSseStream`.                                                                                                                                                                                                                                                                                                            |
 
 > **Note on type re-exports:** the wire-shape types `CompletionChunk`, `StreamingChoice`, `ToolCallDelta`, `NonStreamingChoice`, `ErrorResponse`, `FunctionTool` and `RetryBudget` are root exports. The three `Annotation` variants (`UrlCitationAnnotation`, `FileAnnotation`, `WebSearchCitationAnnotation`) stay folder-internal: the package's `exports` map blocks deep imports, so narrow `Annotation` on `type` instead.

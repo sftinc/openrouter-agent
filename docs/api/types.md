@@ -42,11 +42,11 @@ The loop strips system messages from history and input, and sends the system pro
 
 `src/types/Message.ts`
 
-| Field    | Type     | Required | Default | Description                                                |
-| -------- | -------- | -------- | ------- | ---------------------------------------------------------- |
-| `role`   | `"system"` | required | —       | Discriminator. Always the string `"system"`.               |
-| `content`| `string` | required | —       | The system prompt text. Must be a string (no array form).  |
-| `name`   | `string` | optional | —       | Participant name forwarded verbatim to the provider.       |
+| Field     | Type       | Required | Default | Description                                               |
+| --------- | ---------- | -------- | ------- | --------------------------------------------------------- |
+| `role`    | `"system"` | required | —       | Discriminator. Always the string `"system"`.              |
+| `content` | `string`   | required | —       | The system prompt text. Must be a string (no array form). |
+| `name`    | `string`   | optional | —       | Participant name forwarded verbatim to the provider.      |
 
 ```ts
 const m: Message = { role: "system", content: "You are a helpful assistant." };
@@ -56,11 +56,11 @@ const m: Message = { role: "system", content: "You are a helpful assistant." };
 
 `src/types/Message.ts`
 
-| Field    | Type                              | Required | Default | Description                                                                                          |
-| -------- | --------------------------------- | -------- | ------- | ---------------------------------------------------------------------------------------------------- |
-| `role`   | `"user"`                          | required | —       | Discriminator. Always the string `"user"`.                                                           |
-| `content`| `string \| ContentPart[]`         | required | —       | Plain string for text-only input, or an array of `ContentPart` for multimodal (text + image) input.  |
-| `name`   | `string`                          | optional | —       | Participant name; useful for multi-user transcripts.                                                 |
+| Field     | Type                      | Required | Default | Description                                                                                         |
+| --------- | ------------------------- | -------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `role`    | `"user"`                  | required | —       | Discriminator. Always the string `"user"`.                                                          |
+| `content` | `string \| ContentPart[]` | required | —       | Plain string for text-only input, or an array of `ContentPart` for multimodal (text + image) input. |
+| `name`    | `string`                  | optional | —       | Participant name; useful for multi-user transcripts.                                                |
 
 ```ts
 // Plain text user turn
@@ -80,16 +80,16 @@ const m2: Message = {
 
 `src/types/Message.ts`
 
-| Field        | Type             | Required | Default | Description                                                                                                                                                  |
-| ------------ | ---------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `role`       | `"assistant"`    | required | —       | Discriminator. Always the string `"assistant"`.                                                                                                              |
-| `content`    | `string \| null` | required | —       | Natural-language reply, or `null` when the turn produced only `tool_calls` and no visible text.                                                              |
-| `tool_calls` | `ToolCall[]`     | optional | —       | List of tool invocations the model is requesting. When present, the host must respond with one `role: "tool"` message per call before the next assistant turn. |
-| `name`       | `string`         | optional | —       | Participant name forwarded to the provider.                                                                                                                  |
-| `reasoning`  | `string \| null` | optional | —       | Plain-text reasoning the model produced before its reply. Comes from the model; send it back as stored.                                                      |
-| `reasoning_details` | `ReasoningDetail[]` | optional | — | Structured reasoning entries. Come from the model; send them back unchanged on later turns. See [`ReasoningDetail`](#reasoningdetail).                  |
-| `refusal`    | `string \| null` | optional | —       | Refusal message when the model declined to answer. Comes from the model; send it back as stored.                                                             |
-| `annotations` | `Annotation[]`  | optional | —       | Citations and file records attached to the reply. Come from the model; send them back as stored. See [`Annotation`](#annotation).                            |
+| Field               | Type                | Required | Default | Description                                                                                                                                                    |
+| ------------------- | ------------------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `role`              | `"assistant"`       | required | —       | Discriminator. Always the string `"assistant"`.                                                                                                                |
+| `content`           | `string \| null`    | required | —       | Natural-language reply, or `null` when the turn produced only `tool_calls` and no visible text.                                                                |
+| `tool_calls`        | `ToolCall[]`        | optional | —       | List of tool invocations the model is requesting. When present, the host must respond with one `role: "tool"` message per call before the next assistant turn. |
+| `name`              | `string`            | optional | —       | Participant name forwarded to the provider.                                                                                                                    |
+| `reasoning`         | `string \| null`    | optional | —       | Plain-text reasoning the model produced before its reply. Comes from the model; send it back as stored.                                                        |
+| `reasoning_details` | `ReasoningDetail[]` | optional | —       | Structured reasoning entries. Come from the model; send them back unchanged on later turns. See [`ReasoningDetail`](#reasoningdetail).                         |
+| `refusal`           | `string \| null`    | optional | —       | Refusal message when the model declined to answer. Comes from the model; send it back as stored.                                                               |
+| `annotations`       | `Annotation[]`      | optional | —       | Citations and file records attached to the reply. Come from the model; send them back as stored. See [`Annotation`](#annotation).                              |
 
 ```ts
 // Plain assistant text turn
@@ -99,11 +99,13 @@ const m1: Message = { role: "assistant", content: "Sure — here you go." };
 const m2: Message = {
   role: "assistant",
   content: null,
-  tool_calls: [{
-    id: "call_abc",
-    type: "function",
-    function: { name: "get_weather", arguments: '{"city":"SF"}' },
-  }],
+  tool_calls: [
+    {
+      id: "call_abc",
+      type: "function",
+      function: { name: "get_weather", arguments: '{"city":"SF"}' },
+    },
+  ],
 };
 ```
 
@@ -136,10 +138,10 @@ Allowed `type` values: `"text" | "image_url" | "file" | "input_audio" | "video_u
 
 `src/types/Message.ts`
 
-| Field   | Type     | Required | Default | Description                                          |
-| ------- | -------- | -------- | ------- | ---------------------------------------------------- |
-| `type`  | `"text"` | required | —       | Discriminator. Always the string `"text"`.           |
-| `text`  | `string` | required | —       | The text content of this chunk.                      |
+| Field  | Type     | Required | Default | Description                                |
+| ------ | -------- | -------- | ------- | ------------------------------------------ |
+| `type` | `"text"` | required | —       | Discriminator. Always the string `"text"`. |
+| `text` | `string` | required | —       | The text content of this chunk.            |
 
 ```ts
 const part: ContentPart = { type: "text", text: "What is in this image?" };
@@ -149,12 +151,12 @@ const part: ContentPart = { type: "text", text: "What is in this image?" };
 
 `src/types/Message.ts`
 
-| Field                | Type        | Required | Default | Description                                                                                                                |
-| -------------------- | ----------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `type`               | `"image_url"` | required | —     | Discriminator. Always the string `"image_url"`.                                                                            |
-| `image_url`          | `object`    | required | —       | Image source object (see fields below).                                                                                    |
-| `image_url.url`      | `string`    | required | —       | HTTP(S) URL or `data:` URI for the image.                                                                                  |
-| `image_url.detail`   | `string`    | optional | —       | Resolution hint — typically `"low"`, `"high"`, or `"auto"` per OpenAI vision conventions. Provider-dependent; ignored when unsupported. |
+| Field              | Type          | Required | Default | Description                                                                                                                             |
+| ------------------ | ------------- | -------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`             | `"image_url"` | required | —       | Discriminator. Always the string `"image_url"`.                                                                                         |
+| `image_url`        | `object`      | required | —       | Image source object (see fields below).                                                                                                 |
+| `image_url.url`    | `string`      | required | —       | HTTP(S) URL or `data:` URI for the image.                                                                                               |
+| `image_url.detail` | `string`      | optional | —       | Resolution hint — typically `"low"`, `"high"`, or `"auto"` per OpenAI vision conventions. Provider-dependent; ignored when unsupported. |
 
 ```ts
 const part: ContentPart = {
@@ -165,13 +167,13 @@ const part: ContentPart = {
 
 ### Variant: `type: "file"`
 
-| Field              | Type     | Required | Default | Description                                                     |
-| ------------------ | -------- | -------- | ------- | --------------------------------------------------------------- |
-| `type`             | `"file"` | required | —       | Discriminator. Always the string `"file"`.                      |
-| `file`             | `object` | required | —       | File source object (see fields below).                          |
-| `file.filename`    | `string` | optional | —       | File name; helps the provider pick a parser.                    |
-| `file.file_data`   | `string` | optional | —       | URL or base64 `data:` URI holding the file.                     |
-| `file.file_id`     | `string` | optional | —       | Provider file id, used instead of `file_data`.                  |
+| Field            | Type     | Required | Default | Description                                    |
+| ---------------- | -------- | -------- | ------- | ---------------------------------------------- |
+| `type`           | `"file"` | required | —       | Discriminator. Always the string `"file"`.     |
+| `file`           | `object` | required | —       | File source object (see fields below).         |
+| `file.filename`  | `string` | optional | —       | File name; helps the provider pick a parser.   |
+| `file.file_data` | `string` | optional | —       | URL or base64 `data:` URI holding the file.    |
+| `file.file_id`   | `string` | optional | —       | Provider file id, used instead of `file_data`. |
 
 ```ts
 const part: ContentPart = {
@@ -182,12 +184,12 @@ const part: ContentPart = {
 
 ### Variant: `type: "input_audio"`
 
-| Field                | Type            | Required | Default | Description                                   |
-| -------------------- | --------------- | -------- | ------- | --------------------------------------------- |
+| Field                | Type            | Required | Default | Description                                       |
+| -------------------- | --------------- | -------- | ------- | ------------------------------------------------- |
 | `type`               | `"input_audio"` | required | —       | Discriminator. Always the string `"input_audio"`. |
-| `input_audio`        | `object`        | required | —       | Audio source object (see fields below).       |
-| `input_audio.data`   | `string`        | required | —       | Base64-encoded audio bytes.                   |
-| `input_audio.format` | `string`        | required | —       | Audio format, e.g. `"wav"` or `"mp3"`.        |
+| `input_audio`        | `object`        | required | —       | Audio source object (see fields below).           |
+| `input_audio.data`   | `string`        | required | —       | Base64-encoded audio bytes.                       |
+| `input_audio.format` | `string`        | required | —       | Audio format, e.g. `"wav"` or `"mp3"`.            |
 
 ```ts
 const part: ContentPart = { type: "input_audio", input_audio: { data: "UklGRg==", format: "wav" } };
@@ -195,12 +197,12 @@ const part: ContentPart = { type: "input_audio", input_audio: { data: "UklGRg=="
 
 ### Variant: `type: "video_url"`
 
-| Field                    | Type          | Required | Default | Description                                                                                  |
-| ------------------------ | ------------- | -------- | ------- | -------------------------------------------------------------------------------------------- |
-| `type`                   | `"video_url"` | required | —       | Discriminator. Always the string `"video_url"`.                                              |
-| `video_url`              | `object`      | required | —       | Video source object (see fields below).                                                      |
-| `video_url.url`          | `string`      | required | —       | HTTP(S) URL or `data:` URI for the video.                                                    |
-| `video_url.processing`   | `"agentic" \| "static" \| string` | optional | — | Processing hint. Other strings are passed through.                              |
+| Field                  | Type                              | Required | Default | Description                                        |
+| ---------------------- | --------------------------------- | -------- | ------- | -------------------------------------------------- |
+| `type`                 | `"video_url"`                     | required | —       | Discriminator. Always the string `"video_url"`.    |
+| `video_url`            | `object`                          | required | —       | Video source object (see fields below).            |
+| `video_url.url`        | `string`                          | required | —       | HTTP(S) URL or `data:` URI for the video.          |
+| `video_url.processing` | `"agentic" \| "static" \| string` | optional | —       | Processing hint. Other strings are passed through. |
 
 ```ts
 const part: ContentPart = {
@@ -213,13 +215,13 @@ const part: ContentPart = {
 
 A single tool invocation requested by the assistant. Defined at `src/types/Message.ts`. Appears inside the `tool_calls` array of an assistant `Message`. The host is expected to execute the named function with the supplied arguments and reply with a `role: "tool"` message whose `tool_call_id` matches `id`.
 
-| Field                  | Type         | Required | Default | Description                                                                                                                                            |
-| ---------------------- | ------------ | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `id`                   | `string`     | required | —       | Unique identifier for this call, generated by the model. Echoed back as `tool_call_id` on the corresponding tool message.                              |
-| `type`                 | `"function"` | required | —       | Discriminator. Always the literal `"function"` in the current OpenRouter spec; reserved for future tool kinds.                                         |
-| `function`             | `object`     | required | —       | Function call payload (see fields below).                                                                                                              |
-| `function.name`        | `string`     | required | —       | Name of the function to invoke. Must match a tool the host advertised in its `tools` request parameter.                                                |
-| `function.arguments`   | `string`     | required | —       | JSON-encoded string of the function's arguments. The host is responsible for parsing — the model is **not** guaranteed to emit valid JSON. Always validate. |
+| Field                | Type         | Required | Default | Description                                                                                                                                                 |
+| -------------------- | ------------ | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                 | `string`     | required | —       | Unique identifier for this call, generated by the model. Echoed back as `tool_call_id` on the corresponding tool message.                                   |
+| `type`               | `"function"` | required | —       | Discriminator. Always the literal `"function"` in the current OpenRouter spec; reserved for future tool kinds.                                              |
+| `function`           | `object`     | required | —       | Function call payload (see fields below).                                                                                                                   |
+| `function.name`      | `string`     | required | —       | Name of the function to invoke. Must match a tool the host advertised in its `tools` request parameter.                                                     |
+| `function.arguments` | `string`     | required | —       | JSON-encoded string of the function's arguments. The host is responsible for parsing — the model is **not** guaranteed to emit valid JSON. Always validate. |
 
 ```ts
 const call: ToolCall = {
@@ -235,17 +237,17 @@ A structured reasoning entry on an assistant `Message` (`reasoning_details`). De
 
 Every variant also carries these optional fields:
 
-| Field    | Type             | Required | Default | Description                                         |
-| -------- | ---------------- | -------- | ------- | --------------------------------------------------- |
-| `id`     | `string \| null` | optional | —       | Id the provider assigned to this entry.             |
-| `format` | `string \| null` | optional | —       | Deprecated on the wire; still sent back unchanged.  |
+| Field    | Type             | Required | Default | Description                                          |
+| -------- | ---------------- | -------- | ------- | ---------------------------------------------------- |
+| `id`     | `string \| null` | optional | —       | Id the provider assigned to this entry.              |
+| `format` | `string \| null` | optional | —       | Deprecated on the wire; still sent back unchanged.   |
 | `index`  | `number`         | optional | —       | Position of this entry within the reply's reasoning. |
 
-| `type`                         | Extra fields                                                                                                                              |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `"reasoning.text"`             | `text?: string \| null`, `signature?: string \| null` — raw reasoning text with an optional provider signature.                          |
-| `"reasoning.summary"`          | `summary: string` — a short summary of the reasoning.                                                                                     |
-| `"reasoning.encrypted"`        | `data: string` — encrypted reasoning the provider needs back verbatim.                                                                    |
+| `type`                         | Extra fields                                                                                                                                                      |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"reasoning.text"`             | `text?: string \| null`, `signature?: string \| null` — raw reasoning text with an optional provider signature.                                                   |
+| `"reasoning.summary"`          | `summary: string` — a short summary of the reasoning.                                                                                                             |
+| `"reasoning.encrypted"`        | `data: string` — encrypted reasoning the provider needs back verbatim.                                                                                            |
 | `"reasoning.server_tool_call"` | `tool_name: string`, `arguments: string`, `result: string`, `tool_call_id?: string \| null`, plus any other keys — a server-side tool call made during reasoning. |
 
 ```ts
@@ -264,38 +266,38 @@ type Annotation = UrlCitationAnnotation | FileAnnotation | WebSearchCitationAnno
 
 URL citation populated by OpenRouter when a server tool (e.g. web search) returns sources.
 
-| Field                      | Type             | Required | Default | Description                                                            |
-| -------------------------- | ---------------- | -------- | ------- | ---------------------------------------------------------------------- |
-| `type`                     | `"url_citation"` | required | —       | Discriminator.                                                         |
-| `url_citation.url`         | `string`         | required | —       | Absolute URL of the cited source.                                      |
-| `url_citation.title`       | `string`         | required | —       | Page title as found by the search backend.                             |
-| `url_citation.start_index` | `number`         | required | —       | Inclusive start index of the cited span within the assistant content.  |
-| `url_citation.end_index`   | `number`         | required | —       | Exclusive end index of the cited span within the assistant content.    |
-| `url_citation.content`     | `string`         | optional | —       | Snippet from the source.                                               |
-| `url_citation.uncited`     | `true`           | optional | —       | Set when the source was found but not cited in the reply.              |
+| Field                      | Type             | Required | Default | Description                                                           |
+| -------------------------- | ---------------- | -------- | ------- | --------------------------------------------------------------------- |
+| `type`                     | `"url_citation"` | required | —       | Discriminator.                                                        |
+| `url_citation.url`         | `string`         | required | —       | Absolute URL of the cited source.                                     |
+| `url_citation.title`       | `string`         | required | —       | Page title as found by the search backend.                            |
+| `url_citation.start_index` | `number`         | required | —       | Inclusive start index of the cited span within the assistant content. |
+| `url_citation.end_index`   | `number`         | required | —       | Exclusive end index of the cited span within the assistant content.   |
+| `url_citation.content`     | `string`         | optional | —       | Snippet from the source.                                              |
+| `url_citation.uncited`     | `true`           | optional | —       | Set when the source was found but not cited in the reply.             |
 
 ### `FileAnnotation`
 
 Parsed-file record. Sending it back on a later turn lets OpenRouter skip re-parsing the file.
 
-| Field          | Type                                                                                    | Required | Default | Description                                   |
-| -------------- | --------------------------------------------------------------------------------------- | -------- | ------- | --------------------------------------------- |
-| `type`         | `"file"`                                                                                | required | —       | Discriminator.                                |
-| `file.hash`    | `string`                                                                                | required | —       | Content hash OpenRouter uses to recognize the file. |
-| `file.name`    | `string`                                                                                | optional | —       | Original file name.                           |
-| `file.content` | `Array<{ type: "text"; text: string } \| { type: "image_url"; image_url: { url: string } }>` | required | —       | Parsed content.                               |
+| Field          | Type                                                                                         | Required | Default | Description                                         |
+| -------------- | -------------------------------------------------------------------------------------------- | -------- | ------- | --------------------------------------------------- |
+| `type`         | `"file"`                                                                                     | required | —       | Discriminator.                                      |
+| `file.hash`    | `string`                                                                                     | required | —       | Content hash OpenRouter uses to recognize the file. |
+| `file.name`    | `string`                                                                                     | optional | —       | Original file name.                                 |
+| `file.content` | `Array<{ type: "text"; text: string } \| { type: "image_url"; image_url: { url: string } }>` | required | —       | Parsed content.                                     |
 
 ### `WebSearchCitationAnnotation`
 
 Web-search citation from providers that run their own search.
 
-| Field                                  | Type                    | Required | Default | Description                                         |
-| -------------------------------------- | ----------------------- | -------- | ------- | --------------------------------------------------- |
-| `type`                                 | `"web_search_citation"` | required | —       | Discriminator.                                      |
-| `web_search_citation.url`              | `string`                | required | —       | Absolute URL of the cited source.                   |
-| `web_search_citation.title`            | `string \| null`        | required | —       | Page title, or `null` when the provider gave none.  |
-| `web_search_citation.cited_text`       | `string`                | optional | —       | Text the provider quoted from the source.           |
-| `web_search_citation.encrypted_index`  | `string`                | optional | —       | Opaque index the provider needs back verbatim.      |
+| Field                                 | Type                    | Required | Default | Description                                        |
+| ------------------------------------- | ----------------------- | -------- | ------- | -------------------------------------------------- |
+| `type`                                | `"web_search_citation"` | required | —       | Discriminator.                                     |
+| `web_search_citation.url`             | `string`                | required | —       | Absolute URL of the cited source.                  |
+| `web_search_citation.title`           | `string \| null`        | required | —       | Page title, or `null` when the provider gave none. |
+| `web_search_citation.cited_text`      | `string`                | optional | —       | Text the provider quoted from the source.          |
+| `web_search_citation.encrypted_index` | `string`                | optional | —       | Opaque index the provider needs back verbatim.     |
 
 ```ts
 for (const ann of message.annotations ?? []) {
@@ -311,38 +313,38 @@ Cumulative token and cost accounting for a single agent run. Defined at `src/typ
 
 **Accumulation semantics.** Every LLM call performed during a run contributes to a single `Usage` record. Numeric fields (including `cost`, every `*_tokens` field, and every nested `*_details` field) are **summed across calls**, recursively; `cost` is `0` (not absent) when every call cost `0`. Optional fields are **omitted** (rather than zeroed) when no provider in the run reported them. The agent reports the union of every field any provider returned during the run. **Booleans, strings and `null` are skipped, so `is_byok` is not on the run-level aggregate** — consult `Result.usageLog[i].usage.is_byok` for the per-call value. The merging logic lives in `src/lib/` (internal) and is invoked on each completion before being surfaced as `Result.usage`.
 
-| Field                                              | Type      | Required | Default | Description                                                                                          |
-| -------------------------------------------------- | --------- | -------- | ------- | ---------------------------------------------------------------------------------------------------- |
-| `prompt_tokens`                                    | `number`  | required | —       | Total tokens the provider counted as input across all calls in the run.                              |
-| `completion_tokens`                                | `number`  | required | —       | Total tokens the provider counted as output across all calls.                                        |
-| `total_tokens`                                     | `number`  | required | —       | `prompt_tokens + completion_tokens`, for convenience.                                                |
-| `cost`                                             | `number`  | optional | —       | Provider-reported cost in USD. Summed across calls; `0` when every call cost `0`.                    |
-| `prompt_tokens_details`                            | `object`  | optional | —       | Fine-grained breakdown of prompt tokens. See sub-fields below.                                       |
-| `prompt_tokens_details.cached_tokens`              | `number`  | optional | —       | Tokens served from the provider's prompt cache.                                                      |
-| `prompt_tokens_details.cache_write_tokens`         | `number`  | optional | —       | Tokens written into the provider's prompt cache on this turn.                                        |
-| `prompt_tokens_details.audio_tokens`               | `number`  | optional | —       | Audio-modality input tokens (provider-dependent).                                                    |
-| `prompt_tokens_details.video_tokens`               | `number`  | optional | —       | Video-modality input tokens (provider-dependent).                                                    |
-| `completion_tokens_details`                        | `object`  | optional | —       | Fine-grained breakdown of completion tokens. See sub-fields below.                                   |
-| `completion_tokens_details.reasoning_tokens`       | `number`  | optional | —       | Hidden chain-of-thought / reasoning tokens billed as completions.                                    |
-| `completion_tokens_details.audio_tokens`           | `number`  | optional | —       | Audio-modality output tokens (provider-dependent).                                                   |
-| `completion_tokens_details.image_tokens`           | `number`  | optional | —       | Image-modality output tokens (provider-dependent).                                                   |
-| `completion_tokens_details.accepted_prediction_tokens` | `number` | optional | —    | Predicted-output tokens that appeared in the completion.                                             |
-| `completion_tokens_details.rejected_prediction_tokens` | `number` | optional | —    | Predicted-output tokens that did not appear in the completion.                                       |
-| `server_tool_use_details`                          | `object`  | optional | —       | OpenRouter server-side tool usage — counts tools invoked by OpenRouter's own infrastructure (not host-executed tools). |
-| `server_tool_use_details.tool_calls_requested`     | `number`  | optional | —       | Number of tool calls the model requested.                                                            |
-| `server_tool_use_details.tool_calls_executed`      | `number`  | optional | —       | Number of tool calls OpenRouter executed.                                                            |
-| `server_tool_use_details.web_search_requests`      | `number`  | optional | —       | Number of OpenRouter-hosted web search requests issued.                                              |
-| `deferred_tools_details`                           | `object`  | optional | —       | Usage of deferred tools, reported separately from the main counts.                                   |
-| `deferred_tools_details.turns`                     | `number`  | required | —       | Number of turns that used deferred tools.                                                            |
-| `deferred_tools_details.prompt_tokens`             | `number`  | required | —       | Prompt tokens those turns used.                                                                      |
-| `deferred_tools_details.completion_tokens`         | `number`  | required | —       | Completion tokens those turns used.                                                                  |
-| `deferred_tools_details.total_tokens`              | `number`  | required | —       | Total tokens those turns used.                                                                       |
-| `cost_details`                                     | `object`  | optional | —       | Cost broken down by upstream pricing component. Provider-dependent.                                  |
-| `cost_details.upstream_inference_cost`             | `number`  | optional | —       | Total upstream cost in USD before OpenRouter markup.                                                 |
-| `cost_details.upstream_inference_prompt_cost`      | `number`  | optional | —       | Upstream prompt-token cost in USD.                                                                   |
-| `cost_details.upstream_inference_completions_cost` | `number`  | optional | —       | Upstream completion-token cost in USD.                                                               |
-| `cost_details.server_tool_cost`                    | `number`  | optional | —       | Cost of OpenRouter server-side tools in USD.                                                         |
-| `is_byok`                                          | `boolean` | optional | —       | Whether the call was billed to the user's BYOK provider key. **Not on `Result.usage`** (booleans are skipped when summing) — only present on per-entry `usageLog[i].usage`. |
+| Field                                                  | Type      | Required | Default | Description                                                                                                                                                                 |
+| ------------------------------------------------------ | --------- | -------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prompt_tokens`                                        | `number`  | required | —       | Total tokens the provider counted as input across all calls in the run.                                                                                                     |
+| `completion_tokens`                                    | `number`  | required | —       | Total tokens the provider counted as output across all calls.                                                                                                               |
+| `total_tokens`                                         | `number`  | required | —       | `prompt_tokens + completion_tokens`, for convenience.                                                                                                                       |
+| `cost`                                                 | `number`  | optional | —       | Provider-reported cost in USD. Summed across calls; `0` when every call cost `0`.                                                                                           |
+| `prompt_tokens_details`                                | `object`  | optional | —       | Fine-grained breakdown of prompt tokens. See sub-fields below.                                                                                                              |
+| `prompt_tokens_details.cached_tokens`                  | `number`  | optional | —       | Tokens served from the provider's prompt cache.                                                                                                                             |
+| `prompt_tokens_details.cache_write_tokens`             | `number`  | optional | —       | Tokens written into the provider's prompt cache on this turn.                                                                                                               |
+| `prompt_tokens_details.audio_tokens`                   | `number`  | optional | —       | Audio-modality input tokens (provider-dependent).                                                                                                                           |
+| `prompt_tokens_details.video_tokens`                   | `number`  | optional | —       | Video-modality input tokens (provider-dependent).                                                                                                                           |
+| `completion_tokens_details`                            | `object`  | optional | —       | Fine-grained breakdown of completion tokens. See sub-fields below.                                                                                                          |
+| `completion_tokens_details.reasoning_tokens`           | `number`  | optional | —       | Hidden chain-of-thought / reasoning tokens billed as completions.                                                                                                           |
+| `completion_tokens_details.audio_tokens`               | `number`  | optional | —       | Audio-modality output tokens (provider-dependent).                                                                                                                          |
+| `completion_tokens_details.image_tokens`               | `number`  | optional | —       | Image-modality output tokens (provider-dependent).                                                                                                                          |
+| `completion_tokens_details.accepted_prediction_tokens` | `number`  | optional | —       | Predicted-output tokens that appeared in the completion.                                                                                                                    |
+| `completion_tokens_details.rejected_prediction_tokens` | `number`  | optional | —       | Predicted-output tokens that did not appear in the completion.                                                                                                              |
+| `server_tool_use_details`                              | `object`  | optional | —       | OpenRouter server-side tool usage — counts tools invoked by OpenRouter's own infrastructure (not host-executed tools).                                                      |
+| `server_tool_use_details.tool_calls_requested`         | `number`  | optional | —       | Number of tool calls the model requested.                                                                                                                                   |
+| `server_tool_use_details.tool_calls_executed`          | `number`  | optional | —       | Number of tool calls OpenRouter executed.                                                                                                                                   |
+| `server_tool_use_details.web_search_requests`          | `number`  | optional | —       | Number of OpenRouter-hosted web search requests issued.                                                                                                                     |
+| `deferred_tools_details`                               | `object`  | optional | —       | Usage of deferred tools, reported separately from the main counts.                                                                                                          |
+| `deferred_tools_details.turns`                         | `number`  | required | —       | Number of turns that used deferred tools.                                                                                                                                   |
+| `deferred_tools_details.prompt_tokens`                 | `number`  | required | —       | Prompt tokens those turns used.                                                                                                                                             |
+| `deferred_tools_details.completion_tokens`             | `number`  | required | —       | Completion tokens those turns used.                                                                                                                                         |
+| `deferred_tools_details.total_tokens`                  | `number`  | required | —       | Total tokens those turns used.                                                                                                                                              |
+| `cost_details`                                         | `object`  | optional | —       | Cost broken down by upstream pricing component. Provider-dependent.                                                                                                         |
+| `cost_details.upstream_inference_cost`                 | `number`  | optional | —       | Total upstream cost in USD before OpenRouter markup.                                                                                                                        |
+| `cost_details.upstream_inference_prompt_cost`          | `number`  | optional | —       | Upstream prompt-token cost in USD.                                                                                                                                          |
+| `cost_details.upstream_inference_completions_cost`     | `number`  | optional | —       | Upstream completion-token cost in USD.                                                                                                                                      |
+| `cost_details.server_tool_cost`                        | `number`  | optional | —       | Cost of OpenRouter server-side tools in USD.                                                                                                                                |
+| `is_byok`                                              | `boolean` | optional | —       | Whether the call was billed to the user's BYOK provider key. **Not on `Result.usage`** (booleans are skipped when summing) — only present on per-entry `usageLog[i].usage`. |
 
 ```ts
 const usage: Usage = {
@@ -359,19 +361,19 @@ const usage: Usage = {
 
 The result of an agent run. Defined at `src/types/Message.ts`. Returned by `Agent.run()` and surfaced as the payload of the `agent:end` event. Captures the run's id, the final assistant text, the full message transcript produced during the run, the reason the loop terminated, cumulative `Usage`, the per-call `usageLog` breakdown, every OpenRouter generation id observed, and — only for `stopReason === "error"` — a structured error.
 
-| Field             | Type                                                                                  | Required | Default | Description                                                                                                                                              |
-| ----------------- | ------------------------------------------------------------------------------------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runId`           | `string`                                                                              | required | —       | Unique id of this run. Stable for the lifetime of one `Agent.run()` invocation. Matches the `runId` on every event emitted by the run.                   |
-| `content`         | `string`                                                                              | required | `""`    | Final assistant text message after all tool calls in the run. Empty string if the run produced no assistant text (e.g. errored before the first turn, or the last turn was all tool calls). |
-| `messages`        | `Message[]`                                                                           | required | —       | Full conversation including all tool messages from this run. System messages are not stored here.                                                        |
-| `stopReason`      | `"done" \| "max_turns" \| "aborted" \| "length" \| "content_filter" \| "error"`       | required | —       | Why the loop stopped. See the **stopReason values** section below for full semantics.                                                                    |
-| `usage`           | `Usage`                                                                               | required | —       | Accumulated usage across every LLM call in the run (including `deps.complete`, `deps.embed`, `deps.transcribe`, and rolled-up subagent usage). `is_byok` is **not** aggregated. See `Usage` above. |
-| `usageLog`        | `UsageLogEntry[]`                                                                     | required | —       | Per-call breakdown of `usage`. One entry per LLM call this run made directly; subagent invocations contribute a single rolled-up `"agent"` entry. See **`UsageLogEntry`** below. |
-| `generationIds`   | `string[]`                                                                            | required | —       | The id of each turn's response, in order, including the ids of retried attempts. Calls made through `deps.complete` are not included. |
-| `error`           | `{ code?: number; message: string; metadata?: Record<string, unknown> }`              | optional | —       | Populated **iff** `stopReason === "error"`. See sub-fields below.                                                                                        |
-| `error.code`      | `number`                                                                              | optional | —       | HTTP-style status or provider error code.                                                                                                                |
-| `error.message`   | `string`                                                                              | required (when `error` present) | — | Human-readable error description.                                                                                                                |
-| `error.metadata`  | `Record<string, unknown>`                                                             | optional | —       | Provider-supplied diagnostic blob (free-form).                                                                                                           |
+| Field            | Type                                                                            | Required                        | Default | Description                                                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------- | ------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runId`          | `string`                                                                        | required                        | —       | Unique id of this run. Stable for the lifetime of one `Agent.run()` invocation. Matches the `runId` on every event emitted by the run.                                                             |
+| `content`        | `string`                                                                        | required                        | `""`    | Final assistant text message after all tool calls in the run. Empty string if the run produced no assistant text (e.g. errored before the first turn, or the last turn was all tool calls).        |
+| `messages`       | `Message[]`                                                                     | required                        | —       | Full conversation including all tool messages from this run. System messages are not stored here.                                                                                                  |
+| `stopReason`     | `"done" \| "max_turns" \| "aborted" \| "length" \| "content_filter" \| "error"` | required                        | —       | Why the loop stopped. See the **stopReason values** section below for full semantics.                                                                                                              |
+| `usage`          | `Usage`                                                                         | required                        | —       | Accumulated usage across every LLM call in the run (including `deps.complete`, `deps.embed`, `deps.transcribe`, and rolled-up subagent usage). `is_byok` is **not** aggregated. See `Usage` above. |
+| `usageLog`       | `UsageLogEntry[]`                                                               | required                        | —       | Per-call breakdown of `usage`. One entry per LLM call this run made directly; subagent invocations contribute a single rolled-up `"agent"` entry. See **`UsageLogEntry`** below.                   |
+| `generationIds`  | `string[]`                                                                      | required                        | —       | The id of each turn's response, in order, including the ids of retried attempts. Calls made through `deps.complete` are not included.                                                              |
+| `error`          | `{ code?: number; message: string; metadata?: Record<string, unknown> }`        | optional                        | —       | Populated **iff** `stopReason === "error"`. See sub-fields below.                                                                                                                                  |
+| `error.code`     | `number`                                                                        | optional                        | —       | HTTP-style status or provider error code.                                                                                                                                                          |
+| `error.message`  | `string`                                                                        | required (when `error` present) | —       | Human-readable error description.                                                                                                                                                                  |
+| `error.metadata` | `Record<string, unknown>`                                                       | optional                        | —       | Provider-supplied diagnostic blob (free-form).                                                                                                                                                     |
 
 ```ts
 const result: Result = {
@@ -403,13 +405,13 @@ Origin tag for a `UsageLogEntry`. Discriminates which kind of LLM call the entry
 type UsageLogSource = "turn" | "tool" | "agent" | "embed" | "transcribe";
 ```
 
-| Value          | Source of the call                                                                                                          |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `"turn"`       | A streaming turn from the run that owns this log (the agent loop's own LLM call).                                           |
-| `"tool"`       | An LLM call a tool made via `deps.complete` from inside `Tool.execute`. Represents a call **made by** a tool, not the tool invocation itself. |
+| Value          | Source of the call                                                                                                                                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"turn"`       | A streaming turn from the run that owns this log (the agent loop's own LLM call).                                                                                                                                          |
+| `"tool"`       | An LLM call a tool made via `deps.complete` from inside `Tool.execute`. Represents a call **made by** a tool, not the tool invocation itself.                                                                              |
 | `"agent"`      | A nested `Agent` invoked as a tool. Carries the subagent's full `Result.usage` as a single summary entry; the subagent's own per-call breakdown lives on its inner `Result` (reachable via the `INNER_RESULT_KEY` Symbol). |
-| `"embed"`      | An embeddings call made via `deps.embed`.                                                                                   |
-| `"transcribe"` | A transcription call made via `deps.transcribe`.                                                                            |
+| `"embed"`      | An embeddings call made via `deps.embed`.                                                                                                                                                                                  |
+| `"transcribe"` | A transcription call made via `deps.transcribe`.                                                                                                                                                                           |
 
 ## `UsageLogEntry`
 
@@ -417,23 +419,24 @@ A single LLM call's contribution to a run's accumulated usage. Defined at `src/t
 
 The run-level invariant: `result.usage ≈ Σ result.usageLog[i].usage`, field-by-field for fields defined on at least one entry. `is_byok` is excluded from the aggregate.
 
-| Field                 | Type             | Required | Description                                                                                                                        |
-| --------------------- | ---------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `source`              | `UsageLogSource` | required | Discriminator. One of `"turn" \| "tool" \| "agent" \| "embed" \| "transcribe"`.                                                    |
-| `runId`               | `string`         | required | Run id of the run that produced this entry. For `"agent"` entries this is the **subagent's** runId.                                |
-| `parentRunId`         | `string`         | optional | Outer run id when this entry was produced inside a subagent (or, for `"agent"` entries, the parent's runId). Undefined for top-level activity. |
-| `usage`               | `Usage`          | required | Per-call usage (un-aggregated, with `is_byok` preserved when reported). For `"agent"` entries this is the subagent's aggregated `Result.usage`. |
-| `generationId`        | `string`         | optional | OpenRouter generation id, when the provider returned one. Present on `"turn"`; opportunistic on `"tool"` and `"embed"`.            |
-| `toolUseId`           | `string`         | optional | Tool-call id that initiated the LLM call. Present on `"tool"`, `"agent"`, `"embed"`, `"transcribe"`. Absent on `"turn"`.           |
-| `toolName`            | `string`         | optional | Tool name. Present whenever `toolUseId` is.                                                                                        |
-| `embeddingModel`      | `string`         | optional | Embedding model slug. Present only on `"embed"` entries.                                                                           |
-| `transcriptionModel`  | `string`         | optional | Transcription model slug. Present only on `"transcribe"` entries.                                                                  |
+| Field                | Type             | Required | Description                                                                                                                                     |
+| -------------------- | ---------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `source`             | `UsageLogSource` | required | Discriminator. One of `"turn" \| "tool" \| "agent" \| "embed" \| "transcribe"`.                                                                 |
+| `runId`              | `string`         | required | Run id of the run that produced this entry. For `"agent"` entries this is the **subagent's** runId.                                             |
+| `parentRunId`        | `string`         | optional | Outer run id when this entry was produced inside a subagent (or, for `"agent"` entries, the parent's runId). Undefined for top-level activity.  |
+| `usage`              | `Usage`          | required | Per-call usage (un-aggregated, with `is_byok` preserved when reported). For `"agent"` entries this is the subagent's aggregated `Result.usage`. |
+| `generationId`       | `string`         | optional | OpenRouter generation id, when the provider returned one. Present on `"turn"`; opportunistic on `"tool"` and `"embed"`.                         |
+| `toolUseId`          | `string`         | optional | Tool-call id that initiated the LLM call. Present on `"tool"`, `"agent"`, `"embed"`, `"transcribe"`. Absent on `"turn"`.                        |
+| `toolName`           | `string`         | optional | Tool name. Present whenever `toolUseId` is.                                                                                                     |
+| `embeddingModel`     | `string`         | optional | Embedding model slug. Present only on `"embed"` entries.                                                                                        |
+| `transcriptionModel` | `string`         | optional | Transcription model slug. Present only on `"transcribe"` entries.                                                                               |
 
 Subagent invocations attach the subagent's full inner `Result` to their `"agent"` entry via a non-enumerable Symbol key — [`INNER_RESULT_KEY`](#inner_result_key) (re-exported from the package root). Use `flattenUsageLog` (below) to recurse into subagent inner logs and produce a flat list of leaf entries (`"turn"`, `"tool"`, `"embed"`, `"transcribe"`).
 
 ## `INNER_RESULT_KEY`
 
 A non-enumerable Symbol the loop attaches to two places. Defined at `src/types/Message.ts` (`INNER_RESULT_KEY`) and re-exported from the package root:
+
 1. The outer `tool:end.metadata` (and corresponding tool-message metadata) of every subagent invocation — pointing to the subagent's full inner `Result`.
 2. Each `"agent"` `UsageLogEntry` on the parent's `Result.usageLog` — also pointing to the subagent's inner `Result`.
 
@@ -462,8 +465,8 @@ const flat = flattenUsageLog(result);
 // summary is replaced by its subagent's expanded entries (recursively).
 ```
 
-| Parameter | Type     | Required | Description                                                  |
-| --------- | -------- | -------- | ------------------------------------------------------------ |
+| Parameter | Type     | Required | Description                                                                       |
+| --------- | -------- | -------- | --------------------------------------------------------------------------------- |
 | `result`  | `Result` | required | The run's `Result` (or a subagent's inner `Result`). Its `usageLog` is flattened. |
 
 **Returns:** a new `UsageLogEntry[]` containing only leaf entries. Subagent `"agent"` summaries are removed and replaced by the entries from their inner `Result.usageLog` (reached via the `INNER_RESULT_KEY` Symbol). An `"agent"` entry with no inner `Result` is kept as is. Order is preserved.
@@ -472,11 +475,11 @@ const flat = flattenUsageLog(result);
 
 `Result.stopReason` is the discriminator over how the agent loop terminated. Defined as a union literal at `src/types/Message.ts`.
 
-| Value              | Required `error` field? | When it occurs                                                                                                                              |
-| ------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `"done"`           | no                      | Clean termination — the assistant produced a final text reply with no further pending tool calls. The success path.                          |
-| `"max_turns"`      | no                      | The loop reached the configured maximum turn count (`AgentConfig.maxTurns` or the per-run override) before the model emitted a final reply.  |
-| `"aborted"`        | no                      | The caller cancelled the run via the `AbortSignal` passed in `AgentRunOptions.signal` (or an equivalent transport-level abort).              |
-| `"length"`         | no                      | The provider truncated output because it hit its own length cap (e.g. `max_tokens` saturated or a context-window ceiling was reached).       |
-| `"content_filter"` | no                      | The provider refused or filtered the response under its content policy.                                                                     |
+| Value              | Required `error` field? | When it occurs                                                                                                                                                                                                 |
+| ------------------ | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"done"`           | no                      | Clean termination — the assistant produced a final text reply with no further pending tool calls. The success path.                                                                                            |
+| `"max_turns"`      | no                      | The loop reached the configured maximum turn count (`AgentConfig.maxTurns` or the per-run override) before the model emitted a final reply.                                                                    |
+| `"aborted"`        | no                      | The caller cancelled the run via the `AbortSignal` passed in `AgentRunOptions.signal` (or an equivalent transport-level abort).                                                                                |
+| `"length"`         | no                      | The provider truncated output because it hit its own length cap (e.g. `max_tokens` saturated or a context-window ceiling was reached).                                                                         |
+| `"content_filter"` | no                      | The provider refused or filtered the response under its content policy.                                                                                                                                        |
 | `"error"`          | **yes**                 | A runtime or transport error occurred (network failure, provider 5xx, malformed response, a session store `get` or `set` that throws, etc.). `Result.error` is populated with `{ code?, message, metadata? }`. |

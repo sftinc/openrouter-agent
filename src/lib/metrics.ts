@@ -12,7 +12,8 @@
  */
 
 /** True for a plain object, false for `null`, arrays and primitives. */
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * Sums two optional records of numeric counters by key, descending into
@@ -58,7 +59,10 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
  * mergeNumericRecords(undefined, undefined); // => undefined
  * ```
  */
-export function mergeNumericRecords<T extends object>(a: T | undefined, b: T | undefined): T | undefined {
+export function mergeNumericRecords<T extends object>(
+  a: T | undefined,
+  b: T | undefined,
+): T | undefined {
   if (!a && !b) return undefined;
   const out: Record<string, unknown> = {};
   for (const src of [a, b]) {

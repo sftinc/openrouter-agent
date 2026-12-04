@@ -62,7 +62,7 @@ export interface CacheConfig {
  *   when off.
  */
 export function resolveCacheControl(
-  value: CacheControlInput | undefined
+  value: CacheControlInput | undefined,
 ): CacheControl | undefined {
   if (value === true) return { type: "ephemeral" };
   if (value === false || value === undefined) return undefined;
@@ -91,7 +91,7 @@ export function resolveCacheControl(
 export function applyCacheControl(
   messages: Message[],
   tools: OpenRouterTool[] | undefined,
-  config: CacheConfig | undefined
+  config: CacheConfig | undefined,
 ): { messages: Message[]; tools: OpenRouterTool[] | undefined } {
   if (!config) return { messages, tools };
 
@@ -106,9 +106,7 @@ export function applyCacheControl(
       if (sys.role === "system" && typeof sys.content === "string") {
         const rewritten = {
           ...sys,
-          content: [
-            { type: "text", text: sys.content, cache_control: sysControl },
-          ],
+          content: [{ type: "text", text: sys.content, cache_control: sysControl }],
         } as unknown as Message;
         outMessages = [...messages];
         outMessages[sysIdx] = rewritten;
@@ -122,7 +120,10 @@ export function applyCacheControl(
     for (let i = 0; i < tools.length; i++) if (tools[i]!.type === "function") last = i;
     if (last >= 0) {
       outTools = [...tools];
-      outTools[last] = { ...tools[last]!, cache_control: toolsControl } as unknown as OpenRouterTool;
+      outTools[last] = {
+        ...tools[last]!,
+        cache_control: toolsControl,
+      } as unknown as OpenRouterTool;
     }
   }
 

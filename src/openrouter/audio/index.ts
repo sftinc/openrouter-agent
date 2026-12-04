@@ -13,20 +13,17 @@ import type { TranscriptionsDefaults } from "./transcriptions.types.js";
  * `client.audio` on {@link OpenRouterClient}.
  */
 export class AudioNamespace {
-	/** Transcription sub-namespace. */
-	readonly transcriptions: TranscriptionsNamespace;
+  /** Transcription sub-namespace. */
+  readonly transcriptions: TranscriptionsNamespace;
 
-	constructor(
-		transport: Transport,
-		defaults?: { transcriptions?: TranscriptionsDefaults },
-	) {
-		this.transcriptions = new TranscriptionsNamespace(transport, defaults?.transcriptions);
-	}
+  constructor(transport: Transport, defaults?: { transcriptions?: TranscriptionsDefaults }) {
+    this.transcriptions = new TranscriptionsNamespace(transport, defaults?.transcriptions);
+  }
 }
 
 export { TranscriptionsNamespace } from "./transcriptions.js";
 export type {
-	TranscriptionRequest,
-	TranscriptionResponse,
-	TranscriptionsDefaults,
+  TranscriptionRequest,
+  TranscriptionResponse,
+  TranscriptionsDefaults,
 } from "./transcriptions.types.js";

@@ -53,26 +53,26 @@ function defaultDisplay(event: AgentEvent): EventDisplay;
 
 **Parameters**
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `event` | `AgentEvent` | yes | — | Any event from the loop. The function is exhaustive over every variant. |
+| Name    | Type         | Required | Default | Description                                                             |
+| ------- | ------------ | -------- | ------- | ----------------------------------------------------------------------- |
+| `event` | `AgentEvent` | yes      | —       | Any event from the loop. The function is exhaustive over every variant. |
 
 **Returns** — `EventDisplay` (`{ title: string; content?: unknown }`). Per-variant output:
 
-| Event variant | `title` | `content` |
-| --- | --- | --- |
-| `agent:start` | `` `Starting ${event.agentName}` `` | — |
-| `agent:end` (success) | `` `Completed in ${seconds}s` `` (min 1s) | — |
-| `agent:end` (errored) | `` `Completed with errors in ${seconds}s` `` | — |
-| `message:delta` | `"Message delta"` | — |
-| `message` | `"Message"` | — |
-| `message:preamble` | `"Preamble"` | — |
-| `tool:start` | `` `Running ${event.toolName}` `` | — |
-| `tool:progress` | `` `Still running (${Math.round(event.elapsedMs / 1000)}s)` `` | — |
-| `tool:end` (success) | `` `Completed ${event.toolName} in ${seconds}s` `` (min 1s) | — |
-| `tool:end` (error) | `` `${event.toolName} failed after ${seconds}s` `` | — |
-| `retry` | `` `Retrying in ${seconds}s (attempt ${event.attempt + 1})` `` (min 1s) | — |
-| `error` | `"Error"` | `event.error.message` |
+| Event variant         | `title`                                                                 | `content`             |
+| --------------------- | ----------------------------------------------------------------------- | --------------------- |
+| `agent:start`         | `` `Starting ${event.agentName}` ``                                     | —                     |
+| `agent:end` (success) | `` `Completed in ${seconds}s` `` (min 1s)                               | —                     |
+| `agent:end` (errored) | `` `Completed with errors in ${seconds}s` ``                            | —                     |
+| `message:delta`       | `"Message delta"`                                                       | —                     |
+| `message`             | `"Message"`                                                             | —                     |
+| `message:preamble`    | `"Preamble"`                                                            | —                     |
+| `tool:start`          | `` `Running ${event.toolName}` ``                                       | —                     |
+| `tool:progress`       | `` `Still running (${Math.round(event.elapsedMs / 1000)}s)` ``          | —                     |
+| `tool:end` (success)  | `` `Completed ${event.toolName} in ${seconds}s` `` (min 1s)             | —                     |
+| `tool:end` (error)    | `` `${event.toolName} failed after ${seconds}s` ``                      | —                     |
+| `retry`               | `` `Retrying in ${seconds}s (attempt ${event.attempt + 1})` `` (min 1s) | —                     |
+| `error`               | `"Error"`                                                               | `event.error.message` |
 
 **Errors** — none.
 
@@ -112,9 +112,9 @@ function displayOf(event: AgentEvent): EventDisplay;
 
 **Parameters**
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `event` | `AgentEvent` | yes | — | Any event from a run. |
+| Name    | Type         | Required | Default | Description           |
+| ------- | ------------ | -------- | ------- | --------------------- |
+| `event` | `AgentEvent` | yes      | —       | Any event from a run. |
 
 **Returns** — `EventDisplay`, never `null` or `undefined`.
 
@@ -154,10 +154,10 @@ function consumeAgentEvents(
 
 **Parameters**
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `source` | `AsyncIterable<AgentEvent>` | yes | — | Typically `agent.run(...)`, an HTTP NDJSON parse loop, or a buffered replay. Iteration is sequential; back-pressure is preserved. |
-| `handlers` | `AgentEventHandlers` | yes | — | Per-variant handlers plus an optional catch-all. All fields are optional; events without a matching handler are skipped silently. |
+| Name       | Type                        | Required | Default | Description                                                                                                                       |
+| ---------- | --------------------------- | -------- | ------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `source`   | `AsyncIterable<AgentEvent>` | yes      | —       | Typically `agent.run(...)`, an HTTP NDJSON parse loop, or a buffered replay. Iteration is sequential; back-pressure is preserved. |
+| `handlers` | `AgentEventHandlers`        | yes      | —       | Per-variant handlers plus an optional catch-all. All fields are optional; events without a matching handler are skipped silently. |
 
 **Returns** — `Promise<void>` that resolves once `source` completes normally and every awaited handler has finished.
 
@@ -166,6 +166,7 @@ function consumeAgentEvents(
 **Side effects** — none of its own; whatever the handlers do.
 
 **Behavior notes**
+
 - Handlers may be sync or async; each is `await`-ed before the next event is pulled from the source.
 - `onAny` runs **after** the matching typed handler, on every event.
 - The internal `switch` performs an exhaustiveness check against `never`, so adding a new `AgentEvent` variant without updating both the switch and `AgentEventHandlers` is a TypeScript compile error.
@@ -177,10 +178,10 @@ import { consumeAgentEvents } from "@sftinc/openrouter-agent";
 
 await consumeAgentEvents(agent.run("hello"), {
   onAgentStart: () => console.log("Thinking..."),
-  onToolStart:  (e) => console.log("->", e.toolName),
-  onToolEnd:    (e) => console.log("done", e.elapsedMs, "ms"),
-  onAgentEnd:   (e) => console.log("stop:", e.result.stopReason),
-  onAny:        (e) => telemetry.record(e),
+  onToolStart: (e) => console.log("->", e.toolName),
+  onToolEnd: (e) => console.log("done", e.elapsedMs, "ms"),
+  onAgentEnd: (e) => console.log("stop:", e.result.stopReason),
+  onAny: (e) => telemetry.record(e),
 });
 ```
 
@@ -192,19 +193,19 @@ Source: `src/helpers/consumeEvents.ts`.
 
 Per-variant typed handlers consumed by `consumeAgentEvents`. All fields are optional.
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `onAgentStart` | `(e: Extract<AgentEvent, { type: "agent:start" }>) => void \| Promise<void>` | Called once at the start of a run. |
-| `onAgentEnd` | `(e: Extract<AgentEvent, { type: "agent:end" }>) => void \| Promise<void>` | Called once at the end of a run with the final `Result`. |
-| `onMessage` | `(e: Extract<AgentEvent, { type: "message" }>) => void \| Promise<void>` | Called once per run, on the turn whose assembled assistant message has no `tool_calls` (the run's final answer). Tool-call assistant messages fire `onMessagePreamble` instead. |
+| Field               | Type                                                                              | Description                                                                                                                                                                                |
+| ------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `onAgentStart`      | `(e: Extract<AgentEvent, { type: "agent:start" }>) => void \| Promise<void>`      | Called once at the start of a run.                                                                                                                                                         |
+| `onAgentEnd`        | `(e: Extract<AgentEvent, { type: "agent:end" }>) => void \| Promise<void>`        | Called once at the end of a run with the final `Result`.                                                                                                                                   |
+| `onMessage`         | `(e: Extract<AgentEvent, { type: "message" }>) => void \| Promise<void>`          | Called once per run, on the turn whose assembled assistant message has no `tool_calls` (the run's final answer). Tool-call assistant messages fire `onMessagePreamble` instead.            |
 | `onMessagePreamble` | `(e: Extract<AgentEvent, { type: "message:preamble" }>) => void \| Promise<void>` | Called once per turn whose assembled assistant message has `tool_calls`. Same payload shape as the terminal `onMessage` event. Followed by the matching `onToolStart` / `onToolEnd` pairs. |
-| `onMessageDelta` | `(e: Extract<AgentEvent, { type: "message:delta" }>) => void \| Promise<void>` | Called for each streamed text delta from the assistant. |
-| `onToolStart` | `(e: Extract<AgentEvent, { type: "tool:start" }>) => void \| Promise<void>` | Called once when a tool invocation begins. |
-| `onToolProgress` | `(e: Extract<AgentEvent, { type: "tool:progress" }>) => void \| Promise<void>` | Called when a tool emits a manual progress signal via `deps.emit`. |
-| `onToolEnd` | `(e: Extract<AgentEvent, { type: "tool:end" }>) => void \| Promise<void>` | Called once when a tool invocation ends (success or failure). |
-| `onRetry` | `(e: Extract<AgentEvent, { type: "retry" }>) => void \| Promise<void>` | Called each time the loop retries a failed LLM call. Fires before the backoff sleep, once the delay is computed. Only fires before the first `message:delta` for a turn. |
-| `onError` | `(e: Extract<AgentEvent, { type: "error" }>) => void \| Promise<void>` | Called when a fatal run error occurs. Always precedes `agent:end` with `stopReason: "error"`. Emitted at most once per run. |
-| `onAny` | `(e: AgentEvent) => void \| Promise<void>` | Catch-all that runs **after** any matching typed handler, useful for logging/telemetry. |
+| `onMessageDelta`    | `(e: Extract<AgentEvent, { type: "message:delta" }>) => void \| Promise<void>`    | Called for each streamed text delta from the assistant.                                                                                                                                    |
+| `onToolStart`       | `(e: Extract<AgentEvent, { type: "tool:start" }>) => void \| Promise<void>`       | Called once when a tool invocation begins.                                                                                                                                                 |
+| `onToolProgress`    | `(e: Extract<AgentEvent, { type: "tool:progress" }>) => void \| Promise<void>`    | Called when a tool emits a manual progress signal via `deps.emit`.                                                                                                                         |
+| `onToolEnd`         | `(e: Extract<AgentEvent, { type: "tool:end" }>) => void \| Promise<void>`         | Called once when a tool invocation ends (success or failure).                                                                                                                              |
+| `onRetry`           | `(e: Extract<AgentEvent, { type: "retry" }>) => void \| Promise<void>`            | Called each time the loop retries a failed LLM call. Fires before the backoff sleep, once the delay is computed. Only fires before the first `message:delta` for a turn.                   |
+| `onError`           | `(e: Extract<AgentEvent, { type: "error" }>) => void \| Promise<void>`            | Called when a fatal run error occurs. Always precedes `agent:end` with `stopReason: "error"`. Emitted at most once per run.                                                                |
+| `onAny`             | `(e: AgentEvent) => void \| Promise<void>`                                        | Catch-all that runs **after** any matching typed handler, useful for logging/telemetry.                                                                                                    |
 
 ---
 
@@ -222,9 +223,9 @@ function streamText(source: AsyncIterable<AgentEvent>): AsyncIterable<string>;
 
 **Parameters**
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `source` | `AsyncIterable<AgentEvent>` | yes | — | Any agent event stream — typically `agent.run(...)`. |
+| Name     | Type                        | Required | Default | Description                                          |
+| -------- | --------------------------- | -------- | ------- | ---------------------------------------------------- |
+| `source` | `AsyncIterable<AgentEvent>` | yes      | —       | Any agent event stream — typically `agent.run(...)`. |
 
 **Returns** — `AsyncIterable<string>`. Empty deltas are skipped. Tool calls and reasoning content are not yielded.
 
@@ -250,10 +251,10 @@ The wire format is one JSON object per line, terminated with `\n`. Both response
 
 **Synthetic error events.** When iteration fails mid-stream, the codec emits an event using the same shape as the loop's `error` variant, so existing consumers render it without special handling:
 
-| Origin | `runId` | When |
-| --- | --- | --- |
+| Origin                    | `runId`    | When                                                                                                                              |
+| ------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `serializeEventsAsNDJSON` | `"server"` | Source `AsyncIterable` throws during iteration. The message is `"internal error"`; the real error is logged with `console.error`. |
-| `readEventStream` | `"client"` | A non-blank line fails `JSON.parse`. |
+| `readEventStream`         | `"client"` | A non-blank line fails `JSON.parse`.                                                                                              |
 
 ### `serializeEvent(event)`
 
@@ -269,9 +270,9 @@ function serializeEvent(event: AgentEvent): string;
 
 **Parameters**
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `event` | `AgentEvent` | yes | — | Event to encode. |
+| Name    | Type         | Required | Default | Description      |
+| ------- | ------------ | -------- | ------- | ---------------- |
+| `event` | `AgentEvent` | yes      | —       | Event to encode. |
 
 **Returns** — `string` (a single JSON object, no `\n`).
 
@@ -299,16 +300,14 @@ Convert an event stream into NDJSON-framed text lines. Each yielded string ends 
 **Signature**
 
 ```ts
-function serializeEventsAsNDJSON(
-  source: AsyncIterable<AgentEvent>,
-): AsyncIterable<string>;
+function serializeEventsAsNDJSON(source: AsyncIterable<AgentEvent>): AsyncIterable<string>;
 ```
 
 **Parameters**
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `source` | `AsyncIterable<AgentEvent>` | yes | — | Any agent event stream. |
+| Name     | Type                        | Required | Default | Description             |
+| -------- | --------------------------- | -------- | ------- | ----------------------- |
+| `source` | `AsyncIterable<AgentEvent>` | yes      | —       | Any agent event stream. |
 
 **Returns** — `AsyncIterable<string>`. Each item is one JSON object plus a trailing `\n`.
 
@@ -337,16 +336,14 @@ Parse an NDJSON byte stream back into `AgentEvent`s. Splits on `\n`, skips blank
 **Signature**
 
 ```ts
-function readEventStream(
-  body: ReadableStream<Uint8Array>,
-): AsyncIterable<AgentEvent>;
+function readEventStream(body: ReadableStream<Uint8Array>): AsyncIterable<AgentEvent>;
 ```
 
 **Parameters**
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `body` | `ReadableStream<Uint8Array>` | yes | — | Typically `response.body` from a `fetch` call against an NDJSON endpoint. |
+| Name   | Type                         | Required | Default | Description                                                               |
+| ------ | ---------------------------- | -------- | ------- | ------------------------------------------------------------------------- |
+| `body` | `ReadableStream<Uint8Array>` | yes      | —       | Typically `response.body` from a `fetch` call against an NDJSON endpoint. |
 
 **Returns** — `AsyncIterable<AgentEvent>`. Output is in line order. Malformed lines surface as synthetic `error` events with `runId: "client"`.
 
@@ -391,13 +388,13 @@ Source: `src/helpers/responseAdapters.ts`.
 
 Structural type compatible with Node's `http.ServerResponse`. Defined inline so this module never imports `node:http` (preserving browser/Workers compatibility).
 
-| Field | Type | Description |
-| --- | --- | --- |
-| `writeHead` | `(status: number, headers: Record<string, string>) => unknown` | Write the response status line and headers. Called once. |
-| `write` | `(chunk: string \| Uint8Array) => boolean` | Write a chunk to the response body. |
-| `end` | `() => void` | Finalize the response. Called from a `finally` block by `pipeEventsToNodeResponse`. |
-| `on` | `(event: "close" \| "error", listener: (err?: Error) => void) => unknown` | Register transport listeners. The `close` listener wires abort on client disconnect; the `error` listener wires abort on socket-level write errors before `close` arrives. |
-| `writableEnded` | `boolean` (readonly) | Truthy after `end()` has been called; consulted on the `close` listener to avoid aborting a clean run. |
+| Field           | Type                                                                      | Description                                                                                                                                                                |
+| --------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `writeHead`     | `(status: number, headers: Record<string, string>) => unknown`            | Write the response status line and headers. Called once.                                                                                                                   |
+| `write`         | `(chunk: string \| Uint8Array) => boolean`                                | Write a chunk to the response body.                                                                                                                                        |
+| `end`           | `() => void`                                                              | Finalize the response. Called from a `finally` block by `pipeEventsToNodeResponse`.                                                                                        |
+| `on`            | `(event: "close" \| "error", listener: (err?: Error) => void) => unknown` | Register transport listeners. The `close` listener wires abort on client disconnect; the `error` listener wires abort on socket-level write errors before `close` arrives. |
+| `writableEnded` | `boolean` (readonly)                                                      | Truthy after `end()` has been called; consulted on the `close` listener to avoid aborting a clean run.                                                                     |
 
 Express, Fastify, and Node's built-in `http.ServerResponse` all satisfy this interface.
 
@@ -407,11 +404,11 @@ Express, Fastify, and Node's built-in `http.ServerResponse` all satisfy this int
 
 Source: `src/helpers/responseAdapters.ts`.
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `abort` | `AbortController` | optional | `undefined` | If supplied, the adapter calls `abort.abort()` when the underlying transport closes/cancels before iteration completes. **Caller is responsible** for passing `abort.signal` into `agent.run(...)`. |
-| `headers` | `Record<string, string>` | optional | `{}` | Headers merged on top of the NDJSON defaults. Caller values win on key collisions. |
-| `status` | `number` | optional | `200` | HTTP status code for the response. |
+| Field     | Type                     | Required | Default     | Description                                                                                                                                                                                         |
+| --------- | ------------------------ | -------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `abort`   | `AbortController`        | optional | `undefined` | If supplied, the adapter calls `abort.abort()` when the underlying transport closes/cancels before iteration completes. **Caller is responsible** for passing `abort.signal` into `agent.run(...)`. |
+| `headers` | `Record<string, string>` | optional | `{}`        | Headers merged on top of the NDJSON defaults. Caller values win on key collisions.                                                                                                                  |
+| `status`  | `number`                 | optional | `200`       | HTTP status code for the response.                                                                                                                                                                  |
 
 ---
 
@@ -435,17 +432,18 @@ function pipeEventsToNodeResponse(
 
 **Parameters**
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `source` | `AsyncIterable<AgentEvent>` | yes | — | Typically `agent.run(...)`. |
-| `res` | `NodeResponseLike` | yes | — | The response object to write to. |
-| `options` | `ResponseAdapterOptions` | optional | `{}` | See above. |
+| Name      | Type                        | Required | Default | Description                      |
+| --------- | --------------------------- | -------- | ------- | -------------------------------- |
+| `source`  | `AsyncIterable<AgentEvent>` | yes      | —       | Typically `agent.run(...)`.      |
+| `res`     | `NodeResponseLike`          | yes      | —       | The response object to write to. |
+| `options` | `ResponseAdapterOptions`    | optional | `{}`    | See above.                       |
 
 **Returns** — `Promise<void>` resolving when the response has ended.
 
 **Errors thrown** — does not re-throw source iteration failures (they are converted to a synthetic error line by `serializeEventsAsNDJSON`). Underlying socket errors from `res.write` may propagate.
 
 **Side effects**
+
 - Calls `res.writeHead(status, headers)` exactly once.
 - Calls `res.write(line)` per event.
 - Attaches a `close` listener via `res.on('close', ...)` if `abort` is supplied (single listener, one-shot semantics gated by `writableEnded` / `signal.aborted`).
@@ -492,10 +490,10 @@ function eventsToWebResponse(
 
 **Parameters**
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `source` | `AsyncIterable<AgentEvent>` | yes | — | Any agent event stream. |
-| `options` | `ResponseAdapterOptions` | optional | `{}` | See above. |
+| Name      | Type                        | Required | Default | Description             |
+| --------- | --------------------------- | -------- | ------- | ----------------------- |
+| `source`  | `AsyncIterable<AgentEvent>` | yes      | —       | Any agent event stream. |
+| `options` | `ResponseAdapterOptions`    | optional | `{}`    | See above.              |
 
 **Returns** — A `Response` with the merged headers, the supplied (or default `200`) status, and an NDJSON streaming body. Returned synchronously; iteration starts when the consumer reads the body.
 
@@ -524,7 +522,7 @@ export default {
 
 These wrappers compose `agent.run` invocation, abort-on-close wiring, optional session-id echoing, and `SessionBusyError` → 409 mapping into a single call. Drop down to the low-level adapters when you need custom logic between request receipt and stream start.
 
-> **Note on `agent.run`.** The handlers cast the return of `agent.run` to `AsyncIterable<AgentEvent>` (`src/helpers/http.ts`, `handleAgentRun` and `handleAgentRunWebResponse`). `agent.run` returns an `AgentRun` handle that is *both* `PromiseLike<Result>` and `AsyncIterable<AgentEvent>`; these handlers consume the iterable shape to stream NDJSON to the response.
+> **Note on `agent.run`.** The handlers cast the return of `agent.run` to `AsyncIterable<AgentEvent>` (`src/helpers/http.ts`, `handleAgentRun` and `handleAgentRunWebResponse`). `agent.run` returns an `AgentRun` handle that is _both_ `PromiseLike<Result>` and `AsyncIterable<AgentEvent>`; these handlers consume the iterable shape to stream NDJSON to the response.
 
 ### `interface HandleAgentRunOptions`
 
@@ -532,13 +530,13 @@ Source: `src/helpers/http.ts`.
 
 Options shared by the Node and Web variants.
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `sessionId` | `string` | optional | `undefined` | Forwarded to `agent.run({ sessionId })` and echoed in the response header (when enabled). |
-| `echoSessionHeader` | `boolean` | optional | `true` | When truthy and `sessionId` is set, echoes the id back as a response header. |
-| `sessionHeaderName` | `string` | optional | `"X-Session-Id"` | Name of the echoed session header. |
-| `headers` | `Record<string, string>` | optional | `{}` | Extra response headers merged on top of the NDJSON defaults (and on top of the session header). |
-| `runOptions` | `Omit<AgentRunOptions, "sessionId" \| "signal">` | optional | `undefined` | Per-run options forwarded to `agent.run`. `sessionId` and `signal` are managed by the wrapper and excluded from this shape. |
+| Field               | Type                                             | Required | Default          | Description                                                                                                                 |
+| ------------------- | ------------------------------------------------ | -------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `sessionId`         | `string`                                         | optional | `undefined`      | Forwarded to `agent.run({ sessionId })` and echoed in the response header (when enabled).                                   |
+| `echoSessionHeader` | `boolean`                                        | optional | `true`           | When truthy and `sessionId` is set, echoes the id back as a response header.                                                |
+| `sessionHeaderName` | `string`                                         | optional | `"X-Session-Id"` | Name of the echoed session header.                                                                                          |
+| `headers`           | `Record<string, string>`                         | optional | `{}`             | Extra response headers merged on top of the NDJSON defaults (and on top of the session header).                             |
+| `runOptions`        | `Omit<AgentRunOptions, "sessionId" \| "signal">` | optional | `undefined`      | Per-run options forwarded to `agent.run`. `sessionId` and `signal` are managed by the wrapper and excluded from this shape. |
 
 ### `interface HandleAgentRunNodeOptions extends HandleAgentRunOptions`
 
@@ -546,8 +544,8 @@ Source: `src/helpers/http.ts`.
 
 Node-only superset that adds a `SessionBusyError` hook.
 
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
+| Field           | Type                                                     | Required | Default     | Description                                                                                                                                                                                   |
+| --------------- | -------------------------------------------------------- | -------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `onSessionBusy` | `(err: SessionBusyError, res: NodeResponseLike) => void` | optional | `undefined` | Called instead of the default 409 response when `agent.run` synchronously throws `SessionBusyError`. The handler is responsible for writing a complete response (status, headers, body, end). |
 
 ---
@@ -577,18 +575,19 @@ function handleAgentRun(
 
 **Parameters**
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `agent` | `Agent` | yes | — | The agent to run. |
-| `input` | `string \| Message[]` | yes | — | User prompt or full message array. |
-| `res` | `NodeResponseLike` | yes | — | Node response-shaped object. |
-| `options` | `HandleAgentRunNodeOptions` | optional | `{}` | See tables above. |
+| Name      | Type                        | Required | Default | Description                        |
+| --------- | --------------------------- | -------- | ------- | ---------------------------------- |
+| `agent`   | `Agent`                     | yes      | —       | The agent to run.                  |
+| `input`   | `string \| Message[]`       | yes      | —       | User prompt or full message array. |
+| `res`     | `NodeResponseLike`          | yes      | —       | Node response-shaped object.       |
+| `options` | `HandleAgentRunNodeOptions` | optional | `{}`    | See tables above.                  |
 
 **Returns** — `Promise<void>` that resolves once the response has ended (whether via the success path or the 409 path).
 
 **Errors thrown** — re-throws any synchronous error from `agent.run` other than `SessionBusyError`, including the error for a missing `OPENROUTER_API_KEY`, which surfaces when each run starts rather than at server boot. `pipeEventsToNodeResponse` does not surface source iteration failures (they become synthetic NDJSON `error` lines).
 
 **Side effects**
+
 - Writes the full HTTP response (status, headers, body, `end()`).
 - Creates an `AbortController` and passes its `signal` into `agent.run`.
 - Attaches a `close` listener to `res` (via the inner adapter) so a client disconnect aborts the run.
@@ -667,11 +666,11 @@ function handleAgentRunWebResponse(
 
 **Parameters**
 
-| Name | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `agent` | `Agent` | yes | — | The agent to run. |
-| `input` | `string \| Message[]` | yes | — | User prompt or full message array. |
-| `options` | `HandleAgentRunOptions` | optional | `{}` | See table above. |
+| Name      | Type                    | Required | Default | Description                        |
+| --------- | ----------------------- | -------- | ------- | ---------------------------------- |
+| `agent`   | `Agent`                 | yes      | —       | The agent to run.                  |
+| `input`   | `string \| Message[]`   | yes      | —       | User prompt or full message array. |
+| `options` | `HandleAgentRunOptions` | optional | `{}`    | See table above.                   |
 
 **Returns** — `Promise<Response>`. The successful path returns a `Response` whose body streams NDJSON; the busy path returns a 409 `Response`.
 

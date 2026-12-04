@@ -109,7 +109,7 @@ export class InMemorySessionStore implements SessionStore {
     if (options.ttlMs !== undefined) {
       if (Number.isNaN(options.ttlMs) || options.ttlMs < 0) {
         throw new RangeError(
-          `InMemorySessionStore: ttlMs must be a non-negative number, got ${String(options.ttlMs)}`
+          `InMemorySessionStore: ttlMs must be a non-negative number, got ${String(options.ttlMs)}`,
         );
       }
     }
@@ -193,9 +193,6 @@ export class InMemorySessionStore implements SessionStore {
    * @returns `true` when `now - updatedAt >= ttlMs`.
    */
   private isExpired(entry: SessionRecord, now: Date): boolean {
-    return (
-      this.ttlMs !== undefined &&
-      now.getTime() - Date.parse(entry.updatedAt) >= this.ttlMs
-    );
+    return this.ttlMs !== undefined && now.getTime() - Date.parse(entry.updatedAt) >= this.ttlMs;
   }
 }

@@ -22,13 +22,13 @@ The folder's barrel file (`src/tool/index.ts`) re-exports `Tool`, `ToolConfig`, 
 
 ## Public surface map
 
-| Symbol             | Kind      | File                                | Re-exported at                |
-| ------------------ | --------- | ----------------------------------- | ----------------------------- |
-| `Tool`             | class     | `src/tool/Tool.ts`              | `src/index.ts`            |
-| `ToolConfig`       | interface | `src/tool/Tool.ts`              | `src/index.ts`            |
-| `ToolDisplayHooks` | interface | `src/tool/Tool.ts`               | `src/index.ts`            |
-| `ToolDeps`         | interface | `src/tool/types.ts`              | `src/index.ts`            |
-| `ToolResult`       | type      | `src/tool/types.ts`              | `src/index.ts`            |
+| Symbol             | Kind      | File                | Re-exported at |
+| ------------------ | --------- | ------------------- | -------------- |
+| `Tool`             | class     | `src/tool/Tool.ts`  | `src/index.ts` |
+| `ToolConfig`       | interface | `src/tool/Tool.ts`  | `src/index.ts` |
+| `ToolDisplayHooks` | interface | `src/tool/Tool.ts`  | `src/index.ts` |
+| `ToolDeps`         | interface | `src/tool/types.ts` | `src/index.ts` |
+| `ToolResult`       | type      | `src/tool/types.ts` | `src/index.ts` |
 
 ---
 
@@ -55,12 +55,12 @@ class Tool<Args = unknown> {
 
 ### Public fields
 
-| Field         | Type                       | Origin                          | Description                                                                                          |
-| ------------- | -------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `name`        | `string`                   | `ToolConfig.name`               | Stable identifier the model uses to invoke the tool (`src/tool/Tool.ts`).                        |
-| `description` | `string`                   | `ToolConfig.description`        | Natural-language description sent to the model (`src/tool/Tool.ts`).                             |
-| `inputSchema` | `z.ZodType<Args>`          | `ToolConfig.inputSchema`        | Zod schema for validating model-supplied arguments and generating JSON Schema (`src/tool/Tool.ts`). |
-| `display`     | `ToolDisplayHooks<Args>?`  | `ToolConfig.display`            | Optional UI hooks; may be `undefined` (`src/tool/Tool.ts`).                                      |
+| Field         | Type                      | Origin                   | Description                                                                                         |
+| ------------- | ------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------- |
+| `name`        | `string`                  | `ToolConfig.name`        | Stable identifier the model uses to invoke the tool (`src/tool/Tool.ts`).                           |
+| `description` | `string`                  | `ToolConfig.description` | Natural-language description sent to the model (`src/tool/Tool.ts`).                                |
+| `inputSchema` | `z.ZodType<Args>`         | `ToolConfig.inputSchema` | Zod schema for validating model-supplied arguments and generating JSON Schema (`src/tool/Tool.ts`). |
+| `display`     | `ToolDisplayHooks<Args>?` | `ToolConfig.display`     | Optional UI hooks; may be `undefined` (`src/tool/Tool.ts`).                                         |
 
 The user-supplied executor is stored privately as `executeFn` (`src/tool/Tool.ts`) and reached through `Tool.execute()`.
 
@@ -74,19 +74,19 @@ Source: `src/tool/Tool.ts`.
 
 Build a tool from a `ToolConfig`. No validation of `name` or `description` is performed here; OpenRouter rejects the request later if either is malformed. Display hooks are stored verbatim.
 
-| Parameter | Type               | Required | Default | Description                                                          |
-| --------- | ------------------ | -------- | ------- | -------------------------------------------------------------------- |
+| Parameter | Type               | Required | Default | Description                                                           |
+| --------- | ------------------ | -------- | ------- | --------------------------------------------------------------------- |
 | `config`  | `ToolConfig<Args>` | yes      | —       | The tool's name, description, schema, executor, and optional display. |
 
 **Constructor options** (the fields of `ToolConfig<Args>`):
 
-| Field         | Type                                                  | Required | Default     | Description                                                                                                                            |
-| ------------- | ----------------------------------------------------- | -------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`        | `string`                                              | yes      | —           | Stable identifier. Must be unique within an Agent's tool set. Use letters, digits, `_` and `-`, at most 64 characters (`^[A-Za-z0-9_-]{1,64}$`).       |
-| `description` | `string`                                              | yes      | —           | Sent to the model. The LLM uses this to decide when to call the tool — be specific about inputs, side effects, and expected outputs.   |
-| `inputSchema` | `z.ZodType<Args>`                                     | yes      | —           | Zod schema validating model-supplied arguments and source for the JSON Schema advertised to OpenRouter.                                |
-| `execute`     | `(args: Args, deps: ToolDeps) => Promise<unknown>`    | yes      | —           | The implementation. Receives validated `args` and a `ToolDeps` bundle. Return value is normalized — see [Tool result coercion](#tool-result-coercion). |
-| `display`     | `ToolDisplayHooks<Args>`                              | no       | `undefined` | Optional UI hooks generating `EventDisplay` fragments for the lifecycle events emitted around this tool.                               |
+| Field         | Type                                               | Required | Default     | Description                                                                                                                                            |
+| ------------- | -------------------------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`        | `string`                                           | yes      | —           | Stable identifier. Must be unique within an Agent's tool set. Use letters, digits, `_` and `-`, at most 64 characters (`^[A-Za-z0-9_-]{1,64}$`).       |
+| `description` | `string`                                           | yes      | —           | Sent to the model. The LLM uses this to decide when to call the tool — be specific about inputs, side effects, and expected outputs.                   |
+| `inputSchema` | `z.ZodType<Args>`                                  | yes      | —           | Zod schema validating model-supplied arguments and source for the JSON Schema advertised to OpenRouter.                                                |
+| `execute`     | `(args: Args, deps: ToolDeps) => Promise<unknown>` | yes      | —           | The implementation. Receives validated `args` and a `ToolDeps` bundle. Return value is normalized — see [Tool result coercion](#tool-result-coercion). |
+| `display`     | `ToolDisplayHooks<Args>`                           | no       | `undefined` | Optional UI hooks generating `EventDisplay` fragments for the lifecycle events emitted around this tool.                                               |
 
 **Throws:** nothing at call time. The schema is built in the `Tool` constructor, which throws whatever `z.toJSONSchema()` throws if the schema is unsupported (for example `z.date()` or `z.bigint()`); `new Agent` throws the same way.
 
@@ -117,10 +117,10 @@ Source: `src/tool/Tool.ts`.
 
 Invoke the tool. Called by the agent loop after validating `args` against `Tool.inputSchema`. May return a string, a `ToolResult` shape, or any value (auto-wrapped as `{ content }`). Throwing or returning `{ error: string }` both signal failure to the loop. Errors thrown inside `execute` propagate to the loop, which converts them into a `tool:end` (error variant) event and a `role: "tool"` error message appended to the conversation so the model can recover.
 
-| Parameter | Type        | Required | Default | Description                                                                              |
-| --------- | ----------- | -------- | ------- | ---------------------------------------------------------------------------------------- |
-| `args`    | `Args`      | yes      | —       | The validated input arguments for this call.                                             |
-| `deps`    | `ToolDeps`  | yes      | —       | Loop-injected helpers — see [`ToolDeps`](#tooldeps).                                     |
+| Parameter | Type       | Required | Default | Description                                          |
+| --------- | ---------- | -------- | ------- | ---------------------------------------------------- |
+| `args`    | `Args`     | yes      | —       | The validated input arguments for this call.         |
+| `deps`    | `ToolDeps` | yes      | —       | Loop-injected helpers — see [`ToolDeps`](#tooldeps). |
 
 **Returns:** `Promise<unknown>` — the raw tool output (later normalized to a `ToolResult` by the loop; see [Tool result coercion](#tool-result-coercion)).
 
@@ -139,7 +139,10 @@ const echo = new Tool({
   execute: async ({ text }) => text,
 });
 
-const complete = async () => ({ content: "", usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } });
+const complete = async () => ({
+  content: "",
+  usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+});
 
 // Direct invocation (rare — usually the agent loop calls this for you)
 const out = await echo.execute(
@@ -201,13 +204,13 @@ Source: `src/tool/Tool.ts`.
 
 Construction-time configuration for a `Tool`. The generic `Args` captures the input shape derived from the Zod schema and is propagated to the `execute` callback and the `ToolDisplayHooks`.
 
-| Field         | Type                                                  | Required | Default     | Description                                                                                                                          |
-| ------------- | ----------------------------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`        | `string`                                              | yes      | —           | Stable identifier. Unique within an Agent's tool set. Use letters, digits, `_` and `-`, at most 64 characters (`^[A-Za-z0-9_-]{1,64}$`).                                                   |
-| `description` | `string`                                              | yes      | —           | Natural-language description sent to the model.                                                                                      |
-| `inputSchema` | `z.ZodType<Args>`                                     | yes      | —           | Zod schema for validating arguments and generating JSON Schema.                                                                      |
-| `execute`     | `(args: Args, deps: ToolDeps) => Promise<unknown>`    | yes      | —           | The implementation. Receives validated `args` and `deps`. May return a string, an object, a `ToolResult`, or throw.                  |
-| `display`     | `ToolDisplayHooks<Args>`                              | no       | `undefined` | Optional UI hooks (`start` / `success` / `error`) that produce display fragments for the corresponding `tool:start` and `tool:end` events. |
+| Field         | Type                                               | Required | Default     | Description                                                                                                                                |
+| ------------- | -------------------------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`        | `string`                                           | yes      | —           | Stable identifier. Unique within an Agent's tool set. Use letters, digits, `_` and `-`, at most 64 characters (`^[A-Za-z0-9_-]{1,64}$`).   |
+| `description` | `string`                                           | yes      | —           | Natural-language description sent to the model.                                                                                            |
+| `inputSchema` | `z.ZodType<Args>`                                  | yes      | —           | Zod schema for validating arguments and generating JSON Schema.                                                                            |
+| `execute`     | `(args: Args, deps: ToolDeps) => Promise<unknown>` | yes      | —           | The implementation. Receives validated `args` and `deps`. May return a string, an object, a `ToolResult`, or throw.                        |
+| `display`     | `ToolDisplayHooks<Args>`                           | no       | `undefined` | Optional UI hooks (`start` / `success` / `error`) that produce display fragments for the corresponding `tool:start` and `tool:end` events. |
 
 **Producers:** the user, when constructing a `Tool`.
 **Consumers:** `new Tool(config)` (`src/tool/Tool.ts`).
@@ -237,12 +240,12 @@ Source: `src/tool/Tool.ts`.
 
 Optional hooks that produce per-phase `EventDisplay` fragments for a tool. The agent loop calls the relevant hook (`start`, `success`, or `error`) when emitting a `tool:start` or `tool:end` event (success or error variant) and merges the returned partial onto a base display object. A hook's return value is merged with the display-level `title` default; if the hook omits `title`, the default is used. **If neither supplies a title, no display is emitted for that phase.** Hooks receive the arguments after schema validation (defaults applied, coercions done); when the arguments fail validation (or aren't valid JSON), no hook runs and the events carry no `display`. All hooks are synchronous and must not throw — runtime errors inside a hook are swallowed by the loop's defensive wrapper rather than aborting the run.
 
-| Field      | Type                                                                                                          | Required | Default     | Description                                                                                                                                                  |
-| ---------- | ------------------------------------------------------------------------------------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `title`    | `string \| ((args: Args) => string)`                                                                          | no       | `undefined` | Default title for every phase. Per-phase hooks can override by returning their own `title`. A string is used verbatim; a function receives validated args.   |
-| `start`    | `(args: Args) => Partial<EventDisplay>`                                                                       | no       | `undefined` | Invoked once just before `execute()` runs. Return a partial `EventDisplay` merged into the `tool:start` event.                                               |
-| `success`  | `(args: Args, output: unknown, metadata?: Record<string, unknown>) => Partial<EventDisplay>`                  | no       | `undefined` | Invoked after `execute()` resolves successfully. Receives the validated args, the normalized `content` of the result, and any tool-supplied `metadata`.                                      |
-| `error`    | `(args: Args, error: unknown, metadata?: Record<string, unknown>) => Partial<EventDisplay>`                   | no       | `undefined` | Invoked when `execute()` throws or returns `{ error: string }`. Receives the validated args, the error string, and `metadata`. |
+| Field     | Type                                                                                         | Required | Default     | Description                                                                                                                                                |
+| --------- | -------------------------------------------------------------------------------------------- | -------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`   | `string \| ((args: Args) => string)`                                                         | no       | `undefined` | Default title for every phase. Per-phase hooks can override by returning their own `title`. A string is used verbatim; a function receives validated args. |
+| `start`   | `(args: Args) => Partial<EventDisplay>`                                                      | no       | `undefined` | Invoked once just before `execute()` runs. Return a partial `EventDisplay` merged into the `tool:start` event.                                             |
+| `success` | `(args: Args, output: unknown, metadata?: Record<string, unknown>) => Partial<EventDisplay>` | no       | `undefined` | Invoked after `execute()` resolves successfully. Receives the validated args, the normalized `content` of the result, and any tool-supplied `metadata`.    |
+| `error`   | `(args: Args, error: unknown, metadata?: Record<string, unknown>) => Partial<EventDisplay>`  | no       | `undefined` | Invoked when `execute()` throws or returns `{ error: string }`. Receives the validated args, the error string, and `metadata`.                             |
 
 **Producers:** the user, on `ToolConfig.display`.
 **Consumers:** the agent loop's `resolveDisplay` helper (`src/agent/loop.ts`), which calls the appropriate hook and merges its return with a default `{ title }`.
@@ -268,25 +271,25 @@ Source: `src/tool/types.ts`.
 
 Dependencies injected into every tool's `execute()` call. Optional fields are always populated by the agent loop; user tools can ignore them. Agents used as subagents rely on `emit` and `runId` to bubble their own events up into the parent's stream. Tools generally need only `complete` (for nested LLM calls) and `signal` (to honor cancellation).
 
-| Field          | Type                                                                                                                                                                                                                       | Required | Default     | Description                                                                                                                                                                                       |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `complete`     | `(messages: Message[], options?: { client?: LLMConfig; tools?: OpenRouterTool[] }) => Promise<{ content: string \| null; usage: Usage; tool_calls?: ToolCall[]; annotations?: Annotation[] }>`                              | yes      | —           | One-shot LLM completion using the active agent's OpenRouter client and default model/options. Caller assembles the full `messages` array; the loop does **not** inject anything. `annotations` are returned when the model sent them (citations from server tools), and a tool call with no id gets a `call_…` id. The call is recorded as a `"tool"` `UsageLogEntry` attributed to the calling tool and folded into `Result.usage`. A provider error mid-stream rejects with `OpenRouterError` (not retried; usage still logged), with the partial response on `err.body`. |
-| `embed`        | `(request: EmbedRequest) => Promise<EmbedResponse>`                                                                                                                                                                        | yes      | —           | Issue an embeddings call using the active agent's OpenRouter client and configured `embeddings` defaults. Usage is folded into `Result.usage` and recorded as an `"embed"` entry on `Result.usageLog`, attributed to the calling tool. |
-| `transcribe`   | `(request: TranscriptionRequest) => Promise<TranscriptionResponse>`                                                                                                                                                        | yes      | —           | Issue a transcription call using the active agent's OpenRouter client and configured `audio.transcriptions` defaults. Usage is folded into `Result.usage` and recorded as a `"transcribe"` entry on `Result.usageLog`, attributed to the calling tool. |
-| `emit`         | `(event: AgentEvent) => void`                                                                                                                                                                                              | no       | `undefined` | Forward an `AgentEvent` into the parent run's event stream. Set on every call made from an `Agent` run; optional only so a tool can be tested with a hand-built `ToolDeps`. A subagent uses it to pass its own events up to the outer consumer. Events emitted after the run has ended are dropped. |
-| `signal`       | `AbortSignal`                                                                                                                                                                                                              | no       | `undefined` | Abort signal tied to the current run. Aborts when the run's `signal` (`AgentRunOptions.signal`) aborts. Pass through to `fetch`, child processes, etc. The run doesn't wait for a tool that ignores it: on abort the tool is abandoned and the call ends with the tool error `"cancelled"` (a subagent is awaited instead, since it stops on the signal itself); once the run has ended, the abandoned tool's `emit` events and its `complete` / `embed` / `transcribe` usage are dropped. |
-| `runId`        | `string`                                                                                                                                                                                                                   | no       | `undefined` | Identifier of the current run. Same value as the `runId` on every agent event for this run.                                                                                                       |
-| `parentRunId`  | `string`                                                                                                                                                                                                                   | no       | `undefined` | Identifier of the parent run when this tool is executing inside a subagent. Undefined for top-level runs.                                                                                         |
-| `getMessages`  | `() => Message[]`                                                                                                                                                                                                          | no       | `undefined` | Snapshot of the loop's in-memory messages at the moment of the call: prior session history, the user input, and every **completed** assistant/tool turn from this run. The assistant message currently invoking this tool is **excluded** so the snapshot is always a valid conversation forwardable to any provider (Anthropic rejects an unmatched `tool_use`). For parallel tool calls in a batch, sibling tools' results are also excluded. **The system prompt is never included.** Returns a fresh array each call; mutating it does not affect the loop. |
-| `context`      | `Record<string, unknown>`                                                                                                                                                                                                  | no       | `undefined` | Caller-supplied data bag passed through from `RunLoopOptions.context`. Shared by reference with sibling tools, subagents and the caller; treat it as read-only. Never sent to the LLM. `undefined` when the caller did not supply one. |
-| `openrouter`   | `OpenRouterClient`                                                                                                                                                                                                         | no       | `undefined` | The `OpenRouterClient` the current run resolved (the run's `openrouter`, else the agent's, else the registered one, else one built from `OPENROUTER_API_KEY`). `complete`, `embed` and `transcribe` already go through it. A subagent runs on it unless it was built with its own `openrouter`, so a per-run client reaches every subagent. Calls made on it directly are not added to the usage log. |
+| Field         | Type                                                                                                                                                                                           | Required | Default     | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `complete`    | `(messages: Message[], options?: { client?: LLMConfig; tools?: OpenRouterTool[] }) => Promise<{ content: string \| null; usage: Usage; tool_calls?: ToolCall[]; annotations?: Annotation[] }>` | yes      | —           | One-shot LLM completion using the active agent's OpenRouter client and default model/options. Caller assembles the full `messages` array; the loop does **not** inject anything. `annotations` are returned when the model sent them (citations from server tools), and a tool call with no id gets a `call_…` id. The call is recorded as a `"tool"` `UsageLogEntry` attributed to the calling tool and folded into `Result.usage`. A provider error mid-stream rejects with `OpenRouterError` (not retried; usage still logged), with the partial response on `err.body`. |
+| `embed`       | `(request: EmbedRequest) => Promise<EmbedResponse>`                                                                                                                                            | yes      | —           | Issue an embeddings call using the active agent's OpenRouter client and configured `embeddings` defaults. Usage is folded into `Result.usage` and recorded as an `"embed"` entry on `Result.usageLog`, attributed to the calling tool.                                                                                                                                                                                                                                                                                                                                      |
+| `transcribe`  | `(request: TranscriptionRequest) => Promise<TranscriptionResponse>`                                                                                                                            | yes      | —           | Issue a transcription call using the active agent's OpenRouter client and configured `audio.transcriptions` defaults. Usage is folded into `Result.usage` and recorded as a `"transcribe"` entry on `Result.usageLog`, attributed to the calling tool.                                                                                                                                                                                                                                                                                                                      |
+| `emit`        | `(event: AgentEvent) => void`                                                                                                                                                                  | no       | `undefined` | Forward an `AgentEvent` into the parent run's event stream. Set on every call made from an `Agent` run; optional only so a tool can be tested with a hand-built `ToolDeps`. A subagent uses it to pass its own events up to the outer consumer. Events emitted after the run has ended are dropped.                                                                                                                                                                                                                                                                         |
+| `signal`      | `AbortSignal`                                                                                                                                                                                  | no       | `undefined` | Abort signal tied to the current run. Aborts when the run's `signal` (`AgentRunOptions.signal`) aborts. Pass through to `fetch`, child processes, etc. The run doesn't wait for a tool that ignores it: on abort the tool is abandoned and the call ends with the tool error `"cancelled"` (a subagent is awaited instead, since it stops on the signal itself); once the run has ended, the abandoned tool's `emit` events and its `complete` / `embed` / `transcribe` usage are dropped.                                                                                  |
+| `runId`       | `string`                                                                                                                                                                                       | no       | `undefined` | Identifier of the current run. Same value as the `runId` on every agent event for this run.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `parentRunId` | `string`                                                                                                                                                                                       | no       | `undefined` | Identifier of the parent run when this tool is executing inside a subagent. Undefined for top-level runs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `getMessages` | `() => Message[]`                                                                                                                                                                              | no       | `undefined` | Snapshot of the loop's in-memory messages at the moment of the call: prior session history, the user input, and every **completed** assistant/tool turn from this run. The assistant message currently invoking this tool is **excluded** so the snapshot is always a valid conversation forwardable to any provider (Anthropic rejects an unmatched `tool_use`). For parallel tool calls in a batch, sibling tools' results are also excluded. **The system prompt is never included.** Returns a fresh array each call; mutating it does not affect the loop.             |
+| `context`     | `Record<string, unknown>`                                                                                                                                                                      | no       | `undefined` | Caller-supplied data bag passed through from `RunLoopOptions.context`. Shared by reference with sibling tools, subagents and the caller; treat it as read-only. Never sent to the LLM. `undefined` when the caller did not supply one.                                                                                                                                                                                                                                                                                                                                      |
+| `openrouter`  | `OpenRouterClient`                                                                                                                                                                             | no       | `undefined` | The `OpenRouterClient` the current run resolved (the run's `openrouter`, else the agent's, else the registered one, else one built from `OPENROUTER_API_KEY`). `complete`, `embed` and `transcribe` already go through it. A subagent runs on it unless it was built with its own `openrouter`, so a per-run client reaches every subagent. Calls made on it directly are not added to the usage log.                                                                                                                                                                       |
 
 `complete`'s `options` sub-fields:
 
-| Sub-field        | Type               | Required | Default     | Description                                                                                                       |
-| ---------------- | ------------------ | -------- | ----------- | ----------------------------------------------------------------------------------------------------------------- |
-| `options.client` | `LLMConfig`        | no       | `undefined` | Override the `LLMConfig` (model, sampling params, provider routing, etc.) for just this call.                     |
-| `options.tools`  | `OpenRouterTool[]` | no       | `undefined` | Override the OpenRouter tool list advertised on this call. Pass `[]` to forbid tool use.                          |
+| Sub-field        | Type               | Required | Default     | Description                                                                                   |
+| ---------------- | ------------------ | -------- | ----------- | --------------------------------------------------------------------------------------------- |
+| `options.client` | `LLMConfig`        | no       | `undefined` | Override the `LLMConfig` (model, sampling params, provider routing, etc.) for just this call. |
+| `options.tools`  | `OpenRouterTool[]` | no       | `undefined` | Override the OpenRouter tool list advertised on this call. Pass `[]` to forbid tool use.      |
 
 **Producers:** the agent loop (`src/agent/loop.ts`, `runLoop`) constructs the `ToolDeps` per tool call and passes it as the second argument to `Tool.execute`.
 **Consumers:** user `execute` implementations and, in particular, `Agent.execute` when an `Agent` is wrapped as a subagent tool.
@@ -301,12 +304,14 @@ const deps: ToolDeps = {
     content: "...",
     usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 } as any,
   }),
-  embed: async (request) => ({ /* EmbedResponse from OpenRouter */ } as any),
-  transcribe: async (request) => ({ /* TranscriptionResponse */ } as any),
+  embed: async (request) => ({/* EmbedResponse from OpenRouter */}) as any,
+  transcribe: async (request) => ({/* TranscriptionResponse */}) as any,
   signal: new AbortController().signal,
   runId: "run_abc123",
   parentRunId: undefined,
-  emit: (event) => { /* forwarded to parent stream */ },
+  emit: (event) => {
+    /* forwarded to parent stream */
+  },
   getMessages: () => [/* defensive copy, ending at the last completed turn */],
 };
 ```
@@ -322,22 +327,22 @@ Normalized tool result. Tools may return any value: a bare string, number, objec
 ```ts
 type ToolResult =
   | { content: unknown; metadata?: Record<string, unknown> }
-  | { error: string;    metadata?: Record<string, unknown> };
+  | { error: string; metadata?: Record<string, unknown> };
 ```
 
 ### Success arm
 
-| Field      | Type                          | Required | Default     | Description                                                                                                          |
-| ---------- | ----------------------------- | -------- | ----------- | -------------------------------------------------------------------------------------------------------------------- |
-| `content`  | `unknown`                     | yes      | —           | The success payload returned to the model. Any JSON-serializable value; non-string values are JSON-stringified at the wire boundary. |
-| `metadata` | `Record<string, unknown>`     | no       | `undefined` | Optional auxiliary data attached to the `tool:end` (success variant) event. **Never** included in the message sent back to the model. |
+| Field      | Type                      | Required | Default     | Description                                                                                                                           |
+| ---------- | ------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `content`  | `unknown`                 | yes      | —           | The success payload returned to the model. Any JSON-serializable value; non-string values are JSON-stringified at the wire boundary.  |
+| `metadata` | `Record<string, unknown>` | no       | `undefined` | Optional auxiliary data attached to the `tool:end` (success variant) event. **Never** included in the message sent back to the model. |
 
 ### Error arm
 
-| Field      | Type                          | Required | Default     | Description                                                                                                          |
-| ---------- | ----------------------------- | -------- | ----------- | -------------------------------------------------------------------------------------------------------------------- |
-| `error`    | `string`                      | yes      | —           | Human-readable failure message. Forwarded to the model in the `role: "tool"` reply (prefixed with `Error: `) so it can recover. |
-| `metadata` | `Record<string, unknown>`     | no       | `undefined` | Optional auxiliary data attached to the `tool:end` (error variant) event. **Never** included in the message sent back to the model. |
+| Field      | Type                      | Required | Default     | Description                                                                                                                         |
+| ---------- | ------------------------- | -------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `error`    | `string`                  | yes      | —           | Human-readable failure message. Forwarded to the model in the `role: "tool"` reply (prefixed with `Error: `) so it can recover.     |
+| `metadata` | `Record<string, unknown>` | no       | `undefined` | Optional auxiliary data attached to the `tool:end` (error variant) event. **Never** included in the message sent back to the model. |
 
 **Producers:** user `execute` implementations (directly or via the [coercion](#tool-result-coercion) rules), or the agent loop itself when synthesizing `{ error: "tool \"X\" is not registered with this agent" }` for unknown tools (`src/agent/loop.ts`, `executeToolCall`).
 **Consumers:** the loop's `tool:end` event emitter — both success and error variants (`src/agent/loop.ts`, `executeToolCall`) — and the `buildToolResultMessage` / `buildToolErrorMessage` helpers (`src/lib/messages.ts`) that produce the `role: "tool"` message.
@@ -364,15 +369,15 @@ const fail: ToolResult = {
 
 The agent loop normalizes whatever a `Tool.execute` returns into a `ToolResult` via `normalizeToolResult` (`src/agent/loop.ts`). The rules:
 
-| Returned value                                                       | Normalized to                                                                              |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `string`                                                             | `{ content: string }` (`src/agent/loop.ts`, `normalizeToolResult`)                                            |
-| `null`                                                               | `{ content: null }` (falls through to the catch-all branch)                                |
-| Object with `error: string`                                          | `{ error, metadata: obj.metadata }` (`src/agent/loop.ts`, `normalizeToolResult`)                          |
-| Object with `content` field                                          | `{ content: obj.content, metadata: obj.metadata }` (`src/agent/loop.ts`, `normalizeToolResult`)           |
-| Any other object (no `error: string`, no `content`)                  | `{ content: rawObject }` (`src/agent/loop.ts`, `normalizeToolResult`)                                         |
-| Numbers, booleans, arrays, etc.                                      | `{ content: rawValue }` (`src/agent/loop.ts`, `normalizeToolResult`)                                          |
-| Thrown error from `execute`                                          | `{ error: e instanceof Error ? e.message : String(e) }` (`src/agent/loop.ts`, `executeToolCall`)          |
+| Returned value                                      | Normalized to                                                                                    |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `string`                                            | `{ content: string }` (`src/agent/loop.ts`, `normalizeToolResult`)                               |
+| `null`                                              | `{ content: null }` (falls through to the catch-all branch)                                      |
+| Object with `error: string`                         | `{ error, metadata: obj.metadata }` (`src/agent/loop.ts`, `normalizeToolResult`)                 |
+| Object with `content` field                         | `{ content: obj.content, metadata: obj.metadata }` (`src/agent/loop.ts`, `normalizeToolResult`)  |
+| Any other object (no `error: string`, no `content`) | `{ content: rawObject }` (`src/agent/loop.ts`, `normalizeToolResult`)                            |
+| Numbers, booleans, arrays, etc.                     | `{ content: rawValue }` (`src/agent/loop.ts`, `normalizeToolResult`)                             |
+| Thrown error from `execute`                         | `{ error: e instanceof Error ? e.message : String(e) }` (`src/agent/loop.ts`, `executeToolCall`) |
 
 Unknown tool name (the model invented a tool not registered with the agent) is short-circuited to `{ error: 'tool "<name>" is not registered with this agent' }` before `execute` is even called (`src/agent/loop.ts`, `executeToolCall`).
 

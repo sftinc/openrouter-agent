@@ -14,10 +14,7 @@ function runWithEvents(events: AgentEvent[]): AgentRun {
 
 describe("AgentRun", () => {
   test("await resolves with the Result from agent:end", async () => {
-    const run = runWithEvents([
-      agentStart(),
-      agentEnd("r1", makeResult({ content: "hi" })),
-    ]);
+    const run = runWithEvents([agentStart(), agentEnd("r1", makeResult({ content: "hi" }))]);
     const result = await run;
     expect(result.content).toBe("hi");
   });
@@ -41,10 +38,7 @@ describe("AgentRun", () => {
   });
 
   test("iterate + await same handle returns the same result", async () => {
-    const events: AgentEvent[] = [
-      agentStart(),
-      agentEnd("r1", makeResult({ content: "x" })),
-    ];
+    const events: AgentEvent[] = [agentStart(), agentEnd("r1", makeResult({ content: "x" }))];
     const run = runWithEvents(events);
     const seen: AgentEvent[] = [];
     for await (const ev of run) seen.push(ev);
@@ -54,20 +48,14 @@ describe("AgentRun", () => {
   });
 
   test("awaiting .result twice returns the memoized Result", async () => {
-    const run = runWithEvents([
-      agentStart(),
-      agentEnd("r1", makeResult({ content: "y" })),
-    ]);
+    const run = runWithEvents([agentStart(), agentEnd("r1", makeResult({ content: "y" }))]);
     const a = await run.result;
     const b = await run.result;
     expect(a).toBe(b);
   });
 
   test("second [Symbol.asyncIterator]() call throws", () => {
-    const run = runWithEvents([
-      agentStart(),
-      agentEnd(),
-    ]);
+    const run = runWithEvents([agentStart(), agentEnd()]);
     run[Symbol.asyncIterator]();
     expect(() => run[Symbol.asyncIterator]()).toThrow(/already/i);
   });

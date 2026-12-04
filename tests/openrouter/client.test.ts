@@ -90,7 +90,7 @@ describe("OpenRouterClient", () => {
     fetchSpy.mockResolvedValue(
       new Response(JSON.stringify({ error: { message: "Invalid API key" } }), {
         status: 401,
-      })
+      }),
     );
 
     const client = new OpenRouterClient({ apiKey: "sk-bad" });
@@ -98,7 +98,7 @@ describe("OpenRouterClient", () => {
       client.chat.complete({
         model: "anthropic/claude-haiku-4.5",
         messages: [{ role: "user", content: "hi" }],
-      })
+      }),
     ).rejects.toSatisfy((err: unknown) => {
       return err instanceof OpenRouterError && err.code === 401;
     });
@@ -127,9 +127,7 @@ describe("OpenRouterClient", () => {
     const prev = process.env.OPENROUTER_API_KEY;
     delete process.env.OPENROUTER_API_KEY;
     try {
-      expect(() => new OpenRouterClient({})).toThrow(
-        /OPENROUTER_API_KEY/
-      );
+      expect(() => new OpenRouterClient({})).toThrow(/OPENROUTER_API_KEY/);
     } finally {
       if (prev !== undefined) process.env.OPENROUTER_API_KEY = prev;
     }
@@ -148,7 +146,7 @@ describe("OpenRouterClient", () => {
       client.chat.completeStream({
         model: "m",
         messages: [{ role: "user", content: "hi" }],
-      })
+      }),
     );
 
     expect(chunks.length).toBe(3);
@@ -164,19 +162,20 @@ describe("OpenRouterClient", () => {
     fetchSpy.mockResolvedValue(
       new Response(JSON.stringify({ error: { message: "rate limited" } }), {
         status: 429,
-      })
+      }),
     );
-    const client = new OpenRouterClient({ apiKey: "sk-test", retry: { initialDelayMs: 0, maxDelayMs: 0 } });
+    const client = new OpenRouterClient({
+      apiKey: "sk-test",
+      retry: { initialDelayMs: 0, maxDelayMs: 0 },
+    });
     await expect(
       collectChunks(
         client.chat.completeStream({
           model: "m",
           messages: [{ role: "user", content: "hi" }],
-        })
-      )
-    ).rejects.toSatisfy((e: unknown) =>
-      e instanceof OpenRouterError && e.code === 429
-    );
+        }),
+      ),
+    ).rejects.toSatisfy((e: unknown) => e instanceof OpenRouterError && e.code === 429);
   });
 
   test("completeStream propagates abort via AbortSignal", async () => {
@@ -184,10 +183,14 @@ describe("OpenRouterClient", () => {
       const signal = init?.signal;
       const body = new ReadableStream<Uint8Array>({
         start(ctrl) {
-          ctrl.enqueue(new TextEncoder().encode(
-            `data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"finish_reason":null,"native_finish_reason":null,"delta":{"content":"a"}}]}\n\n`,
-          ));
-          signal?.addEventListener("abort", () => ctrl.error(new DOMException("aborted", "AbortError")));
+          ctrl.enqueue(
+            new TextEncoder().encode(
+              `data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"finish_reason":null,"native_finish_reason":null,"delta":{"content":"a"}}]}\n\n`,
+            ),
+          );
+          signal?.addEventListener("abort", () =>
+            ctrl.error(new DOMException("aborted", "AbortError")),
+          );
         },
       });
       return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
@@ -204,22 +207,33 @@ describe("OpenRouterClient", () => {
 
   test("exposes the resolved retry policy", () => {
     const c = new OpenRouterClient({ apiKey: "k", retry: { maxAttempts: 1 } });
-    expect(c.retry).toMatchObject({ maxAttempts: 1, initialDelayMs: 500, maxDelayMs: 8000, idleTimeoutMs: 60_000 });
+    expect(c.retry).toMatchObject({
+      maxAttempts: 1,
+      initialDelayMs: 500,
+      maxDelayMs: 8000,
+      idleTimeoutMs: 60_000,
+    });
     expect(typeof c.retry.isRetryable).toBe("function");
   });
 });
 
 describe("OpenRouterClient.completeStream — connection-level retry", () => {
   let originalFetch: typeof fetch;
-  beforeEach(() => { originalFetch = global.fetch; });
-  afterEach(() => { global.fetch = originalFetch; });
+  beforeEach(() => {
+    originalFetch = global.fetch;
+  });
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
 
   test("retries on 503 and succeeds on second attempt", async () => {
     const calls: number[] = [];
     global.fetch = vi.fn(async () => {
       calls.push(1);
       if (calls.length === 1) {
-        return new Response(JSON.stringify({ error: { message: "upstream down" } }), { status: 503 });
+        return new Response(JSON.stringify({ error: { message: "upstream down" } }), {
+          status: 503,
+        });
       }
       return mockOkSse("hi", "gen-1");
     }) as unknown as typeof fetch;
@@ -239,8 +253,8 @@ describe("OpenRouterClient.completeStream — connection-level retry", () => {
   });
 
   test("does not retry on 401", async () => {
-    global.fetch = vi.fn(async () =>
-      new Response(JSON.stringify({ error: { message: "bad key" } }), { status: 401 })
+    global.fetch = vi.fn(
+      async () => new Response(JSON.stringify({ error: { message: "bad key" } }), { status: 401 }),
     ) as unknown as typeof fetch;
 
     const client = new OpenRouterClient({ apiKey: "test" });
@@ -255,11 +269,12 @@ describe("OpenRouterClient.completeStream — connection-level retry", () => {
   });
 
   test("populates retryAfterMs from Retry-After header", async () => {
-    global.fetch = vi.fn(async () =>
-      new Response(JSON.stringify({ error: { message: "rate limited" } }), {
-        status: 429,
-        headers: { "Retry-After": "5" },
-      })
+    global.fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ error: { message: "rate limited" } }), {
+          status: 429,
+          headers: { "Retry-After": "5" },
+        }),
     ) as unknown as typeof fetch;
 
     const client = new OpenRouterClient({ apiKey: "test" });
@@ -280,12 +295,14 @@ describe("OpenRouterClient.completeStream — connection-level retry", () => {
     global.fetch = vi.fn(async () =>
       sseOfLines(
         `data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"finish_reason":"stop","native_finish_reason":"stop","delta":{"content":"hi"}}]}\n\n`,
-      )
+      ),
     ) as unknown as typeof fetch;
 
     const client = new OpenRouterClient({ apiKey: "test" });
     const chunks: unknown[] = [];
-    for await (const c of client.chat.completeStream({ messages: [{ role: "user", content: "hi" }] })) {
+    for await (const c of client.chat.completeStream({
+      messages: [{ role: "user", content: "hi" }],
+    })) {
       chunks.push(c);
     }
     expect(chunks.length).toBe(1);
@@ -296,7 +313,7 @@ describe("OpenRouterClient.completeStream — connection-level retry", () => {
     global.fetch = vi.fn(async () =>
       sseOfLines(
         `data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"finish_reason":null,"native_finish_reason":null,"delta":{"content":"par"}}]}\n\n`,
-      )
+      ),
     ) as unknown as typeof fetch;
 
     const client = new OpenRouterClient({ apiKey: "test" });
@@ -314,8 +331,12 @@ describe("OpenRouterClient.completeStream — connection-level retry", () => {
 
 describe("OpenRouterClient.complete — connection-level retry", () => {
   let originalFetch: typeof fetch;
-  beforeEach(() => { originalFetch = global.fetch; });
-  afterEach(() => { global.fetch = originalFetch; });
+  beforeEach(() => {
+    originalFetch = global.fetch;
+  });
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
 
   test("retries 503 once and resolves on the second 200", async () => {
     let calls = 0;

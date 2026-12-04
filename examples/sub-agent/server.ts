@@ -14,36 +14,38 @@
  * Env vars:
  *   OPENROUTER_API_KEY (required) — OpenRouter API key.
  */
-import { setOpenRouterClient, Agent } from '@sftinc/openrouter-agent'
+import { setOpenRouterClient, Agent } from "@sftinc/openrouter-agent";
 
 setOpenRouterClient({
-	referer: 'https://github.com/sftinc/openrouter-agent',
-	title: 'openrouter-agent: sub-agent',
-	chat: {
-		max_completion_tokens: 1000,
-		temperature: 0.3,
-		reasoning: { effort: 'none' },
-	},
-})
+  referer: "https://github.com/sftinc/openrouter-agent",
+  title: "openrouter-agent: sub-agent",
+  chat: {
+    max_completion_tokens: 1000,
+    temperature: 0.3,
+    reasoning: { effort: "none" },
+  },
+});
 
 // A subagent is just an Agent passed into another Agent's `tools` array.
 // The parent invokes it like any tool; the child runs its own loop and
 // returns its final text back to the parent.
 const haikuWriter = new Agent({
-	name: 'haiku-writer',
-	description: 'Writes a single haiku on the given topic. Input: { input: string } describing the topic.',
-	systemPrompt: 'You write a single 5-7-5 haiku. Output only the haiku.',
-})
+  name: "haiku-writer",
+  description:
+    "Writes a single haiku on the given topic. Input: { input: string } describing the topic.",
+  systemPrompt: "You write a single 5-7-5 haiku. Output only the haiku.",
+});
 
 const orchestrator = new Agent({
-	name: 'orchestrator',
-	description: 'Delegates creative writing tasks to specialist subagents.',
-	systemPrompt: 'When asked for a poem, call the haiku-writer tool. Then return the haiku to the user.',
-	tools: [haikuWriter],
-})
+  name: "orchestrator",
+  description: "Delegates creative writing tasks to specialist subagents.",
+  systemPrompt:
+    "When asked for a poem, call the haiku-writer tool. Then return the haiku to the user.",
+  tools: [haikuWriter],
+});
 
-const result1 = await orchestrator.run('Write me a haiku about the ocean.')
+const result1 = await orchestrator.run("Write me a haiku about the ocean.");
 
-console.log('[1 content]', result1.content)
-console.log('\n[1 result]')
-console.dir(result1, { depth: null })
+console.log("[1 content]", result1.content);
+console.log("\n[1 result]");
+console.dir(result1, { depth: null });

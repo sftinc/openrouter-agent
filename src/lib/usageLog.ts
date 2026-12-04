@@ -37,8 +37,7 @@ export function flattenUsageLog(result: Result): UsageLogEntry[] {
       continue;
     }
     const inner = (entry as unknown as Record<PropertyKey, unknown>)[INNER_RESULT_KEY] as
-      | Result
-      | undefined;
+      Result | undefined;
     if (!inner) {
       out.push(entry);
       continue;

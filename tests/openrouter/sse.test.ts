@@ -20,11 +20,7 @@ async function collect<T>(it: AsyncIterable<T>): Promise<T[]> {
 
 describe("parseSseStream", () => {
   test("yields parsed JSON from single-line data frames", async () => {
-    const stream = bytes(
-      `data: {"a":1}\n\n`,
-      `data: {"a":2}\n\n`,
-      `data: [DONE]\n\n`
-    );
+    const stream = bytes(`data: {"a":1}\n\n`, `data: {"a":2}\n\n`, `data: [DONE]\n\n`);
     const out = await collect(parseSseStream(stream));
     expect(out).toEqual([{ a: 1 }, { a: 2 }]);
   });
@@ -34,7 +30,7 @@ describe("parseSseStream", () => {
       `: OPENROUTER PROCESSING\n\n`,
       `data: {"a":1}\n\n`,
       `: another\n\n`,
-      `data: [DONE]\n\n`
+      `data: [DONE]\n\n`,
     );
     expect(await collect(parseSseStream(stream))).toEqual([{ a: 1 }]);
   });
@@ -88,16 +84,17 @@ describe("parseSseStream", () => {
     const all = new TextEncoder().encode(`data: {"a":"é"}\n\ndata: [DONE]\n\n`);
     const cut = all.indexOf(0xc3) + 1; // between the two bytes of "é"
     const stream = new ReadableStream<Uint8Array>({
-      start(c) { c.enqueue(all.slice(0, cut)); c.enqueue(all.slice(cut)); c.close(); },
+      start(c) {
+        c.enqueue(all.slice(0, cut));
+        c.enqueue(all.slice(cut));
+        c.close();
+      },
     });
     expect(await collect(parseSseStream(stream))).toEqual([{ a: "é" }]);
   });
 
   test("ignores non-data fields like event:/id:/retry:", async () => {
-    const stream = bytes(
-      `event: foo\nid: 1\ndata: {"a":1}\nretry: 5\n\n`,
-      `data: [DONE]\n\n`
-    );
+    const stream = bytes(`event: foo\nid: 1\ndata: {"a":1}\nretry: 5\n\n`, `data: [DONE]\n\n`);
     expect(await collect(parseSseStream(stream))).toEqual([{ a: 1 }]);
   });
 });

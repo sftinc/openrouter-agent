@@ -10,12 +10,12 @@
 
 import { OpenRouterError } from "./errors.js";
 import {
-	parseRetryAfter,
-	withRetry,
-	createRetryBudget,
-	resolveRetryConfig,
-	type RetryConfig,
-	type RetryBudget,
+  parseRetryAfter,
+  withRetry,
+  createRetryBudget,
+  resolveRetryConfig,
+  type RetryConfig,
+  type RetryBudget,
 } from "./retry.js";
 
 /**
@@ -29,14 +29,14 @@ const BASE_URL = "https://openrouter.ai/api/v1";
  * fields from `OpenRouterClientOptions`.
  */
 export interface TransportOptions {
-	/** OpenRouter API key. Falls back to `OPENROUTER_API_KEY` env var. */
-	apiKey?: string;
-	/** Optional `HTTP-Referer` value. */
-	referer?: string;
-	/** Optional `X-OpenRouter-Title` value. */
-	title?: string;
-	/** Optional retry policy. Defaults to `DEFAULT_RETRY_CONFIG`. */
-	retry?: RetryConfig;
+  /** OpenRouter API key. Falls back to `OPENROUTER_API_KEY` env var. */
+  apiKey?: string;
+  /** Optional `HTTP-Referer` value. */
+  referer?: string;
+  /** Optional `X-OpenRouter-Title` value. */
+  title?: string;
+  /** Optional retry policy. Defaults to `DEFAULT_RETRY_CONFIG`. */
+  retry?: RetryConfig;
 }
 
 /**
@@ -45,18 +45,18 @@ export interface TransportOptions {
  * directly.
  */
 export interface RequestOptions {
-	/** Cancellation signal. */
-	signal?: AbortSignal;
-	/** Shared retry budget; if omitted, the transport allocates its own. */
-	retryBudget?: RetryBudget;
-	/** Per-call override of the transport's resolved retry config. */
-	retryConfig?: RetryConfig;
-	/**
-	 * Default `session_id` for a chat request. It sits below the client's chat
-	 * defaults and the request itself, so either of those wins. Ignored by
-	 * embeddings and transcriptions.
-	 */
-	sessionId?: string;
+  /** Cancellation signal. */
+  signal?: AbortSignal;
+  /** Shared retry budget; if omitted, the transport allocates its own. */
+  retryBudget?: RetryBudget;
+  /** Per-call override of the transport's resolved retry config. */
+  retryConfig?: RetryConfig;
+  /**
+   * Default `session_id` for a chat request. It sits below the client's chat
+   * defaults and the request itself, so either of those wins. Ignored by
+   * embeddings and transcriptions.
+   */
+  sessionId?: string;
 }
 
 /**
@@ -79,7 +79,9 @@ export interface RequestOptions {
  * ```
  */
 export function toRequestOptions(signalOrOptions?: AbortSignal | RequestOptions): RequestOptions {
-	return signalOrOptions instanceof AbortSignal ? { signal: signalOrOptions } : (signalOrOptions ?? {});
+  return signalOrOptions instanceof AbortSignal
+    ? { signal: signalOrOptions }
+    : (signalOrOptions ?? {});
 }
 
 /**
@@ -89,13 +91,13 @@ export function toRequestOptions(signalOrOptions?: AbortSignal | RequestOptions)
  * that case).
  */
 export function isLocalhostUrl(value: string): boolean {
-	try {
-		const { hostname } = new URL(value);
-		if (hostname === "localhost" || hostname === "::1") return true;
-		return /^127(?:\.\d{1,3}){3}$/.test(hostname);
-	} catch {
-		return false;
-	}
+  try {
+    const { hostname } = new URL(value);
+    if (hostname === "localhost" || hostname === "::1") return true;
+    return /^127(?:\.\d{1,3}){3}$/.test(hostname);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -104,123 +106,124 @@ export function isLocalhostUrl(value: string): boolean {
  * `buildHeaders`, `fetchWithRetry`.
  */
 export class Transport {
-	/** Resolved API key (constructor or `OPENROUTER_API_KEY`). */
-	readonly apiKey: string;
-	/** Optional `HTTP-Referer` value. */
-	readonly referer?: string;
-	/** Optional `X-OpenRouter-Title` value. */
-	readonly title?: string;
-	/** Resolved retry policy (always fully populated). */
-	readonly retry: ReturnType<typeof resolveRetryConfig>;
+  /** Resolved API key (constructor or `OPENROUTER_API_KEY`). */
+  readonly apiKey: string;
+  /** Optional `HTTP-Referer` value. */
+  readonly referer?: string;
+  /** Optional `X-OpenRouter-Title` value. */
+  readonly title?: string;
+  /** Resolved retry policy (always fully populated). */
+  readonly retry: ReturnType<typeof resolveRetryConfig>;
 
-	/**
-	 * Build a transport. Pulls the API key from options first, then from
-	 * `OPENROUTER_API_KEY`.
-	 *
-	 * @throws {Error} If no API key is available from either source.
-	 */
-	constructor(options: TransportOptions) {
-		const envKey = typeof process !== "undefined" ? process.env?.OPENROUTER_API_KEY : undefined;
-		const key = options.apiKey ?? envKey;
-		if (!key) {
-			throw new Error(
-				"OPENROUTER_API_KEY is not set. Pass apiKey to the OpenRouterClient or set the env var.",
-			);
-		}
-		this.apiKey = key;
-		this.referer = options.referer;
-		this.title = options.title;
-		this.retry = resolveRetryConfig(options.retry);
-	}
+  /**
+   * Build a transport. Pulls the API key from options first, then from
+   * `OPENROUTER_API_KEY`.
+   *
+   * @throws {Error} If no API key is available from either source.
+   */
+  constructor(options: TransportOptions) {
+    const envKey = typeof process !== "undefined" ? process.env?.OPENROUTER_API_KEY : undefined;
+    const key = options.apiKey ?? envKey;
+    if (!key) {
+      throw new Error(
+        "OPENROUTER_API_KEY is not set. Pass apiKey to the OpenRouterClient or set the env var.",
+      );
+    }
+    this.apiKey = key;
+    this.referer = options.referer;
+    this.title = options.title;
+    this.retry = resolveRetryConfig(options.retry);
+  }
 
-	/**
-	 * Build the transport headers. Always sets `Authorization` and
-	 * `Content-Type`; conditionally sets `HTTP-Referer` and `X-OpenRouter-Title`.
-	 *
-	 * @param extra Optional extra headers (e.g. `Accept: text/event-stream`).
-	 */
-	buildHeaders(extra?: Record<string, string>): Record<string, string> {
-		const headers: Record<string, string> = {
-			Authorization: `Bearer ${this.apiKey}`,
-			"Content-Type": "application/json",
-			...extra,
-		};
-		if (this.referer) headers["HTTP-Referer"] = this.referer;
-		if (this.title) headers["X-OpenRouter-Title"] = this.title;
-		return headers;
-	}
+  /**
+   * Build the transport headers. Always sets `Authorization` and
+   * `Content-Type`; conditionally sets `HTTP-Referer` and `X-OpenRouter-Title`.
+   *
+   * @param extra Optional extra headers (e.g. `Accept: text/event-stream`).
+   */
+  buildHeaders(extra?: Record<string, string>): Record<string, string> {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${this.apiKey}`,
+      "Content-Type": "application/json",
+      ...extra,
+    };
+    if (this.referer) headers["HTTP-Referer"] = this.referer;
+    if (this.title) headers["X-OpenRouter-Title"] = this.title;
+    return headers;
+  }
 
-	/**
-	 * POST a JSON-bodied request to `BASE_URL + path` with auth/attribution
-	 * headers and `withRetry` applied. Returns the raw `Response` on 2xx so
-	 * the caller can choose `.json()` (non-streaming) or `.body` (SSE). On
-	 * non-2xx, throws {@link OpenRouterError} with parsed body, metadata, and
-	 * `Retry-After` ms.
-	 *
-	 * @param path Path under `BASE_URL` (e.g. `/chat/completions`).
-	 * @param init `{ method, body }`; headers come from
-	 *   `buildHeaders(extraHeaders)`.
-	 * @param opts Per-call cancel/retry options.
-	 * @param logPrefix Prefix used in the error console.error (e.g.
-	 *   `"[openrouter]"`, `"[openrouter:embed]"`).
-	 * @param extraHeaders Optional extra headers (e.g. SSE Accept).
-	 */
-	async fetchWithRetry(
-		path: string,
-		init: { method: string; body: string },
-		opts: RequestOptions = {},
-		logPrefix = "[openrouter]",
-		extraHeaders?: Record<string, string>,
-	): Promise<Response> {
-		const config = opts.retryConfig
-			? resolveRetryConfig({ ...this.retry, ...opts.retryConfig })
-			: this.retry;
-		const budget = opts.retryBudget ?? createRetryBudget(config);
-		const headers = this.buildHeaders(extraHeaders);
+  /**
+   * POST a JSON-bodied request to `BASE_URL + path` with auth/attribution
+   * headers and `withRetry` applied. Returns the raw `Response` on 2xx so
+   * the caller can choose `.json()` (non-streaming) or `.body` (SSE). On
+   * non-2xx, throws {@link OpenRouterError} with parsed body, metadata, and
+   * `Retry-After` ms.
+   *
+   * @param path Path under `BASE_URL` (e.g. `/chat/completions`).
+   * @param init `{ method, body }`; headers come from
+   *   `buildHeaders(extraHeaders)`.
+   * @param opts Per-call cancel/retry options.
+   * @param logPrefix Prefix used in the error console.error (e.g.
+   *   `"[openrouter]"`, `"[openrouter:embed]"`).
+   * @param extraHeaders Optional extra headers (e.g. SSE Accept).
+   */
+  async fetchWithRetry(
+    path: string,
+    init: { method: string; body: string },
+    opts: RequestOptions = {},
+    logPrefix = "[openrouter]",
+    extraHeaders?: Record<string, string>,
+  ): Promise<Response> {
+    const config = opts.retryConfig
+      ? resolveRetryConfig({ ...this.retry, ...opts.retryConfig })
+      : this.retry;
+    const budget = opts.retryBudget ?? createRetryBudget(config);
+    const headers = this.buildHeaders(extraHeaders);
 
-		return withRetry(
-			async () => {
-				const res = await fetch(`${BASE_URL}${path}`, {
-					method: init.method,
-					headers,
-					body: init.body,
-					signal: opts.signal,
-				});
-				if (!res.ok) {
-					const errBody = await this.safeParseJson(res);
-					if (process.env.OPENROUTER_DEBUG) {
-						// eslint-disable-next-line no-console
-						console.error(`${logPrefix} error response:`, res.status, JSON.stringify(errBody));
-					}
-					const message =
-						(errBody as { error?: { message?: string } } | undefined)?.error?.message ??
-						`HTTP ${res.status}`;
-					const metadata = (errBody as { error?: { metadata?: Record<string, unknown> } } | undefined)?.error
-						?.metadata;
-					throw new OpenRouterError({
-						code: res.status,
-						message,
-						body: errBody,
-						metadata,
-						retryAfterMs: parseRetryAfter(res.headers.get("Retry-After")),
-					});
-				}
-				return res;
-			},
-			{ budget, config, signal: opts.signal },
-		);
-	}
+    return withRetry(
+      async () => {
+        const res = await fetch(`${BASE_URL}${path}`, {
+          method: init.method,
+          headers,
+          body: init.body,
+          signal: opts.signal,
+        });
+        if (!res.ok) {
+          const errBody = await this.safeParseJson(res);
+          if (process.env.OPENROUTER_DEBUG) {
+            // eslint-disable-next-line no-console
+            console.error(`${logPrefix} error response:`, res.status, JSON.stringify(errBody));
+          }
+          const message =
+            (errBody as { error?: { message?: string } } | undefined)?.error?.message ??
+            `HTTP ${res.status}`;
+          const metadata = (
+            errBody as { error?: { metadata?: Record<string, unknown> } } | undefined
+          )?.error?.metadata;
+          throw new OpenRouterError({
+            code: res.status,
+            message,
+            body: errBody,
+            metadata,
+            retryAfterMs: parseRetryAfter(res.headers.get("Retry-After")),
+          });
+        }
+        return res;
+      },
+      { budget, config, signal: opts.signal },
+    );
+  }
 
-	/**
-	 * Best-effort JSON parse. Returns `undefined` on parse failure rather than
-	 * throwing — used by error paths where surfacing the raw status matters
-	 * more than the body.
-	 */
-	private async safeParseJson(response: Response): Promise<unknown> {
-		try {
-			return await response.json();
-		} catch {
-			return undefined;
-		}
-	}
+  /**
+   * Best-effort JSON parse. Returns `undefined` on parse failure rather than
+   * throwing — used by error paths where surfacing the raw status matters
+   * more than the body.
+   */
+  private async safeParseJson(response: Response): Promise<unknown> {
+    try {
+      return await response.json();
+    } catch {
+      return undefined;
+    }
+  }
 }

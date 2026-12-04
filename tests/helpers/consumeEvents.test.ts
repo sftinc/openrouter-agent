@@ -56,9 +56,30 @@ describe("consumeAgentEvents", () => {
   });
 
   test.each<[keyof AgentEventHandlers, AgentEvent]>([
-    ["onRetry", { type: "retry", runId: "r1", turn: 0, attempt: 1, delayMs: 0, error: { code: 503, message: "unavailable" } }],
+    [
+      "onRetry",
+      {
+        type: "retry",
+        runId: "r1",
+        turn: 0,
+        attempt: 1,
+        delayMs: 0,
+        error: { code: 503, message: "unavailable" },
+      },
+    ],
     ["onError", { type: "error", runId: "r1", error: { code: 500, message: "boom" } }],
-    ["onMessagePreamble", { type: "message:preamble", runId: "r1", message: { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "calc", arguments: "{}" } }] } }],
+    [
+      "onMessagePreamble",
+      {
+        type: "message:preamble",
+        runId: "r1",
+        message: {
+          role: "assistant",
+          content: null,
+          tool_calls: [{ id: "c1", type: "function", function: { name: "calc", arguments: "{}" } }],
+        },
+      },
+    ],
     ["onMessageDelta", { type: "message:delta", runId: "r1", content: "hi" }],
   ])("%s receives its event", async (name, event) => {
     const fn = vi.fn();
@@ -136,7 +157,7 @@ describe("consumeAgentEvents", () => {
         onAgentStart: () => {
           throw err;
         },
-      })
+      }),
     ).rejects.toBe(err);
   });
 });

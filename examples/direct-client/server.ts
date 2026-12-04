@@ -15,22 +15,22 @@
  * Env vars:
  *   OPENROUTER_API_KEY (required) — OpenRouter API key.
  */
-import { OpenRouterClient } from '@sftinc/openrouter-agent'
+import { OpenRouterClient } from "@sftinc/openrouter-agent";
 
-const prompt = process.argv[2] ?? 'Write 3 paragraphs about a boy and his dog.'
+const prompt = process.argv[2] ?? "Write 3 paragraphs about a boy and his dog.";
 
 const client = new OpenRouterClient({
-	referer: 'https://github.com/sftinc/openrouter-agent',
-	title: 'openrouter-agent: direct-client',
-	chat: {
-		max_completion_tokens: 2000,
-		temperature: 0.3,
-	},
-})
+  referer: "https://github.com/sftinc/openrouter-agent",
+  title: "openrouter-agent: direct-client",
+  chat: {
+    max_completion_tokens: 2000,
+    temperature: 0.3,
+  },
+});
 
 const response = await client.chat.complete({
-	messages: [{ role: 'user', content: prompt }],
-})
+  messages: [{ role: "user", content: prompt }],
+});
 
-console.log('\n--- response ---')
-console.dir(response, { depth: null })
+console.log("\n--- response ---");
+console.dir(response, { depth: null });

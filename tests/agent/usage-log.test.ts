@@ -62,10 +62,21 @@ describe("usageLog — tool entries", () => {
       if (mainTurn === 1) {
         yield {
           id: `gen_${mainTurn}`,
-          choices: [{
-            delta: { tool_calls: [{ index: 0, id: "tu_x", type: "function", function: { name: "echo", arguments: "{}" } }] },
-            finish_reason: "tool_calls",
-          }],
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "tu_x",
+                    type: "function",
+                    function: { name: "echo", arguments: "{}" },
+                  },
+                ],
+              },
+              finish_reason: "tool_calls",
+            },
+          ],
           usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 },
         } as any;
         return;
@@ -108,8 +119,8 @@ describe("usageLog — tool entries", () => {
 
     const turns = result.usageLog.filter((e) => e.source === "turn");
     const tools = result.usageLog.filter((e) => e.source === "tool");
-    expect(turns).toHaveLength(2);          // turn 1 + turn 2 from main loop
-    expect(tools).toHaveLength(1);          // one deps.complete from inside the tool
+    expect(turns).toHaveLength(2); // turn 1 + turn 2 from main loop
+    expect(tools).toHaveLength(1); // one deps.complete from inside the tool
     expect(tools[0]).toMatchObject({
       source: "tool",
       runId: result.runId,
@@ -155,10 +166,21 @@ describe("usageLog — agent entries", () => {
       if (outerTurn === 1) {
         yield {
           id: "gen_outer_1",
-          choices: [{
-            delta: { tool_calls: [{ index: 0, id: "tu_y", type: "function", function: { name: "inner", arguments: "{\"input\":\"hi\"}" } }] },
-            finish_reason: "tool_calls",
-          }],
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "tu_y",
+                    type: "function",
+                    function: { name: "inner", arguments: '{"input":"hi"}' },
+                  },
+                ],
+              },
+              finish_reason: "tool_calls",
+            },
+          ],
           usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
         } as any;
         return;
@@ -212,10 +234,21 @@ describe("usageLog — embed entries", () => {
       if (mainTurn === 1) {
         yield {
           id: "gen_e1",
-          choices: [{
-            delta: { tool_calls: [{ index: 0, id: "tu_e", type: "function", function: { name: "vec", arguments: "{}" } }] },
-            finish_reason: "tool_calls",
-          }],
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "tu_e",
+                    type: "function",
+                    function: { name: "vec", arguments: "{}" },
+                  },
+                ],
+              },
+              finish_reason: "tool_calls",
+            },
+          ],
           usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
         } as any;
         return;
@@ -286,7 +319,13 @@ describe("flattenUsageLog", () => {
         usage: { prompt_tokens: 5, completion_tokens: 5, total_tokens: 10 },
       } as any;
     });
-    const inner = new Agent({ name: "inner", description: "d", systemPrompt: "s", client: { model: "x" }, openrouter: innerClient });
+    const inner = new Agent({
+      name: "inner",
+      description: "d",
+      systemPrompt: "s",
+      client: { model: "x" },
+      openrouter: innerClient,
+    });
 
     const outerClient = new OpenRouterClient({ apiKey: "test" });
     let n = 0;
@@ -295,10 +334,21 @@ describe("flattenUsageLog", () => {
       if (n === 1) {
         yield {
           id: "gen_o1",
-          choices: [{
-            delta: { tool_calls: [{ index: 0, id: "tu_z", type: "function", function: { name: "inner", arguments: "{\"input\":\"hi\"}" } }] },
-            finish_reason: "tool_calls",
-          }],
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "tu_z",
+                    type: "function",
+                    function: { name: "inner", arguments: '{"input":"hi"}' },
+                  },
+                ],
+              },
+              finish_reason: "tool_calls",
+            },
+          ],
           usage: { prompt_tokens: 2, completion_tokens: 2, total_tokens: 4 },
         } as any;
         return;
@@ -310,7 +360,10 @@ describe("flattenUsageLog", () => {
       } as any;
     });
     const outer = new Agent({
-      name: "outer", description: "d", systemPrompt: "s", client: { model: "x" },
+      name: "outer",
+      description: "d",
+      systemPrompt: "s",
+      client: { model: "x" },
       tools: [inner],
       openrouter: outerClient,
     });
@@ -340,12 +393,21 @@ describe("usageLog — invariant", () => {
         id: "gen_i",
         choices: [{ delta: { content: "x" }, finish_reason: "stop" }],
         usage: {
-          prompt_tokens: 5, completion_tokens: 5, total_tokens: 10, cost: 0.001,
+          prompt_tokens: 5,
+          completion_tokens: 5,
+          total_tokens: 10,
+          cost: 0.001,
           completion_tokens_details: { reasoning_tokens: 1 },
         },
       } as any;
     });
-    const inner = new Agent({ name: "inner", description: "d", systemPrompt: "s", client: { model: "x" }, openrouter: innerClient });
+    const inner = new Agent({
+      name: "inner",
+      description: "d",
+      systemPrompt: "s",
+      client: { model: "x" },
+      openrouter: innerClient,
+    });
 
     const outerClient = new OpenRouterClient({ apiKey: "test" });
     let n = 0;
@@ -354,10 +416,21 @@ describe("usageLog — invariant", () => {
       if (n === 1) {
         yield {
           id: "gen_o1",
-          choices: [{
-            delta: { tool_calls: [{ index: 0, id: "tu_inv", type: "function", function: { name: "inner", arguments: "{\"input\":\"hi\"}" } }] },
-            finish_reason: "tool_calls",
-          }],
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "tu_inv",
+                    type: "function",
+                    function: { name: "inner", arguments: '{"input":"hi"}' },
+                  },
+                ],
+              },
+              finish_reason: "tool_calls",
+            },
+          ],
           usage: { prompt_tokens: 2, completion_tokens: 2, total_tokens: 4, cost: 0.0005 },
         } as any;
         return;
@@ -369,7 +442,10 @@ describe("usageLog — invariant", () => {
       } as any;
     });
     const outer = new Agent({
-      name: "outer", description: "d", systemPrompt: "s", client: { model: "x" },
+      name: "outer",
+      description: "d",
+      systemPrompt: "s",
+      client: { model: "x" },
       tools: [inner],
       openrouter: outerClient,
     });
@@ -421,7 +497,11 @@ describe("usageLog — partial-data preservation on errors", () => {
     expect(result.stopReason).toBe("error");
     const turns = result.usageLog.filter((e) => e.source === "turn");
     expect(turns).toHaveLength(1);
-    expect(turns[0]!.usage).toMatchObject({ prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 });
+    expect(turns[0]!.usage).toMatchObject({
+      prompt_tokens: 7,
+      completion_tokens: 3,
+      total_tokens: 10,
+    });
     expect(result.usage.total_tokens).toBe(10);
   });
 
@@ -433,10 +513,21 @@ describe("usageLog — partial-data preservation on errors", () => {
       if (mainTurn === 1) {
         yield {
           id: "gen_outer",
-          choices: [{
-            delta: { tool_calls: [{ index: 0, id: "tu_p", type: "function", function: { name: "echo", arguments: "{}" } }] },
-            finish_reason: "tool_calls",
-          }],
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "tu_p",
+                    type: "function",
+                    function: { name: "echo", arguments: "{}" },
+                  },
+                ],
+              },
+              finish_reason: "tool_calls",
+            },
+          ],
           usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
         } as any;
         return;
@@ -502,10 +593,21 @@ describe("usageLog — partial-data preservation on errors", () => {
       if (mainTurn === 1) {
         yield {
           id: "gen_e1",
-          choices: [{
-            delta: { tool_calls: [{ index: 0, id: "tu_g", type: "function", function: { name: "vec", arguments: "{}" } }] },
-            finish_reason: "tool_calls",
-          }],
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "tu_g",
+                    type: "function",
+                    function: { name: "vec", arguments: "{}" },
+                  },
+                ],
+              },
+              finish_reason: "tool_calls",
+            },
+          ],
           usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
         } as any;
         return;

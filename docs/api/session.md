@@ -24,10 +24,10 @@ Defined at `src/session/SessionRecord.ts`.
 
 `SessionRecord` is the shape returned from `SessionStore.get`. It wraps the conversation messages with two ISO 8601 UTC timestamps so backends can drive TTL eviction, audit trails, or "recently active" surfaces without inventing their own metadata layer. Timestamps are always set by the store implementation, never by the agent loop.
 
-| Property    | Type        | Description                                                                                                                                                                  |
-| ----------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `messages`  | `Message[]` | Full conversation history for this session, in wire order. Excludes `system` messages (those live on the `Agent` config, not on the session).                                |
-| `createdAt` | `string`    | ISO 8601 UTC string captured on the **first** write for this `sessionId`. Immutable across subsequent writes.                                                                |
+| Property    | Type        | Description                                                                                                                                                                                        |
+| ----------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `messages`  | `Message[]` | Full conversation history for this session, in wire order. Excludes `system` messages (those live on the `Agent` config, not on the session).                                                      |
+| `createdAt` | `string`    | ISO 8601 UTC string captured on the **first** write for this `sessionId`. Immutable across subsequent writes.                                                                                      |
 | `updatedAt` | `string`    | ISO 8601 UTC string captured on the **most recent** write. Refreshed by every successful `set`. Used by `InMemorySessionStore` (and other TTL-aware backends) to decide whether an entry is stale. |
 
 ```ts
@@ -46,11 +46,11 @@ Defined at `src/session/SessionStore.ts`.
 
 `SessionStore` is the persistence contract used by `Agent`. Implementations may be in-memory, on-disk, Redis, SQL, or anything else with async semantics. The full interface is three async methods.
 
-| Method   | Signature                                                          | Called by `Agent`                                |
-| -------- | ------------------------------------------------------------------ | ------------------------------------------------ |
-| `get`    | `(sessionId: string) => Promise<SessionRecord \| null>`            | At the start of each run (`src/agent/loop.ts`)   |
-| `set`    | `(sessionId: string, messages: Message[]) => Promise<void>`        | After a clean terminal stop reason               |
-| `delete` | `(sessionId: string) => Promise<void>`                             | Never called by the loop — exposed for callers   |
+| Method   | Signature                                                   | Called by `Agent`                              |
+| -------- | ----------------------------------------------------------- | ---------------------------------------------- |
+| `get`    | `(sessionId: string) => Promise<SessionRecord \| null>`     | At the start of each run (`src/agent/loop.ts`) |
+| `set`    | `(sessionId: string, messages: Message[]) => Promise<void>` | After a clean terminal stop reason             |
+| `delete` | `(sessionId: string) => Promise<void>`                      | Never called by the loop — exposed for callers |
 
 ### Timestamp contract
 
@@ -70,13 +70,13 @@ Load the persisted session record.
 
 **Parameters**
 
-| Name        | Type     | Required | Description                                                                                       |
-| ----------- | -------- | -------- | ------------------------------------------------------------------------------------------------- |
+| Name        | Type     | Required | Description                                                                      |
+| ----------- | -------- | -------- | -------------------------------------------------------------------------------- |
 | `sessionId` | `string` | yes      | Opaque identifier supplied by the caller of `Agent.run` via `options.sessionId`. |
 
 **Returns** — `Promise<SessionRecord | null>`. Return `null` (not a record with an empty `messages` array) when no session has ever been persisted under `sessionId`. Implementations should return a defensive copy of the `messages` array so caller mutation cannot bleed into stored state.
 
-For TTL-aware backends, `get` may return `null` *and* delete the underlying entry when the record's `updatedAt` indicates expiry — eviction is lazy and tied to read and write traffic.
+For TTL-aware backends, `get` may return `null` _and_ delete the underlying entry when the record's `updatedAt` indicates expiry — eviction is lazy and tied to read and write traffic.
 
 **Semantics**
 
@@ -143,10 +143,10 @@ The system role is configured on the `Agent` (or supplied per-run via `options.s
 
 Defined at `src/session/InMemorySessionStore.ts`. Construction options for `InMemorySessionStore`. Both fields are optional — passing nothing yields a real-clock store with no expiry.
 
-| Field   | Type            | Default            | Description                                                                                                                                                                  |
-| ------- | --------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ttlMs` | `number`        | `undefined`        | Idle TTL in milliseconds. When set, a session whose `updatedAt` is at least `ttlMs` ms behind `now()` is considered expired. It is deleted on the next `get` for that session, and every `set` deletes all expired sessions. Omit (or pass `undefined`) to disable expiry. |
-| `now`   | `() => Date`    | `() => new Date()` | Clock injection for tests. Called once per `get` and once per `set`.                                                                                                          |
+| Field   | Type         | Default            | Description                                                                                                                                                                                                                                                                |
+| ------- | ------------ | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ttlMs` | `number`     | `undefined`        | Idle TTL in milliseconds. When set, a session whose `updatedAt` is at least `ttlMs` ms behind `now()` is considered expired. It is deleted on the next `get` for that session, and every `set` deletes all expired sessions. Omit (or pass `undefined`) to disable expiry. |
+| `now`   | `() => Date` | `() => new Date()` | Clock injection for tests. Called once per `get` and once per `set`.                                                                                                                                                                                                       |
 
 `ttlMs` semantics:
 
@@ -157,7 +157,7 @@ Defined at `src/session/InMemorySessionStore.ts`. Construction options for `InMe
 - Negative values and `NaN` are rejected from the constructor with a `RangeError`. `Infinity` is accepted but is functionally equivalent to disabling the TTL.
 
 ```ts
-new InMemorySessionStore();                           // no expiry (default)
+new InMemorySessionStore(); // no expiry (default)
 new InMemorySessionStore({ ttlMs: 60 * 60 * 1000 }); // 1h idle TTL
 
 // Deterministic clock for tests
@@ -183,11 +183,11 @@ Construction options are documented in [`InMemorySessionStoreOptions`](#inmemory
 
 ### Storage shape
 
-| Field    | Visibility          | Type                          | Description                                                                                                                |
-| -------- | ------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `map`    | `private readonly`  | `Map<string, SessionRecord>`  | Internal map of `sessionId` → `SessionRecord`. The reference is immutable; the map's contents are mutated by `set`, `get` (on TTL-driven eviction), and `delete`. |
-| `ttlMs`  | `private readonly`  | `number \| undefined`         | Idle TTL in ms, or `undefined` to disable expiry. Captured at construction.                                                |
-| `now`    | `private readonly`  | `() => Date`                  | Clock used to stamp timestamps and compare TTLs. Defaults to `() => new Date()`; overridable for tests.                   |
+| Field   | Visibility         | Type                         | Description                                                                                                                                                       |
+| ------- | ------------------ | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `map`   | `private readonly` | `Map<string, SessionRecord>` | Internal map of `sessionId` → `SessionRecord`. The reference is immutable; the map's contents are mutated by `set`, `get` (on TTL-driven eviction), and `delete`. |
+| `ttlMs` | `private readonly` | `number \| undefined`        | Idle TTL in ms, or `undefined` to disable expiry. Captured at construction.                                                                                       |
+| `now`   | `private readonly` | `() => Date`                 | Clock used to stamp timestamps and compare TTLs. Defaults to `() => new Date()`; overridable for tests.                                                           |
 
 ### Public methods
 
@@ -262,12 +262,12 @@ Defined at `src/session/SessionBusyError.ts`. Thrown by `Agent` when a second ru
 
 ### Properties
 
-| Property    | Type                 | Description                                                                                                                |
-| ----------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Property    | Type                 | Description                                                                                                                                                                          |
+| ----------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `code`      | `"SESSION_BUSY"`     | Stable, machine-readable code. Always the literal string `"SESSION_BUSY"`. Use this for cross-realm checks where `instanceof` is unreliable (e.g. duplicated CJS/ESM module copies). |
-| `sessionId` | `string`             | The id of the session that was already running. Constructor parameter, exposed as a `public readonly` field.               |
-| `name`      | `"SessionBusyError"` | Set to `"SessionBusyError"` so structured loggers and stack traces identify the subclass correctly.                        |
-| `message`   | `string`             | Set to `` `session "${sessionId}" already has an active run` ``.                                                           |
+| `sessionId` | `string`             | The id of the session that was already running. Constructor parameter, exposed as a `public readonly` field.                                                                         |
+| `name`      | `"SessionBusyError"` | Set to `"SessionBusyError"` so structured loggers and stack traces identify the subclass correctly.                                                                                  |
+| `message`   | `string`             | Set to `` `session "${sessionId}" already has an active run` ``.                                                                                                                     |
 
 It extends the built-in `Error`, so it also carries `stack`.
 
@@ -287,7 +287,7 @@ async function handle(): Promise<unknown> {
   } catch (err) {
     if (err instanceof SessionBusyError) {
       return reply.code(409).send({
-        error: err.code,        // "SESSION_BUSY"
+        error: err.code, // "SESSION_BUSY"
         sessionId: err.sessionId,
         message: err.message,
       });
@@ -344,9 +344,7 @@ export class RedisSessionStore implements SessionStore {
     const nowIso = new Date().toISOString();
     // Preserve createdAt across writes; stamp it on first write.
     const prior = await this.redis.get(this.key(sessionId));
-    const createdAt = prior
-      ? (JSON.parse(prior) as StoredEnvelope).createdAt
-      : nowIso;
+    const createdAt = prior ? (JSON.parse(prior) as StoredEnvelope).createdAt : nowIso;
     const envelope: StoredEnvelope & { updatedAt: string } = {
       messages,
       createdAt,
@@ -387,10 +385,9 @@ export class PgSessionStore implements SessionStore {
       messages: Message[];
       created_at: Date;
       updated_at: Date;
-    }>(
-      "select messages, created_at, updated_at from agent_sessions where session_id = $1",
-      [sessionId],
-    );
+    }>("select messages, created_at, updated_at from agent_sessions where session_id = $1", [
+      sessionId,
+    ]);
     if (rows.length === 0) return null;
     return {
       messages: rows[0].messages,
@@ -413,10 +410,7 @@ export class PgSessionStore implements SessionStore {
   }
 
   async delete(sessionId: string): Promise<void> {
-    await this.pool.query(
-      "delete from agent_sessions where session_id = $1",
-      [sessionId],
-    );
+    await this.pool.query("delete from agent_sessions where session_id = $1", [sessionId]);
   }
 }
 ```
@@ -434,7 +428,7 @@ export class PgSessionStore implements SessionStore {
 
 ## Scoping sessions to a user (multi-tenant pattern)
 
-`SessionStore` is deliberately agnostic about *who* a session belongs to: its three methods see only an opaque `sessionId`. Different applications model multi-tenancy differently — a session per user, a shared session across collaborators, no tenancy at all — and the library does not pick a model for you.
+`SessionStore` is deliberately agnostic about _who_ a session belongs to: its three methods see only an opaque `sessionId`. Different applications model multi-tenancy differently — a session per user, a shared session across collaborators, no tenancy at all — and the library does not pick a model for you.
 
 If you need to ensure that one user cannot resume another user's session — even if they guess the `sessionId` — implement it in your application layer. The recommended pattern is a client-scoped `SessionStore` constructed **per request**, with the authenticated user's id baked into its constructor. The agent then interacts only with that scoped store, so no code path inside `agent.run` can "forget" to enforce ownership.
 
@@ -466,7 +460,9 @@ export class ClientScopedPgSessionStore implements SessionStore {
 
   async get(sessionId: string): Promise<SessionRecord | null> {
     const { rows } = await this.pool.query<{
-      messages: Message[]; created_at: Date; updated_at: Date;
+      messages: Message[];
+      created_at: Date;
+      updated_at: Date;
     }>(
       `select messages, created_at, updated_at
          from agent_sessions
@@ -497,10 +493,10 @@ export class ClientScopedPgSessionStore implements SessionStore {
   }
 
   async delete(sessionId: string): Promise<void> {
-    await this.pool.query(
-      `delete from agent_sessions where session_id = $1 and client_id = $2`,
-      [sessionId, this.clientId],
-    );
+    await this.pool.query(`delete from agent_sessions where session_id = $1 and client_id = $2`, [
+      sessionId,
+      this.clientId,
+    ]);
   }
 }
 ```
@@ -587,7 +583,7 @@ class ClientScopedSessionStore implements SessionStore {
   async set(sessionId: string, messages: Message[]): Promise<void> {
     const owner = await this.owners.get(sessionId);
     if (owner === null) await this.owners.set(sessionId, this.clientId);
-    else if (owner !== this.clientId) return;            // silent no-op
+    else if (owner !== this.clientId) return; // silent no-op
     return this.inner.set(sessionId, messages);
   }
 
@@ -604,7 +600,7 @@ The client-scoped store is simpler and one round-trip per call; the decorator is
 
 ### Security notes
 
-- **The agent does not authenticate.** Your normal auth layer must populate `clientId` from a session cookie, bearer token, or signed claim before the store is constructed. The store is the *enforcement* point, not the *authentication* point.
+- **The agent does not authenticate.** Your normal auth layer must populate `clientId` from a session cookie, bearer token, or signed claim before the store is constructed. The store is the _enforcement_ point, not the _authentication_ point.
 - **Use unguessable `sessionId`s.** `crypto.randomUUID()` is sufficient. Scoping is authorization, not confidentiality — predictable ids would let one user enumerate another's even if reads are blocked.
 - **Scope is enforced at the store, not the database.** Anything bypassing your `SessionStore` (a SQL console, a separate microservice with raw DB access) is outside the wrapper's scope. Use database-level controls for those paths.
 

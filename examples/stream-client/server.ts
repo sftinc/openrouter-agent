@@ -15,25 +15,25 @@
  * Env vars:
  *   OPENROUTER_API_KEY (required) — OpenRouter API key.
  */
-import { OpenRouterClient } from '@sftinc/openrouter-agent'
+import { OpenRouterClient } from "@sftinc/openrouter-agent";
 
-const prompt = process.argv[2] ?? 'Write 3 paragraphs about a boy and his dog.'
+const prompt = process.argv[2] ?? "Write 3 paragraphs about a boy and his dog.";
 
 const client = new OpenRouterClient({
-	referer: 'https://github.com/sftinc/openrouter-agent',
-	title: 'openrouter-agent: stream-client',
-	chat: {
-		max_completion_tokens: 2000,
-		temperature: 0.3,
-	},
-})
+  referer: "https://github.com/sftinc/openrouter-agent",
+  title: "openrouter-agent: stream-client",
+  chat: {
+    max_completion_tokens: 2000,
+    temperature: 0.3,
+  },
+});
 
-console.log('--- response ---')
-let model: string | undefined
+console.log("--- response ---");
+let model: string | undefined;
 for await (const chunk of client.chat.completeStream({
-	messages: [{ role: 'user', content: prompt }],
+  messages: [{ role: "user", content: prompt }],
 })) {
-	model ??= chunk.model
-	process.stdout.write(chunk.choices[0]?.delta?.content ?? '')
+  model ??= chunk.model;
+  process.stdout.write(chunk.choices[0]?.delta?.content ?? "");
 }
-console.log(`\n\n--- model: ${model} ---\n`)
+console.log(`\n\n--- model: ${model} ---\n`);

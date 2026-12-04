@@ -32,6 +32,9 @@ import type { CompletionsResponse } from "./types.js";
  * @see {@link assembleCompletionsResponse}
  */
 export function completionsResponseError(res: CompletionsResponse): OpenRouterError | undefined {
-	const err = res.error ?? res.choices.find((c) => c.error)?.error;
-	return err && new OpenRouterError({ code: err.code, message: err.message, metadata: err.metadata, body: res });
+  const err = res.error ?? res.choices.find((c) => c.error)?.error;
+  return (
+    err &&
+    new OpenRouterError({ code: err.code, message: err.message, metadata: err.metadata, body: res })
+  );
 }

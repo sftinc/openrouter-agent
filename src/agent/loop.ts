@@ -39,7 +39,13 @@ import { Tool } from "../tool/index.js";
 import type { ToolDeps, ToolResult } from "../tool/index.js";
 import type { SessionStore } from "../session/index.js";
 import type { AgentDisplayHooks, AgentEvent, EventDisplay, EventEmit } from "./events.js";
-import { generateId, mergeNumericRecords, buildToolResultMessage, buildToolErrorMessage, withoutUndefined } from "../lib/index.js";
+import {
+  generateId,
+  mergeNumericRecords,
+  buildToolResultMessage,
+  buildToolErrorMessage,
+  withoutUndefined,
+} from "../lib/index.js";
 import type { CacheConfig } from "./applyCacheControl.js";
 import { applyCacheControl } from "./applyCacheControl.js";
 
@@ -113,17 +119,14 @@ export interface RunLoopConfig {
      */
     completeStream: (
       request: { messages: Message[]; tools?: OpenRouterTool[] } & LLMConfig,
-      signalOrOptions?: AbortSignal | RequestOptions
+      signalOrOptions?: AbortSignal | RequestOptions,
     ) => AsyncIterable<CompletionChunk>;
     /**
      * Issue a non-streaming embeddings call. Used by tools via
      * {@link ToolDeps.embed}. The optional `signal` aborts the underlying
      * HTTP request when the run is cancelled.
      */
-    embed: (
-      request: EmbedRequest,
-      signal?: AbortSignal
-    ) => Promise<EmbedResponse>;
+    embed: (request: EmbedRequest, signal?: AbortSignal) => Promise<EmbedResponse>;
     /**
      * Issue a non-streaming transcription call. Used by tools via
      * {@link ToolDeps.transcribe}. The optional `signal` aborts the underlying
@@ -131,7 +134,7 @@ export interface RunLoopConfig {
      */
     transcribe: (
       request: TranscriptionRequest,
-      signal?: AbortSignal
+      signal?: AbortSignal,
     ) => Promise<TranscriptionResponse>;
   };
   /**
@@ -295,7 +298,11 @@ function normalizeToolResult(raw: unknown): ToolResult {
  * // => { code: 429, message: "rate limited", metadata: undefined }
  * ```
  */
-function errorEnvelope(err: unknown): { code?: number; message: string; metadata?: Record<string, unknown> } {
+function errorEnvelope(err: unknown): {
+  code?: number;
+  message: string;
+  metadata?: Record<string, unknown>;
+} {
   const e = err as { code?: number; message?: string; metadata?: Record<string, unknown> };
   return { code: e.code, message: e.message ?? String(err), metadata: e.metadata };
 }
@@ -377,12 +384,11 @@ function raceAbort<T>(work: Promise<T>, signal: AbortSignal | undefined): Promis
 function resolveDisplay<A, H extends { title?: string | ((arg: A) => string) }>(
   hooks: H | undefined,
   titleArg: A,
-  pickHook: (hooks: H) => Partial<EventDisplay> | undefined
+  pickHook: (hooks: H) => Partial<EventDisplay> | undefined,
 ): EventDisplay | undefined {
   if (!hooks) return undefined;
   return safeDisplay(() => {
-    const defaultTitle =
-      typeof hooks.title === "function" ? hooks.title(titleArg) : hooks.title;
+    const defaultTitle = typeof hooks.title === "function" ? hooks.title(titleArg) : hooks.title;
     const partial = pickHook(hooks);
     const title = partial?.title ?? defaultTitle;
     if (typeof title !== "string") return undefined;
@@ -403,7 +409,7 @@ function resolveDisplay<A, H extends { title?: string | ((arg: A) => string) }>(
  */
 function pickAgentEndHook(
   display: AgentDisplayHooks,
-  result: Result
+  result: Result,
 ): Partial<EventDisplay> | undefined {
   if (result.stopReason === "done" && display.success) return display.success(result);
   if (result.stopReason === "error" && display.error) return display.error(result);
@@ -447,7 +453,7 @@ async function executeToolCall(
   toolByName: Map<string, Tool>,
   deps: ToolDeps,
   runId: string,
-  emit: EventEmit
+  emit: EventEmit,
 ): Promise<{ message: Message; metadata?: Record<string, unknown> }> {
   const toolUseId = toolCall.id;
   const toolName = toolCall.function.name;
@@ -474,8 +480,9 @@ async function executeToolCall(
     }
   }
   // Hooks only run for arguments that passed validation.
-  const hookDisplay = (pick: (d: NonNullable<Tool["display"]>) => Partial<EventDisplay> | undefined) =>
-    argError ? undefined : resolveDisplay(tool?.display, validated, pick);
+  const hookDisplay = (
+    pick: (d: NonNullable<Tool["display"]>) => Partial<EventDisplay> | undefined,
+  ) => (argError ? undefined : resolveDisplay(tool?.display, validated, pick));
 
   emit({
     type: "tool:start",
@@ -519,9 +526,7 @@ async function executeToolCall(
         : { content: result.content, metadata: result.metadata };
     try {
       // eslint-disable-next-line no-console
-      console.log(
-        `[tool] ${toolName} result: \x1b[32m${JSON.stringify(payload)}\x1b[0m`
-      );
+      console.log(`[tool] ${toolName} result: \x1b[32m${JSON.stringify(payload)}\x1b[0m`);
     } catch {
       // the debug log is best-effort
     }
@@ -545,7 +550,7 @@ async function executeToolCall(
     display: hookDisplay((d) =>
       "error" in outcome
         ? d.error?.(validated, outcome.error, metadata)
-        : d.success?.(validated, outcome.content, metadata)
+        : d.success?.(validated, outcome.content, metadata),
     ),
   });
   return { message, metadata };
@@ -583,7 +588,7 @@ function resolveInitialMessages(
   input: string | Message[],
   systemOverride: string | ((ctx: Record<string, unknown> | undefined) => string) | undefined,
   systemFromConfig: string | ((ctx: Record<string, unknown> | undefined) => string) | undefined,
-  sessionMessages: Message[] | null
+  sessionMessages: Message[] | null,
 ): {
   system: string | ((ctx: Record<string, unknown> | undefined) => string) | undefined;
   messages: Message[];
@@ -591,10 +596,7 @@ function resolveInitialMessages(
 } {
   const messages: Message[] = [];
 
-  let systemValue:
-    | string
-    | ((ctx: Record<string, unknown> | undefined) => string)
-    | undefined;
+  let systemValue: string | ((ctx: Record<string, unknown> | undefined) => string) | undefined;
   if (systemOverride !== undefined) {
     systemValue = systemOverride;
   } else if (Array.isArray(input)) {
@@ -719,7 +721,7 @@ export async function runLoop(
   config: RunLoopConfig,
   input: string | Message[],
   options: RunLoopOptions,
-  emit: EventEmit
+  emit: EventEmit,
 ): Promise<Result> {
   const runId = newRunId();
   const sessionKey =
@@ -763,20 +765,17 @@ export async function runLoop(
     }
   }
   const sessionMessages = sessionRecord?.messages ?? null;
-  const { system: systemContent, messages, sessionCount } = resolveInitialMessages(
-    input,
-    options.system,
-    config.systemPrompt,
-    sessionMessages
-  );
+  const {
+    system: systemContent,
+    messages,
+    sessionCount,
+  } = resolveInitialMessages(input, options.system, config.systemPrompt, sessionMessages);
   const runStart = messages.length;
 
   const wireMessages = (): Message[] => {
     const sys =
       typeof systemContent === "function" ? systemContent(options.context) : systemContent;
-    return typeof sys === "string"
-      ? [{ role: "system", content: sys }, ...messages]
-      : messages;
+    return typeof sys === "string" ? [{ role: "system", content: sys }, ...messages] : messages;
   };
 
   const toolByName = new Map<string, Tool>();
@@ -821,7 +820,7 @@ export async function runLoop(
             messages: msgs,
             tools: opts?.tools,
           },
-          { signal, sessionId: sessionKey }
+          { signal, sessionId: sessionKey },
         )) {
           chunks.push(chunk);
         }
@@ -961,14 +960,10 @@ export async function runLoop(
             turnUsage = undefined;
           }
 
-          const cached = applyCacheControl(
-            wireMessages(),
-            openrouterTools,
-            config.cache
-          );
+          const cached = applyCacheControl(wireMessages(), openrouterTools, config.cache);
           for await (const chunk of config.openrouter.completeStream(
             { ...overrides, messages: cached.messages, tools: cached.tools },
-            { signal, retryBudget: budget, retryConfig: callerRetry, sessionId: sessionKey }
+            { signal, retryBudget: budget, retryConfig: callerRetry, sessionId: sessionKey },
           )) {
             chunks.push(chunk);
             if (!generationId && chunk.id) generationId = chunk.id;
@@ -997,8 +992,7 @@ export async function runLoop(
           // retryable — the loop must surface it to the caller.
           config: {
             ...retryConfig,
-            isRetryable: (e: unknown) =>
-              !hasEmittedContentDelta && retryConfig.isRetryable(e),
+            isRetryable: (e: unknown) => !hasEmittedContentDelta && retryConfig.isRetryable(e),
           },
           signal,
           onRetry: (info) => {
@@ -1030,12 +1024,12 @@ export async function runLoop(
                     attempt: info.attempt,
                     delayMs: info.delayMs,
                     error: { code: retryError.code, message: retryError.message },
-                  })
+                  }),
                 ),
               }),
             });
           },
-        }
+        },
       );
     } catch (err) {
       if (signal?.aborted) {
@@ -1113,7 +1107,7 @@ export async function runLoop(
         toolByName,
         perToolDeps,
         runId,
-        emit
+        emit,
       );
       messages.push(toolMessage);
 

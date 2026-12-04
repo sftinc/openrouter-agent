@@ -106,9 +106,7 @@ export interface AgentConfig<Input> {
    * });
    * ```
    */
-  systemPrompt?:
-    | string
-    | ((context: Record<string, unknown> | undefined) => string);
+  systemPrompt?: string | ((context: Record<string, unknown> | undefined) => string);
   /**
    * Tools the agent may call. May contain other `Agent` instances to enable
    * subagents, and {@link ServerTool}s such as `{ type: "openrouter:web_search" }`.
@@ -337,8 +335,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
   private readonly clientOverrides: LLMConfig;
   /** Default system prompt for every run; can be overridden per-run via `options.system`. */
   private readonly systemPrompt?:
-    | string
-    | ((context: Record<string, unknown> | undefined) => string);
+    string | ((context: Record<string, unknown> | undefined) => string);
   /** Tool set this agent exposes to the LLM. May include other `Agent` instances (subagents). */
   private readonly agentTools: (Tool<any> | ServerTool)[];
   /** Maximum LLM/tool turns per run before forced termination. Defaults to `10`. */
@@ -370,8 +367,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
    *   schema is never sent.
    */
   constructor(config: AgentConfig<Input>) {
-    const inputSchema =
-      config.inputSchema ?? (DEFAULT_INPUT_SCHEMA as unknown as z.ZodType<Input>);
+    const inputSchema = config.inputSchema ?? (DEFAULT_INPUT_SCHEMA as unknown as z.ZodType<Input>);
 
     const agentDisplay = config.display;
 
@@ -386,9 +382,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
     // non-enumerable Symbol property), and the hooks pluck it back off
     // their own `metadata` argument — `loop.ts` forwards `result.metadata`
     // identity-preservingly to the success/error display hooks.
-    const readInnerResult = (
-      metadata: Record<string, unknown> | undefined
-    ): Result | undefined => {
+    const readInnerResult = (metadata: Record<string, unknown> | undefined): Result | undefined => {
       if (!metadata) return undefined;
       const v = (metadata as Record<PropertyKey, unknown>)[INNER_RESULT_KEY];
       return v as Result | undefined;
@@ -448,7 +442,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
             // `message*` events address the parent loop, not the end user, so they are not forwarded.
             (ev) => {
               if (!ev.type.startsWith("message")) deps.emit?.(ev);
-            }
+            },
           );
           const userMetadata = config.asTool?.metadata?.(result, args);
           // Always allocate a metadata object so the inner Result has a
@@ -543,12 +537,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
     const release = this.acquireSession(options.sessionId);
     return new AgentRun(async (emit) => {
       try {
-        await runLoop(
-          this.buildConfig(client),
-          input,
-          options,
-          emit
-        );
+        await runLoop(this.buildConfig(client), input, options, emit);
       } finally {
         release();
       }

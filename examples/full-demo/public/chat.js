@@ -90,8 +90,14 @@ function setActivityContent(card, content) {
 // Renders the final timeline of phases as the card's content. Used on
 // agent:end so the user can see what ran (and whether each step succeeded).
 function renderTimeline(card, phases) {
-  card.classList.toggle("done", phases.every((p) => p.done));
-  card.classList.toggle("error", phases.some((p) => p.error));
+  card.classList.toggle(
+    "done",
+    phases.every((p) => p.done),
+  );
+  card.classList.toggle(
+    "error",
+    phases.some((p) => p.error),
+  );
   if (phases.length === 0) return;
   setActivityContent(
     card,
@@ -137,9 +143,7 @@ function defaultDisplay(event) {
       const seconds = Math.max(1, Math.round((event.elapsedMs ?? 0) / 1000));
       const errored = event.result?.stopReason === "error";
       return {
-        title: errored
-          ? `Completed with errors in ${seconds}s`
-          : `Completed in ${seconds}s`,
+        title: errored ? `Completed with errors in ${seconds}s` : `Completed in ${seconds}s`,
       };
     }
     case "message:delta":
@@ -335,8 +339,7 @@ async function runRequest(message) {
         // not start one.
         assistantEl = null;
         assistantBuf = "";
-        const text =
-          typeof event.message?.content === "string" ? event.message.content : "";
+        const text = typeof event.message?.content === "string" ? event.message.content : "";
         if (text.length > 0) {
           if (!activityCard) {
             activityCard = addToolCard(null, "Preamble", text);
@@ -352,8 +355,7 @@ async function runRequest(message) {
         // without rendering; we render it now in one shot. If for some reason
         // no deltas arrived (e.g. non-streaming fallback), fall back to the
         // event's own `message.content`.
-        const fallback =
-          typeof event.message?.content === "string" ? event.message.content : "";
+        const fallback = typeof event.message?.content === "string" ? event.message.content : "";
         const text = assistantBuf.length > 0 ? assistantBuf : fallback;
         if (text.length > 0 && event.message?.role === "assistant") {
           if (!assistantEl) assistantEl = addAssistantMessage();

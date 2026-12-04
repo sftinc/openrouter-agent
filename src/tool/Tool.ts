@@ -70,7 +70,7 @@ export interface ToolDisplayHooks<Args> {
   success?: (
     args: Args,
     output: unknown,
-    metadata?: Record<string, unknown>
+    metadata?: Record<string, unknown>,
   ) => Partial<EventDisplay>;
   /**
    * Hook invoked when `execute()` throws or returns `{ error: string }`.
@@ -83,11 +83,7 @@ export interface ToolDisplayHooks<Args> {
    *   {@link ToolResult}.
    * @returns A partial display fragment merged into the emitted event.
    */
-  error?: (
-    args: Args,
-    error: unknown,
-    metadata?: Record<string, unknown>
-  ) => Partial<EventDisplay>;
+  error?: (args: Args, error: unknown, metadata?: Record<string, unknown>) => Partial<EventDisplay>;
 }
 
 /**

@@ -110,9 +110,7 @@ export async function pipeEventsToNodeResponse(
     const aborted = abort ? abortPromise(abort.signal) : undefined;
     while (true) {
       const next = iter.next();
-      const result = aborted
-        ? await Promise.race([next, aborted])
-        : await next;
+      const result = aborted ? await Promise.race([next, aborted]) : await next;
       if (result === ABORTED || result.done) break;
       res.write(result.value);
     }

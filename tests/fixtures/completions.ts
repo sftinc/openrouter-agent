@@ -20,7 +20,7 @@ export function mockCompletionChunks(
     tool_calls?: ToolCall[];
     finish_reason?: string;
     usage?: Usage;
-  } = {}
+  } = {},
 ): CompletionChunk[] {
   const id = partial.id ?? "gen-1";
   const model = partial.model ?? "anthropic/claude-haiku-4.5";
@@ -41,14 +41,12 @@ export function mockCompletionChunks(
       ],
     });
   }
-  const toolDeltas: ToolCallDelta[] | undefined = partial.tool_calls?.map(
-    (tc, i) => ({
-      index: i,
-      id: tc.id,
-      type: tc.type,
-      function: { name: tc.function.name, arguments: tc.function.arguments },
-    })
-  );
+  const toolDeltas: ToolCallDelta[] | undefined = partial.tool_calls?.map((tc, i) => ({
+    index: i,
+    id: tc.id,
+    type: tc.type,
+    function: { name: tc.function.name, arguments: tc.function.arguments },
+  }));
   chunks.push({
     id,
     object: "chat.completion.chunk",
@@ -75,7 +73,7 @@ export function mockCompletionChunks(
 
 /** Async generator wrapper around a pre-built chunk array. */
 export function mockChunkStream(
-  chunks: CompletionChunk[]
+  chunks: CompletionChunk[],
 ): AsyncGenerator<CompletionChunk, void, void> {
   return (async function* () {
     for (const c of chunks) yield c;
@@ -94,11 +92,11 @@ export function mockChunkStream(
  */
 export function sseOfChunks(
   chunks: CompletionChunk[],
-  { done = true }: { done?: boolean } = {}
+  { done = true }: { done?: boolean } = {},
 ): Response {
   return sseOfLines(
     ...chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`),
-    ...(done ? [`data: [DONE]\n\n`] : [])
+    ...(done ? [`data: [DONE]\n\n`] : []),
   );
 }
 
@@ -142,6 +140,6 @@ export function mockOkSse(content: string, id = "gen-x"): Response {
       id,
       content,
       usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 },
-    })
+    }),
   );
 }

@@ -15,6 +15,9 @@ declare global {
   const telemetry: { record(event: unknown): void };
   class MyTransientError extends Error {}
   const document: { querySelector(selector: string): { textContent: string | null } | null };
-  const reply: { send(body: unknown): unknown; code(status: number): { send(body: unknown): unknown } };
+  const reply: {
+    send(body: unknown): unknown;
+    code(status: number): { send(body: unknown): unknown };
+  };
 }
 export {};

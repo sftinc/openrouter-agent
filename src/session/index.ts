@@ -24,8 +24,5 @@
  */
 export type { SessionStore } from "./SessionStore.js";
 export type { SessionRecord } from "./SessionRecord.js";
-export {
-  InMemorySessionStore,
-  type InMemorySessionStoreOptions,
-} from "./InMemorySessionStore.js";
+export { InMemorySessionStore, type InMemorySessionStoreOptions } from "./InMemorySessionStore.js";
 export { SessionBusyError } from "./SessionBusyError.js";

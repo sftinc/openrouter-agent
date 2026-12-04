@@ -118,14 +118,10 @@ export async function handleAgentRun(
     throw err;
   }
 
-  await pipeEventsToNodeResponse(
-    run,
-    res,
-    {
-      abort,
-      headers: { ...sessionHeader, ...(options.headers ?? {}) },
-    },
-  );
+  await pipeEventsToNodeResponse(run, res, {
+    abort,
+    headers: { ...sessionHeader, ...(options.headers ?? {}) },
+  });
 }
 
 /**
@@ -183,19 +179,16 @@ export async function handleAgentRunWebResponse(
         ...sessionHeader,
         ...(options.headers ?? {}),
       };
-      return new Response(
-        JSON.stringify({ error: "session busy", sessionId }),
-        { status: 409, headers },
-      );
+      return new Response(JSON.stringify({ error: "session busy", sessionId }), {
+        status: 409,
+        headers,
+      });
     }
     throw err;
   }
 
-  return eventsToWebResponse(
-    run,
-    {
-      abort,
-      headers: { ...sessionHeader, ...(options.headers ?? {}) },
-    },
-  );
+  return eventsToWebResponse(run, {
+    abort,
+    headers: { ...sessionHeader, ...(options.headers ?? {}) },
+  });
 }

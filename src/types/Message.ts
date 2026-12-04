@@ -202,7 +202,10 @@ export type ContentPart =
    * @property video_url.processing - Optional hint: `"agentic"` or `"static"`;
    *   other strings are passed through.
    */
-  | { type: "video_url"; video_url: { url: string; processing?: "agentic" | "static" | (string & {}) } };
+  | {
+      type: "video_url";
+      video_url: { url: string; processing?: "agentic" | "static" | (string & {}) };
+    };
 
 /**
  * A single tool invocation requested by the assistant.
@@ -275,7 +278,11 @@ type ReasoningDetailBase = {
  */
 export type ReasoningDetail =
   /** Raw reasoning text, with an optional provider signature. */
-  | (ReasoningDetailBase & { type: "reasoning.text"; text?: string | null; signature?: string | null })
+  | (ReasoningDetailBase & {
+      type: "reasoning.text";
+      text?: string | null;
+      signature?: string | null;
+    })
   /** A short summary of the reasoning. */
   | (ReasoningDetailBase & { type: "reasoning.summary"; summary: string })
   /** Encrypted reasoning the provider needs back verbatim. */
@@ -352,7 +359,9 @@ export interface FileAnnotation {
     /** Optional original file name. */
     name?: string;
     /** Parsed content: text and image parts. */
-    content: Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }>;
+    content: Array<
+      { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }
+    >;
   };
 }
 
@@ -534,13 +543,7 @@ export interface Result {
    * truncation, cancellation, provider-imposed limit, content-policy block,
    * or runtime error respectively.
    */
-  stopReason:
-    | "done"
-    | "max_turns"
-    | "aborted"
-    | "length"
-    | "content_filter"
-    | "error";
+  stopReason: "done" | "max_turns" | "aborted" | "length" | "content_filter" | "error";
   /**
    * Accumulated usage across every LLM call this run made — including calls
    * via `deps.complete`, embedding calls via `deps.embed`, and the rolled-up

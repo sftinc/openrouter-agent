@@ -1,17 +1,28 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { mockCompletionChunks, mockChunkStream } from "../fixtures/completions.js";
 
-const load = async () => { vi.resetModules(); return import("../../src/index.js"); };
+const load = async () => {
+  vi.resetModules();
+  return import("../../src/index.js");
+};
 const fake = (mod: any, text = "ok") => {
   const c = new mod.OpenRouterClient({ apiKey: "k", retry: { initialDelayMs: 0, maxDelayMs: 0 } });
-  vi.spyOn(c.chat, "completeStream").mockImplementation(() => mockChunkStream(mockCompletionChunks({ content: text })));
+  vi.spyOn(c.chat, "completeStream").mockImplementation(() =>
+    mockChunkStream(mockCompletionChunks({ content: text })),
+  );
   return c;
 };
 
 describe("client resolution", () => {
   let prev: string | undefined;
-  beforeEach(() => { prev = process.env.OPENROUTER_API_KEY; delete process.env.OPENROUTER_API_KEY; });
-  afterEach(() => { if (prev !== undefined) process.env.OPENROUTER_API_KEY = prev; vi.restoreAllMocks(); });
+  beforeEach(() => {
+    prev = process.env.OPENROUTER_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+  });
+  afterEach(() => {
+    if (prev !== undefined) process.env.OPENROUTER_API_KEY = prev;
+    vi.restoreAllMocks();
+  });
 
   test("new Agent needs no key; run() throws synchronously and leaves the session free", async () => {
     const m = await load();
@@ -40,9 +51,18 @@ describe("client resolution", () => {
   test("the client's retry policy reaches the run", async () => {
     const m = await load();
     const c = new m.OpenRouterClient({ apiKey: "k", retry: { maxAttempts: 1 } });
-    const spy = vi.spyOn(c.chat, "completeStream").mockImplementation(() => mockChunkStream([
-      { id: "g", object: "chat.completion.chunk", created: 1, model: "m", choices: [], error: { code: 503, message: "busy" } } as any,
-    ]));
+    const spy = vi.spyOn(c.chat, "completeStream").mockImplementation(() =>
+      mockChunkStream([
+        {
+          id: "g",
+          object: "chat.completion.chunk",
+          created: 1,
+          model: "m",
+          choices: [],
+          error: { code: 503, message: "busy" },
+        } as any,
+      ]),
+    );
     const res = await new m.Agent({ name: "a", description: "d", openrouter: c }).run("hi");
     expect(spy).toHaveBeenCalledTimes(1);
     expect(res.stopReason).toBe("error");
@@ -51,10 +71,21 @@ describe("client resolution", () => {
   test("a run retry field set to undefined keeps the client's value", async () => {
     const m = await load();
     const c = new m.OpenRouterClient({ apiKey: "k", retry: { maxAttempts: 1 } });
-    const spy = vi.spyOn(c.chat, "completeStream").mockImplementation(() => mockChunkStream([
-      { id: "g", object: "chat.completion.chunk", created: 1, model: "m", choices: [], error: { code: 503, message: "busy" } } as any,
-    ]));
-    await new m.Agent({ name: "a", description: "d", openrouter: c }).run("hi", { retry: { maxAttempts: undefined } });
+    const spy = vi.spyOn(c.chat, "completeStream").mockImplementation(() =>
+      mockChunkStream([
+        {
+          id: "g",
+          object: "chat.completion.chunk",
+          created: 1,
+          model: "m",
+          choices: [],
+          error: { code: 503, message: "busy" },
+        } as any,
+      ]),
+    );
+    await new m.Agent({ name: "a", description: "d", openrouter: c }).run("hi", {
+      retry: { maxAttempts: undefined },
+    });
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
@@ -63,10 +94,22 @@ describe("client resolution", () => {
     m.setOpenRouterClient(fake(m, "registry"));
     const tenant = new m.OpenRouterClient({ apiKey: "k" });
     let n = 0;
-    const spy = vi.spyOn(tenant.chat, "completeStream").mockImplementation(() => mockChunkStream(
-      ++n === 1
-        ? mockCompletionChunks({ finish_reason: "tool_calls", tool_calls: [{ id: "c1", type: "function", function: { name: "inner", arguments: '{"input":"q"}' } }] })
-        : mockCompletionChunks({ content: n === 2 ? "inner answer" : "done" })));
+    const spy = vi.spyOn(tenant.chat, "completeStream").mockImplementation(() =>
+      mockChunkStream(
+        ++n === 1
+          ? mockCompletionChunks({
+              finish_reason: "tool_calls",
+              tool_calls: [
+                {
+                  id: "c1",
+                  type: "function",
+                  function: { name: "inner", arguments: '{"input":"q"}' },
+                },
+              ],
+            })
+          : mockCompletionChunks({ content: n === 2 ? "inner answer" : "done" }),
+      ),
+    );
     const inner = new m.Agent({ name: "inner", description: "i" });
     const outer = new m.Agent({ name: "outer", description: "o", tools: [inner] });
     const res = await outer.run("go", { openrouter: tenant });
@@ -79,12 +122,26 @@ describe("client resolution", () => {
     const own = fake(m, "own answer");
     const tenant = new m.OpenRouterClient({ apiKey: "k" });
     let n = 0;
-    vi.spyOn(tenant.chat, "completeStream").mockImplementation(() => mockChunkStream(
-      ++n === 1
-        ? mockCompletionChunks({ finish_reason: "tool_calls", tool_calls: [{ id: "c1", type: "function", function: { name: "inner", arguments: '{"input":"q"}' } }] })
-        : mockCompletionChunks({ content: "done" })));
+    vi.spyOn(tenant.chat, "completeStream").mockImplementation(() =>
+      mockChunkStream(
+        ++n === 1
+          ? mockCompletionChunks({
+              finish_reason: "tool_calls",
+              tool_calls: [
+                {
+                  id: "c1",
+                  type: "function",
+                  function: { name: "inner", arguments: '{"input":"q"}' },
+                },
+              ],
+            })
+          : mockCompletionChunks({ content: "done" }),
+      ),
+    );
     const inner = new m.Agent({ name: "inner", description: "i", openrouter: own });
-    await new m.Agent({ name: "outer", description: "o", tools: [inner] }).run("go", { openrouter: tenant });
+    await new m.Agent({ name: "outer", description: "o", tools: [inner] }).run("go", {
+      openrouter: tenant,
+    });
     expect(own.chat.completeStream).toHaveBeenCalledTimes(1);
     expect(n).toBe(2);
   });

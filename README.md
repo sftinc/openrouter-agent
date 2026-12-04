@@ -35,10 +35,10 @@ Types need `@types/node` (or the `DOM` lib) in your project: the published `.d.t
 
 ## Environment
 
-| Variable | Required | Description |
-| --- | --- | --- |
-| `OPENROUTER_API_KEY` | Yes (unless `apiKey` passed explicitly) | OpenRouter API key. The lazy default client and any `new OpenRouterClient()` call without an explicit `apiKey` falls back to this. |
-| `OPENROUTER_DEBUG` | No | When set to a truthy value, the package logs response bodies (a transcription's request settings too, never its audio), tool results and error responses. Embedding vectors are left out. Verbose — leave unset in production. |
+| Variable             | Required                                | Description                                                                                                                                                                                                                    |
+| -------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `OPENROUTER_API_KEY` | Yes (unless `apiKey` passed explicitly) | OpenRouter API key. The lazy default client and any `new OpenRouterClient()` call without an explicit `apiKey` falls back to this.                                                                                             |
+| `OPENROUTER_DEBUG`   | No                                      | When set to a truthy value, the package logs response bodies (a transcription's request settings too, never its audio), tool results and error responses. Embedding vectors are left out. Verbose — leave unset in production. |
 
 ## Quickstart
 
@@ -62,8 +62,7 @@ const calculator = new Tool({
   name: "calculator",
   description: "Evaluate a basic arithmetic expression.",
   inputSchema: z.object({ expression: z.string() }),
-  execute: async ({ expression }) =>
-    String(Function(`"use strict"; return (${expression});`)()),
+  execute: async ({ expression }) => String(Function(`"use strict"; return (${expression});`)()),
 });
 
 const agent = new Agent({
@@ -75,9 +74,9 @@ const agent = new Agent({
 
 const result = await agent.run("What is 347 * 29?");
 
-console.log(result.content);     // assistant's final text
-console.log(result.stopReason);  // "done" | "max_turns" | "length" | "content_filter" | "error" | "aborted"
-console.log(result.usage);       // token + cost totals across the whole run
+console.log(result.content); // assistant's final text
+console.log(result.stopReason); // "done" | "max_turns" | "length" | "content_filter" | "error" | "aborted"
+console.log(result.usage); // token + cost totals across the whole run
 ```
 
 `setOpenRouterClient(...)` is the simplest path; for tests or multi-tenant servers, construct an `OpenRouterClient` and pass it as `openrouter` on `AgentConfig` or on `run()` options.
@@ -119,9 +118,9 @@ const result = await agent.run("Plan a three-day trip to Kyoto.");
 
 // Iterable form — observe events as they happen.
 for await (const event of agent.run("Plan a three-day trip to Kyoto.")) {
-  if (event.type === "tool:start")    console.log("→", event.toolName);
+  if (event.type === "tool:start") console.log("→", event.toolName);
   if (event.type === "message:delta") process.stdout.write(event.content);
-  if (event.type === "agent:end")     console.log("\nstop:", event.result.stopReason);
+  if (event.type === "agent:end") console.log("\nstop:", event.result.stopReason);
 }
 ```
 
@@ -163,13 +162,13 @@ What never retries: `4xx` other than `408`/`429`, `content_filter`, and any `Abo
 
 Defaults:
 
-| Knob | Default | Notes |
-| --- | --- | --- |
-| `maxAttempts` | `3` | Initial attempt + 2 retries. Set to `1` to disable retries. |
-| `initialDelayMs` | `500` | Base for exponential backoff. |
-| `maxDelayMs` | `8000` | Caps a single backoff delay and honored `Retry-After`. |
-| `idleTimeoutMs` | `60_000` | SSE idle window before raising `IdleTimeoutError`. |
-| `isRetryable` | exported `defaultIsRetryable` | Predicate covering the cases above. Override per-Agent if needed. |
+| Knob             | Default                       | Notes                                                             |
+| ---------------- | ----------------------------- | ----------------------------------------------------------------- |
+| `maxAttempts`    | `3`                           | Initial attempt + 2 retries. Set to `1` to disable retries.       |
+| `initialDelayMs` | `500`                         | Base for exponential backoff.                                     |
+| `maxDelayMs`     | `8000`                        | Caps a single backoff delay and honored `Retry-After`.            |
+| `idleTimeoutMs`  | `60_000`                      | SSE idle window before raising `IdleTimeoutError`.                |
+| `isRetryable`    | exported `defaultIsRetryable` | Predicate covering the cases above. Override per-Agent if needed. |
 
 Backoff is **exponential with full jitter** (`delayMs = random(0, min(maxDelayMs, initialDelayMs * 2^(attempt-1)))`), with `Retry-After` honored as a floor (re-capped at `maxDelayMs`).
 
@@ -289,14 +288,14 @@ Concretely, an `Agent`:
 
 The full API reference lives in [`docs/api/`](./docs/api/index.md). Every public export, parameter, field, default, and error is documented.
 
-| Page | Covers |
-| --- | --- |
-| [Agent Layer](./docs/api/agent.md) | `Agent`, `AgentConfig`, `AgentRunOptions`, `AgentRun`, every `AgentEvent` variant, loop semantics |
-| [Tool Layer](./docs/api/tool.md) | `Tool`, `ToolConfig`, `ToolDeps`, `ToolResult`, `ToolDisplayHooks`, result coercion, validation |
+| Page                                          | Covers                                                                                                                                                                                         |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Agent Layer](./docs/api/agent.md)            | `Agent`, `AgentConfig`, `AgentRunOptions`, `AgentRun`, every `AgentEvent` variant, loop semantics                                                                                              |
+| [Tool Layer](./docs/api/tool.md)              | `Tool`, `ToolConfig`, `ToolDeps`, `ToolResult`, `ToolDisplayHooks`, result coercion, validation                                                                                                |
 | [OpenRouter Client](./docs/api/openrouter.md) | `OpenRouterClient` (`chat.complete`, `chat.completeStream`, `embeddings.create`, `audio.transcriptions.create`), `setOpenRouterClient`, `OpenRouterError`, `LLMConfig`, request/response types |
-| [Session Layer](./docs/api/session.md) | `SessionStore`, `InMemorySessionStore`, `SessionBusyError`, custom-store sketches |
-| [Conversation Types](./docs/api/types.md) | `Message`, `ContentPart`, `ToolCall`, `Usage`, `Result`, all `stopReason` values |
-| [Event Helpers](./docs/api/helpers.md) | Display, consumption, NDJSON codec, Node/Web HTTP adapters and handlers |
+| [Session Layer](./docs/api/session.md)        | `SessionStore`, `InMemorySessionStore`, `SessionBusyError`, custom-store sketches                                                                                                              |
+| [Conversation Types](./docs/api/types.md)     | `Message`, `ContentPart`, `ToolCall`, `Usage`, `Result`, all `stopReason` values                                                                                                               |
+| [Event Helpers](./docs/api/helpers.md)        | Display, consumption, NDJSON codec, Node/Web HTTP adapters and handlers                                                                                                                        |
 
 Start at [`docs/api/index.md`](./docs/api/index.md) for the navigation index and recommended reading order.
 
@@ -369,7 +368,7 @@ This package is designed to be readable by both humans and AI coding agents (Cla
 5. **`Agent extends Tool`** — to compose subagents, just put one `Agent` in another's `tools` array. Subagent events bubble up with `parentRunId` set; the outer `agent:end` is filtered by outer `runId`.
 6. **Sessions strip the `system` role.** The agent's `systemPrompt` is configuration, not history. It is never written to a `SessionStore` and is stripped on defensive load.
 7. **Failed and aborted runs do not write back to the session.** Retrying the same user input on the same `sessionId` is safe.
-8. **Transient LLM-call failures retry automatically before any `message:delta`.** See [Reliability and retries](#reliability-and-retries). Failures *after* the first content delta are committed and surface as `stopReason: "error"`. Tune via `AgentConfig.retry` or per-run `AgentRunOptions.retry`; `RetryConfig`, `defaultIsRetryable`, `StreamTruncatedError`, and `IdleTimeoutError` are all package-root exports.
+8. **Transient LLM-call failures retry automatically before any `message:delta`.** See [Reliability and retries](#reliability-and-retries). Failures _after_ the first content delta are committed and surface as `stopReason: "error"`. Tune via `AgentConfig.retry` or per-run `AgentRunOptions.retry`; `RetryConfig`, `defaultIsRetryable`, `StreamTruncatedError`, and `IdleTimeoutError` are all package-root exports.
 9. **Tools validate inputs with Zod, advertise draft-7 JSON Schema built from the schema's input side.** Use Zod 4 schemas; non-Zod schemas are not supported.
 
 When in doubt, consult [`docs/api/agent.md`](./docs/api/agent.md) for run-loop semantics and [`docs/api/index.md`](./docs/api/index.md) for the full navigation map.

@@ -9,8 +9,8 @@
  * `DEFAULT_RETRY_CONFIG`, is module-private.
  */
 
-import { OpenRouterError } from './errors.js'
-import { StreamTruncatedError, IdleTimeoutError } from './errors.js'
+import { OpenRouterError } from "./errors.js";
+import { StreamTruncatedError, IdleTimeoutError } from "./errors.js";
 
 /**
  * Parse the value of an HTTP `Retry-After` response header into milliseconds.
@@ -35,13 +35,13 @@ import { StreamTruncatedError, IdleTimeoutError } from './errors.js'
  * ```
  */
 export function parseRetryAfter(value: string | null | undefined): number | undefined {
-	if (value == null) return undefined
-	const trimmed = value.trim()
-	if (trimmed.length === 0) return undefined
-	if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000
-	const ts = Date.parse(trimmed)
-	if (Number.isNaN(ts)) return undefined
-	return Math.max(0, ts - Date.now())
+  if (value == null) return undefined;
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return undefined;
+  if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;
+  const ts = Date.parse(trimmed);
+  if (Number.isNaN(ts)) return undefined;
+  return Math.max(0, ts - Date.now());
 }
 
 /**
@@ -50,7 +50,7 @@ export function parseRetryAfter(value: string | null | undefined): number | unde
  * because callers should override via `RetryConfig.isRetryable` rather
  * than mutate a shared set.
  */
-const RETRYABLE_STATUS = new Set<number>([408, 429, 500, 502, 503, 504, 524, 529])
+const RETRYABLE_STATUS = new Set<number>([408, 429, 500, 502, 503, 504, 524, 529]);
 
 /**
  * Default predicate determining whether the retry helper should retry a
@@ -90,14 +90,14 @@ const RETRYABLE_STATUS = new Set<number>([408, 429, 500, 502, 503, 504, 524, 529
  * ```
  */
 export function defaultIsRetryable(err: unknown): boolean {
-	if (!(err instanceof Error)) return false
-	if (err.name === 'AbortError') return false
-	if (err instanceof StreamTruncatedError) return true
-	if (err instanceof IdleTimeoutError) return true
-	if (err instanceof RetryableProviderError || err instanceof OpenRouterError) {
-		return err.code == null || RETRYABLE_STATUS.has(err.code)
-	}
-	return true
+  if (!(err instanceof Error)) return false;
+  if (err.name === "AbortError") return false;
+  if (err instanceof StreamTruncatedError) return true;
+  if (err instanceof IdleTimeoutError) return true;
+  if (err instanceof RetryableProviderError || err instanceof OpenRouterError) {
+    return err.code == null || RETRYABLE_STATUS.has(err.code);
+  }
+  return true;
 }
 
 /**
@@ -119,38 +119,38 @@ export function defaultIsRetryable(err: unknown): boolean {
  * ```
  */
 export interface RetryConfig {
-	/** Total attempts including the first. Default: `3`. Set to `1` to disable retries. */
-	maxAttempts?: number
-	/** Base for exponential-with-full-jitter backoff in ms. Default: `500`. */
-	initialDelayMs?: number
-	/**
-	 * Cap on a single backoff delay. Also caps honored `Retry-After` so a
-	 * malicious or buggy provider cannot pin the client. Default: `8000`.
-	 */
-	maxDelayMs?: number
-	/**
-	 * Idle-stream timeout in ms; the SSE consumer raises
-	 * {@link IdleTimeoutError} after this gap. Default: `60000`. A value set
-	 * per call, on a run or on an agent wins over the client's; the first one
-	 * set wins, in that order.
-	 */
-	idleTimeoutMs?: number
-	/**
-	 * Override the retryable-error predicate. Default: {@link defaultIsRetryable}.
-	 */
-	isRetryable?: (err: unknown) => boolean
+  /** Total attempts including the first. Default: `3`. Set to `1` to disable retries. */
+  maxAttempts?: number;
+  /** Base for exponential-with-full-jitter backoff in ms. Default: `500`. */
+  initialDelayMs?: number;
+  /**
+   * Cap on a single backoff delay. Also caps honored `Retry-After` so a
+   * malicious or buggy provider cannot pin the client. Default: `8000`.
+   */
+  maxDelayMs?: number;
+  /**
+   * Idle-stream timeout in ms; the SSE consumer raises
+   * {@link IdleTimeoutError} after this gap. Default: `60000`. A value set
+   * per call, on a run or on an agent wins over the client's; the first one
+   * set wins, in that order.
+   */
+  idleTimeoutMs?: number;
+  /**
+   * Override the retryable-error predicate. Default: {@link defaultIsRetryable}.
+   */
+  isRetryable?: (err: unknown) => boolean;
 }
 
 /**
  * Built-in defaults for {@link RetryConfig}, applied by {@link resolveRetryConfig}.
  */
 const DEFAULT_RETRY_CONFIG: Required<RetryConfig> = {
-	maxAttempts: 3,
-	initialDelayMs: 500,
-	maxDelayMs: 8000,
-	idleTimeoutMs: 60_000,
-	isRetryable: defaultIsRetryable,
-}
+  maxAttempts: 3,
+  initialDelayMs: 500,
+  maxDelayMs: 8000,
+  idleTimeoutMs: 60_000,
+  isRetryable: defaultIsRetryable,
+};
 
 /**
  * Resolve a {@link RetryConfig} (possibly undefined and possibly partial)
@@ -161,13 +161,13 @@ const DEFAULT_RETRY_CONFIG: Required<RetryConfig> = {
  * @returns A fully-populated config, every field set.
  */
 export function resolveRetryConfig(cfg: RetryConfig | undefined): Required<RetryConfig> {
-	return {
-		maxAttempts: cfg?.maxAttempts ?? DEFAULT_RETRY_CONFIG.maxAttempts,
-		initialDelayMs: cfg?.initialDelayMs ?? DEFAULT_RETRY_CONFIG.initialDelayMs,
-		maxDelayMs: cfg?.maxDelayMs ?? DEFAULT_RETRY_CONFIG.maxDelayMs,
-		idleTimeoutMs: cfg?.idleTimeoutMs ?? DEFAULT_RETRY_CONFIG.idleTimeoutMs,
-		isRetryable: cfg?.isRetryable ?? DEFAULT_RETRY_CONFIG.isRetryable,
-	}
+  return {
+    maxAttempts: cfg?.maxAttempts ?? DEFAULT_RETRY_CONFIG.maxAttempts,
+    initialDelayMs: cfg?.initialDelayMs ?? DEFAULT_RETRY_CONFIG.initialDelayMs,
+    maxDelayMs: cfg?.maxDelayMs ?? DEFAULT_RETRY_CONFIG.maxDelayMs,
+    idleTimeoutMs: cfg?.idleTimeoutMs ?? DEFAULT_RETRY_CONFIG.idleTimeoutMs,
+    isRetryable: cfg?.isRetryable ?? DEFAULT_RETRY_CONFIG.isRetryable,
+  };
 }
 
 /**
@@ -189,20 +189,20 @@ export function resolveRetryConfig(cfg: RetryConfig | undefined): Required<Retry
  * ```
  */
 export function abortableSleep(delayMs: number, signal?: AbortSignal): Promise<void> {
-	if (signal?.aborted) {
-		return Promise.reject(makeAbortError())
-	}
-	return new Promise<void>((resolve, reject) => {
-		const timer = setTimeout(() => {
-			signal?.removeEventListener('abort', onAbort)
-			resolve()
-		}, delayMs)
-		const onAbort = () => {
-			clearTimeout(timer)
-			reject(makeAbortError())
-		}
-		signal?.addEventListener('abort', onAbort, { once: true })
-	})
+  if (signal?.aborted) {
+    return Promise.reject(makeAbortError());
+  }
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, delayMs);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(makeAbortError());
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 /**
@@ -210,9 +210,9 @@ export function abortableSleep(delayMs: number, signal?: AbortSignal): Promise<v
  * {@link abortableSleep} when the signal fires.
  */
 function makeAbortError(): Error {
-	const err = new Error('Aborted')
-	err.name = 'AbortError'
-	return err
+  const err = new Error("Aborted");
+  err.name = "AbortError";
+  return err;
 }
 
 /**
@@ -221,10 +221,10 @@ function makeAbortError(): Error {
  * not compound. Decrementing happens immediately before scheduling a retry.
  */
 export interface RetryBudget {
-	/** Attempts remaining (excluding the in-flight one). Decremented as retries fire. */
-	remaining: number
-	/** Total attempts allowed for this turn. Set once at creation. */
-	readonly total: number
+  /** Attempts remaining (excluding the in-flight one). Decremented as retries fire. */
+  remaining: number;
+  /** Total attempts allowed for this turn. Set once at creation. */
+  readonly total: number;
 }
 
 /**
@@ -245,37 +245,37 @@ export interface RetryBudget {
  * ```
  */
 export function createRetryBudget(cfg: Required<RetryConfig>): RetryBudget {
-	return { remaining: Math.max(0, cfg.maxAttempts - 1), total: cfg.maxAttempts }
+  return { remaining: Math.max(0, cfg.maxAttempts - 1), total: cfg.maxAttempts };
 }
 
 /**
  * Information passed to the optional `onRetry` callback.
  */
 export interface RetryAttemptInfo {
-	/** One-based; the attempt that just failed. The next attempt will be `attempt + 1`. */
-	attempt: number
-	/** Computed backoff delay until the next attempt, in ms. */
-	delayMs: number
-	/** The retryable error that just fired. */
-	error: unknown
+  /** One-based; the attempt that just failed. The next attempt will be `attempt + 1`. */
+  attempt: number;
+  /** Computed backoff delay until the next attempt, in ms. */
+  delayMs: number;
+  /** The retryable error that just fired. */
+  error: unknown;
 }
 
 /**
  * Options accepted by {@link withRetry}.
  */
 export interface WithRetryOptions {
-	/** Mutable budget shared across retry layers. Decremented per retry. */
-	budget: RetryBudget
-	/** Resolved config used for backoff math and the `isRetryable` predicate. */
-	config: Required<RetryConfig>
-	/** Optional cancellation signal. Aborts during backoff sleep give up immediately. */
-	signal?: AbortSignal
-	/** Optional callback invoked once per failed retryable attempt, before the backoff sleep. */
-	onRetry?: (info: RetryAttemptInfo) => void
-	/** Override the random source for backoff jitter (deterministic tests). */
-	random?: () => number
-	/** Override the sleep implementation (deterministic tests). */
-	sleep?: (delayMs: number, signal?: AbortSignal) => Promise<void>
+  /** Mutable budget shared across retry layers. Decremented per retry. */
+  budget: RetryBudget;
+  /** Resolved config used for backoff math and the `isRetryable` predicate. */
+  config: Required<RetryConfig>;
+  /** Optional cancellation signal. Aborts during backoff sleep give up immediately. */
+  signal?: AbortSignal;
+  /** Optional callback invoked once per failed retryable attempt, before the backoff sleep. */
+  onRetry?: (info: RetryAttemptInfo) => void;
+  /** Override the random source for backoff jitter (deterministic tests). */
+  random?: () => number;
+  /** Override the sleep implementation (deterministic tests). */
+  sleep?: (delayMs: number, signal?: AbortSignal) => Promise<void>;
 }
 
 /**
@@ -300,15 +300,15 @@ export interface WithRetryOptions {
  * ```
  */
 export function computeBackoffDelay(
-	attempt: number,
-	config: Required<RetryConfig>,
-	retryAfterMs: number | undefined,
-	random: () => number = Math.random,
+  attempt: number,
+  config: Required<RetryConfig>,
+  retryAfterMs: number | undefined,
+  random: () => number = Math.random,
 ): number {
-	const exp = Math.min(config.maxDelayMs, config.initialDelayMs * 2 ** Math.max(0, attempt - 1))
-	let delay = Math.floor(random() * exp)
-	if (retryAfterMs != null) delay = Math.max(delay, retryAfterMs)
-	return Math.min(delay, config.maxDelayMs)
+  const exp = Math.min(config.maxDelayMs, config.initialDelayMs * 2 ** Math.max(0, attempt - 1));
+  let delay = Math.floor(random() * exp);
+  if (retryAfterMs != null) delay = Math.max(delay, retryAfterMs);
+  return Math.min(delay, config.maxDelayMs);
 }
 
 /**
@@ -338,29 +338,28 @@ export function computeBackoffDelay(
  * ```
  */
 export async function withRetry<T>(
-	fn: (attempt: number) => Promise<T>,
-	options: WithRetryOptions,
+  fn: (attempt: number) => Promise<T>,
+  options: WithRetryOptions,
 ): Promise<T> {
-	const { budget, config, signal, onRetry } = options
-	const random = options.random ?? Math.random
-	const sleep = options.sleep ?? abortableSleep
-	let attempt = 0
-	while (true) {
-		attempt++
-		try {
-			return await fn(attempt)
-		} catch (err) {
-			if (signal?.aborted) throw err
-			if (!config.isRetryable(err)) throw err
-			if (budget.remaining <= 0) throw err
-			const retryAfterMs =
-				err instanceof OpenRouterError ? err.retryAfterMs : undefined
-			const delayMs = computeBackoffDelay(attempt, config, retryAfterMs, random)
-			onRetry?.({ attempt, delayMs, error: err })
-			budget.remaining--
-			await sleep(delayMs, signal)
-		}
-	}
+  const { budget, config, signal, onRetry } = options;
+  const random = options.random ?? Math.random;
+  const sleep = options.sleep ?? abortableSleep;
+  let attempt = 0;
+  while (true) {
+    attempt++;
+    try {
+      return await fn(attempt);
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      if (!config.isRetryable(err)) throw err;
+      if (budget.remaining <= 0) throw err;
+      const retryAfterMs = err instanceof OpenRouterError ? err.retryAfterMs : undefined;
+      const delayMs = computeBackoffDelay(attempt, config, retryAfterMs, random);
+      onRetry?.({ attempt, delayMs, error: err });
+      budget.remaining--;
+      await sleep(delayMs, signal);
+    }
+  }
 }
 
 /**
@@ -372,22 +371,22 @@ export async function withRetry<T>(
  * succeed on a retry.
  */
 export class RetryableProviderError extends Error {
-	/** Discriminator (`Error.name`). */
-	readonly name = 'RetryableProviderError' as const
-	/** Provider-supplied error code (typically HTTP-style). */
-	readonly code?: number
-	/** Provider metadata, when available. */
-	readonly metadata?: Record<string, unknown>
+  /** Discriminator (`Error.name`). */
+  readonly name = "RetryableProviderError" as const;
+  /** Provider-supplied error code (typically HTTP-style). */
+  readonly code?: number;
+  /** Provider metadata, when available. */
+  readonly metadata?: Record<string, unknown>;
 
-	/**
-	 * @param params Constructor params.
-	 * @param params.message Human-readable message.
-	 * @param params.code Optional provider error code.
-	 * @param params.metadata Optional provider metadata.
-	 */
-	constructor(params: { message: string; code?: number; metadata?: Record<string, unknown> }) {
-		super(params.message)
-		this.code = params.code
-		this.metadata = params.metadata
-	}
+  /**
+   * @param params Constructor params.
+   * @param params.message Human-readable message.
+   * @param params.code Optional provider error code.
+   * @param params.metadata Optional provider metadata.
+   */
+  constructor(params: { message: string; code?: number; metadata?: Record<string, unknown> }) {
+    super(params.message);
+    this.code = params.code;
+    this.metadata = params.metadata;
+  }
 }

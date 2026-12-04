@@ -26,24 +26,24 @@
  * ```
  */
 export class StreamTruncatedError extends Error {
-	/** Discriminator (`Error.name`). */
-	readonly name = "StreamTruncatedError" as const;
-	/** OpenRouter generation id observed before truncation, if one was assigned. */
-	readonly generationId?: string;
-	/** Total `delta.content` length accumulated before the stream was cut. */
-	readonly partialContentLength: number;
+  /** Discriminator (`Error.name`). */
+  readonly name = "StreamTruncatedError" as const;
+  /** OpenRouter generation id observed before truncation, if one was assigned. */
+  readonly generationId?: string;
+  /** Total `delta.content` length accumulated before the stream was cut. */
+  readonly partialContentLength: number;
 
-	/**
-	 * @param params Constructor params.
-	 * @param params.message Human-readable message (becomes `Error.message`).
-	 * @param params.generationId Optional OpenRouter generation id observed before truncation.
-	 * @param params.partialContentLength Total `delta.content` characters emitted before the cut.
-	 */
-	constructor(params: { message: string; generationId?: string; partialContentLength: number }) {
-		super(params.message);
-		this.generationId = params.generationId;
-		this.partialContentLength = params.partialContentLength;
-	}
+  /**
+   * @param params Constructor params.
+   * @param params.message Human-readable message (becomes `Error.message`).
+   * @param params.generationId Optional OpenRouter generation id observed before truncation.
+   * @param params.partialContentLength Total `delta.content` characters emitted before the cut.
+   */
+  constructor(params: { message: string; generationId?: string; partialContentLength: number }) {
+    super(params.message);
+    this.generationId = params.generationId;
+    this.partialContentLength = params.partialContentLength;
+  }
 }
 
 /**
@@ -65,20 +65,20 @@ export class StreamTruncatedError extends Error {
  * ```
  */
 export class IdleTimeoutError extends Error {
-	/** Discriminator (`Error.name`). */
-	readonly name = "IdleTimeoutError" as const;
-	/** Configured idle window that elapsed without a chunk, in ms. */
-	readonly idleMs: number;
+  /** Discriminator (`Error.name`). */
+  readonly name = "IdleTimeoutError" as const;
+  /** Configured idle window that elapsed without a chunk, in ms. */
+  readonly idleMs: number;
 
-	/**
-	 * @param params Constructor params.
-	 * @param params.message Human-readable message (becomes `Error.message`).
-	 * @param params.idleMs The idle window that elapsed without a chunk.
-	 */
-	constructor(params: { message: string; idleMs: number }) {
-		super(params.message);
-		this.idleMs = params.idleMs;
-	}
+  /**
+   * @param params Constructor params.
+   * @param params.message Human-readable message (becomes `Error.message`).
+   * @param params.idleMs The idle window that elapsed without a chunk.
+   */
+  constructor(params: { message: string; idleMs: number }) {
+    super(params.message);
+    this.idleMs = params.idleMs;
+  }
 }
 
 /**
@@ -125,44 +125,44 @@ export class IdleTimeoutError extends Error {
  * ```
  */
 export class OpenRouterError extends Error {
-	/** HTTP status, or the provider's code when the error came in a 200 body or mid-stream. */
-	readonly code: number;
-	/**
-	 * Parsed JSON body of the error response, or `undefined` if the body was
-	 * not JSON. For an error in a 200 body it is the whole response; for a
-	 * mid-stream chat error, the partial response assembled so far.
-	 */
-	readonly body?: unknown;
-	/** Provider-specific extra detail, read from the error's `metadata`. */
-	readonly metadata?: Record<string, unknown>;
-	/**
-	 * Milliseconds to wait before retrying, parsed from the `Retry-After`
-	 * response header. Used by the retry helper as a lower bound on the next
-	 * backoff delay (re-capped at the configured `maxDelayMs`). `undefined`
-	 * when the header was absent or unparseable.
-	 */
-	readonly retryAfterMs?: number;
+  /** HTTP status, or the provider's code when the error came in a 200 body or mid-stream. */
+  readonly code: number;
+  /**
+   * Parsed JSON body of the error response, or `undefined` if the body was
+   * not JSON. For an error in a 200 body it is the whole response; for a
+   * mid-stream chat error, the partial response assembled so far.
+   */
+  readonly body?: unknown;
+  /** Provider-specific extra detail, read from the error's `metadata`. */
+  readonly metadata?: Record<string, unknown>;
+  /**
+   * Milliseconds to wait before retrying, parsed from the `Retry-After`
+   * response header. Used by the retry helper as a lower bound on the next
+   * backoff delay (re-capped at the configured `maxDelayMs`). `undefined`
+   * when the header was absent or unparseable.
+   */
+  readonly retryAfterMs?: number;
 
-	/**
-	 * @param params Constructor params.
-	 * @param params.code HTTP status code.
-	 * @param params.message Human-readable message (becomes `Error.message`).
-	 * @param params.body Optional parsed response body.
-	 * @param params.metadata Optional provider metadata.
-	 * @param params.retryAfterMs Optional parsed `Retry-After` header in milliseconds.
-	 */
-	constructor(params: {
-		code: number;
-		message: string;
-		body?: unknown;
-		metadata?: Record<string, unknown>;
-		retryAfterMs?: number;
-	}) {
-		super(params.message);
-		this.name = "OpenRouterError";
-		this.code = params.code;
-		this.body = params.body;
-		this.metadata = params.metadata;
-		this.retryAfterMs = params.retryAfterMs;
-	}
+  /**
+   * @param params Constructor params.
+   * @param params.code HTTP status code.
+   * @param params.message Human-readable message (becomes `Error.message`).
+   * @param params.body Optional parsed response body.
+   * @param params.metadata Optional provider metadata.
+   * @param params.retryAfterMs Optional parsed `Retry-After` header in milliseconds.
+   */
+  constructor(params: {
+    code: number;
+    message: string;
+    body?: unknown;
+    metadata?: Record<string, unknown>;
+    retryAfterMs?: number;
+  }) {
+    super(params.message);
+    this.name = "OpenRouterError";
+    this.code = params.code;
+    this.body = params.body;
+    this.metadata = params.metadata;
+    this.retryAfterMs = params.retryAfterMs;
+  }
 }

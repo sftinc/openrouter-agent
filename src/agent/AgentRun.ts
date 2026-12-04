@@ -105,9 +105,7 @@ export class AgentRun implements PromiseLike<Result>, AsyncIterable<AgentEvent> 
         if (this.resultValue !== undefined) {
           this.resolveResult(this.resultValue);
         } else {
-          this.rejectResult(
-            new Error("run finished without agent:end event")
-          );
+          this.rejectResult(new Error("run finished without agent:end event"));
         }
         const r = this.resolveNext;
         this.resolveNext = null;
@@ -144,7 +142,7 @@ export class AgentRun implements PromiseLike<Result>, AsyncIterable<AgentEvent> 
    */
   then<TResult1 = Result, TResult2 = never>(
     onfulfilled?: ((value: Result) => TResult1 | PromiseLike<TResult1>) | null,
-    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
   ): PromiseLike<TResult1 | TResult2> {
     return this.resultPromise.then(onfulfilled, onrejected);
   }

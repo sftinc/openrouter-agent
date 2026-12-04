@@ -10,10 +10,7 @@ async function* iter(events: AgentEvent[]): AsyncIterable<AgentEvent> {
   for (const e of events) yield e;
 }
 
-async function* throwingIter(
-  events: AgentEvent[],
-  err: unknown,
-): AsyncIterable<AgentEvent> {
+async function* throwingIter(events: AgentEvent[], err: unknown): AsyncIterable<AgentEvent> {
   for (const e of events) yield e;
   throw err;
 }
@@ -38,10 +35,12 @@ describe("serializeEvent", () => {
 });
 
 describe("serializeEventsAsNDJSON", () => {
-  test("a source throw sends \"internal error\" and logs the real error", async () => {
+  test('a source throw sends "internal error" and logs the real error', async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const boom = new Error("connect ECONNREFUSED 10.0.0.5");
-    async function* source(): AsyncIterable<AgentEvent> { throw boom; }
+    async function* source(): AsyncIterable<AgentEvent> {
+      throw boom;
+    }
     const lines: string[] = [];
     for await (const l of serializeEventsAsNDJSON(source())) lines.push(l);
     expect(JSON.parse(lines.at(-1)!).error.message).toBe("internal error");
@@ -63,12 +62,8 @@ describe("serializeEventsAsNDJSON", () => {
 
   test("yields a synthetic error line if the source throws", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const events: AgentEvent[] = [
-      { type: "message:delta", runId: "r1", content: "a" },
-    ];
-    const lines = await collect(
-      serializeEventsAsNDJSON(throwingIter(events, new Error("boom"))),
-    );
+    const events: AgentEvent[] = [{ type: "message:delta", runId: "r1", content: "a" }];
+    const lines = await collect(serializeEventsAsNDJSON(throwingIter(events, new Error("boom"))));
     expect(lines.length).toBe(2);
     const last = JSON.parse(lines[1]!);
     expect(last).toEqual({
@@ -79,11 +74,9 @@ describe("serializeEventsAsNDJSON", () => {
     err.mockRestore();
   });
 
-  test("sends \"internal error\" when the thrown value is not an Error", async () => {
+  test('sends "internal error" when the thrown value is not an Error', async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const lines = await collect(
-      serializeEventsAsNDJSON(throwingIter([], "non-error")),
-    );
+    const lines = await collect(serializeEventsAsNDJSON(throwingIter([], "non-error")));
     expect(lines.length).toBe(1);
     expect(JSON.parse(lines[0]!)).toEqual({
       type: "error",
@@ -119,9 +112,7 @@ function streamFromChunks(chunks: string[]): ReadableStream<Uint8Array> {
   });
 }
 
-async function collectEvents(
-  source: AsyncIterable<AgentEvent>,
-): Promise<AgentEvent[]> {
+async function collectEvents(source: AsyncIterable<AgentEvent>): Promise<AgentEvent[]> {
   const out: AgentEvent[] = [];
   for await (const e of source) out.push(e);
   return out;
@@ -138,12 +129,8 @@ describe("readEventStream", () => {
   });
 
   test("skips empty and whitespace-only lines", async () => {
-    const events: AgentEvent[] = [
-      { type: "message:delta", runId: "r1", content: "a" },
-    ];
-    const body = streamFromString(
-      "\n   \n" + JSON.stringify(events[0]) + "\n\n",
-    );
+    const events: AgentEvent[] = [{ type: "message:delta", runId: "r1", content: "a" }];
+    const body = streamFromString("\n   \n" + JSON.stringify(events[0]) + "\n\n");
     expect(await collectEvents(readEventStream(body))).toEqual(events);
   });
 
@@ -182,7 +169,11 @@ describe("readEventStream", () => {
     const all = new TextEncoder().encode(serializeEvent(ev) + "\n");
     const cut = all.indexOf(0xc3) + 1; // between the two bytes of "é"
     const body = new ReadableStream<Uint8Array>({
-      start(c) { c.enqueue(all.slice(0, cut)); c.enqueue(all.slice(cut)); c.close(); },
+      start(c) {
+        c.enqueue(all.slice(0, cut));
+        c.enqueue(all.slice(cut));
+        c.close();
+      },
     });
     expect(await collectEvents(readEventStream(body))).toEqual([ev]);
   });

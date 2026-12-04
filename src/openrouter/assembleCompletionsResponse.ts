@@ -26,23 +26,24 @@ const dropNull = (d: object) => Object.fromEntries(Object.entries(d).filter(([, 
  * appended whole, as a shallow copy.
  */
 function mergeReasoningDetail(list: ReasoningDetail[], d: ReasoningDetail): void {
-	if (typeof d.index !== "number" || !MERGED.has(d.type)) {
-		list.push({ ...d });
-		return;
-	}
-	const hit = list.find((e) => e.type === d.type && e.index === d.index) as Record<string, unknown> | undefined;
-	if (!hit) {
-		list.push(dropNull(d) as ReasoningDetail);
-		return;
-	}
-	for (const k of ["text", "summary", "data"]) {
-		const v = (d as Record<string, unknown>)[k];
-		if (typeof v === "string") hit[k] = ((hit[k] as string | undefined) ?? "") + v;
-	}
-	for (const k of ["signature", "id", "format"]) {
-		const v = (d as Record<string, unknown>)[k];
-		if (v != null) hit[k] = v;
-	}
+  if (typeof d.index !== "number" || !MERGED.has(d.type)) {
+    list.push({ ...d });
+    return;
+  }
+  const hit = list.find((e) => e.type === d.type && e.index === d.index) as
+    Record<string, unknown> | undefined;
+  if (!hit) {
+    list.push(dropNull(d) as ReasoningDetail);
+    return;
+  }
+  for (const k of ["text", "summary", "data"]) {
+    const v = (d as Record<string, unknown>)[k];
+    if (typeof v === "string") hit[k] = ((hit[k] as string | undefined) ?? "") + v;
+  }
+  for (const k of ["signature", "id", "format"]) {
+    const v = (d as Record<string, unknown>)[k];
+    if (v != null) hit[k] = v;
+  }
 }
 
 /**
@@ -97,118 +98,119 @@ function mergeReasoningDetail(list: ReasoningDetail[], d: ReasoningDetail): void
  * @see `ChatNamespace.complete`, which drains a stream and calls this, and {@link completionsResponseError}, which turns the result's error into an `OpenRouterError`.
  */
 export function assembleCompletionsResponse(chunks: CompletionChunk[]): CompletionsResponse {
-	type ToolAcc = { id?: string; type?: "function"; name?: string; arguments: string };
-	type ChoiceAcc = {
-		content: string;
-		role: string;
-		toolCalls: Map<number, ToolAcc>;
-		reasoning: string;
-		refusal: string;
-		reasoningDetails: ReasoningDetail[];
-		annotations: Annotation[];
-		finish_reason: string | null;
-		native_finish_reason: string | null;
-		error?: ErrorResponse;
-	};
-	const choices = new Map<number, ChoiceAcc>();
-	let id = "";
-	let model = "";
-	let created = 0;
-	let usage: CompletionsResponse["usage"];
-	let provider: string | undefined;
-	let systemFingerprint: string | undefined;
-	let topLevelError: ErrorResponse | undefined;
+  type ToolAcc = { id?: string; type?: "function"; name?: string; arguments: string };
+  type ChoiceAcc = {
+    content: string;
+    role: string;
+    toolCalls: Map<number, ToolAcc>;
+    reasoning: string;
+    refusal: string;
+    reasoningDetails: ReasoningDetail[];
+    annotations: Annotation[];
+    finish_reason: string | null;
+    native_finish_reason: string | null;
+    error?: ErrorResponse;
+  };
+  const choices = new Map<number, ChoiceAcc>();
+  let id = "";
+  let model = "";
+  let created = 0;
+  let usage: CompletionsResponse["usage"];
+  let provider: string | undefined;
+  let systemFingerprint: string | undefined;
+  let topLevelError: ErrorResponse | undefined;
 
-	for (const chunk of chunks) {
-		if (!id && chunk.id) id = chunk.id;
-		if (!model && chunk.model) model = chunk.model;
-		if (!created && chunk.created) created = chunk.created;
-		if (chunk.usage) usage = chunk.usage;
-		if (chunk.provider) provider = chunk.provider;
-		if (chunk.system_fingerprint) systemFingerprint = chunk.system_fingerprint;
-		if (chunk.error) topLevelError = chunk.error;
-		const cs = chunk.choices ?? [];
-		for (let i = 0; i < cs.length; i++) {
-			const sc = cs[i]!;
-			const idx = sc.index ?? i;
-			let acc = choices.get(idx);
-			if (!acc) {
-				acc = {
-					content: "",
-					role: "assistant",
-					toolCalls: new Map(),
-					reasoning: "",
-					refusal: "",
-					reasoningDetails: [],
-					annotations: [],
-					finish_reason: null,
-					native_finish_reason: null,
-				};
-				choices.set(idx, acc);
-			}
-			const delta = sc.delta;
-			if (typeof delta?.content === "string") acc.content += delta.content;
-			if (delta?.role) acc.role = delta.role;
-			if (typeof delta?.reasoning === "string") acc.reasoning += delta.reasoning;
-			if (typeof delta?.refusal === "string") acc.refusal += delta.refusal;
-			for (const d of delta?.reasoning_details ?? []) mergeReasoningDetail(acc.reasoningDetails, d);
-			if (Array.isArray(delta?.annotations)) acc.annotations.push(...delta.annotations);
-			for (const td of delta?.tool_calls ?? []) {
-				let tc = acc.toolCalls.get(td.index);
-				if (!tc) {
-					tc = { id: td.id, type: td.type, name: td.function?.name, arguments: "" };
-					acc.toolCalls.set(td.index, tc);
-				} else {
-					if (!tc.id && td.id) tc.id = td.id;
-					if (!tc.type && td.type) tc.type = td.type;
-					if (!tc.name && td.function?.name) tc.name = td.function.name;
-				}
-				if (typeof td.function?.arguments === "string") tc.arguments += td.function.arguments;
-			}
-			if (sc.finish_reason !== null && sc.finish_reason !== undefined) acc.finish_reason = sc.finish_reason;
-			if (sc.native_finish_reason !== null && sc.native_finish_reason !== undefined)
-				acc.native_finish_reason = sc.native_finish_reason;
-			if (sc.error) acc.error = sc.error;
-		}
-	}
+  for (const chunk of chunks) {
+    if (!id && chunk.id) id = chunk.id;
+    if (!model && chunk.model) model = chunk.model;
+    if (!created && chunk.created) created = chunk.created;
+    if (chunk.usage) usage = chunk.usage;
+    if (chunk.provider) provider = chunk.provider;
+    if (chunk.system_fingerprint) systemFingerprint = chunk.system_fingerprint;
+    if (chunk.error) topLevelError = chunk.error;
+    const cs = chunk.choices ?? [];
+    for (let i = 0; i < cs.length; i++) {
+      const sc = cs[i]!;
+      const idx = sc.index ?? i;
+      let acc = choices.get(idx);
+      if (!acc) {
+        acc = {
+          content: "",
+          role: "assistant",
+          toolCalls: new Map(),
+          reasoning: "",
+          refusal: "",
+          reasoningDetails: [],
+          annotations: [],
+          finish_reason: null,
+          native_finish_reason: null,
+        };
+        choices.set(idx, acc);
+      }
+      const delta = sc.delta;
+      if (typeof delta?.content === "string") acc.content += delta.content;
+      if (delta?.role) acc.role = delta.role;
+      if (typeof delta?.reasoning === "string") acc.reasoning += delta.reasoning;
+      if (typeof delta?.refusal === "string") acc.refusal += delta.refusal;
+      for (const d of delta?.reasoning_details ?? []) mergeReasoningDetail(acc.reasoningDetails, d);
+      if (Array.isArray(delta?.annotations)) acc.annotations.push(...delta.annotations);
+      for (const td of delta?.tool_calls ?? []) {
+        let tc = acc.toolCalls.get(td.index);
+        if (!tc) {
+          tc = { id: td.id, type: td.type, name: td.function?.name, arguments: "" };
+          acc.toolCalls.set(td.index, tc);
+        } else {
+          if (!tc.id && td.id) tc.id = td.id;
+          if (!tc.type && td.type) tc.type = td.type;
+          if (!tc.name && td.function?.name) tc.name = td.function.name;
+        }
+        if (typeof td.function?.arguments === "string") tc.arguments += td.function.arguments;
+      }
+      if (sc.finish_reason !== null && sc.finish_reason !== undefined)
+        acc.finish_reason = sc.finish_reason;
+      if (sc.native_finish_reason !== null && sc.native_finish_reason !== undefined)
+        acc.native_finish_reason = sc.native_finish_reason;
+      if (sc.error) acc.error = sc.error;
+    }
+  }
 
-	const sortedIndexes = [...choices.keys()].sort((a, b) => a - b);
-	return {
-		id,
-		object: "chat.completion",
-		created,
-		model,
-		choices: sortedIndexes.map((idx) => {
-			const acc = choices.get(idx)!;
-			const toolCalls = [...acc.toolCalls.entries()]
-				.sort(([a], [b]) => a - b)
-				.map(([, tc]) => ({
-					id: tc.id ?? "",
-					type: (tc.type ?? "function") as "function",
-					function: { name: tc.name ?? "", arguments: tc.arguments },
-				}));
-			return {
-				finish_reason: acc.finish_reason,
-				native_finish_reason: acc.native_finish_reason,
-				message: {
-					role: acc.role,
-					content: acc.content.length > 0 ? acc.content : null,
-					...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
-					...(acc.reasoning.length > 0 ? { reasoning: acc.reasoning } : {}),
-					...(acc.reasoningDetails.length > 0 ? { reasoning_details: acc.reasoningDetails } : {}),
-					...(acc.refusal.length > 0 ? { refusal: acc.refusal } : {}),
-					...(acc.annotations.length > 0 ? { annotations: acc.annotations } : {}),
-				},
-				...(acc.error
-					? { error: acc.error }
-					: acc.finish_reason === "error"
-						? { error: { code: 502, message: "Unknown error from provider" } }
-						: {}),
-			};
-		}),
-		...(usage ? { usage } : {}),
-		...(provider ? { provider } : {}),
-		...(systemFingerprint ? { system_fingerprint: systemFingerprint } : {}),
-		...(topLevelError ? { error: topLevelError } : {}),
-	};
+  const sortedIndexes = [...choices.keys()].sort((a, b) => a - b);
+  return {
+    id,
+    object: "chat.completion",
+    created,
+    model,
+    choices: sortedIndexes.map((idx) => {
+      const acc = choices.get(idx)!;
+      const toolCalls = [...acc.toolCalls.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([, tc]) => ({
+          id: tc.id ?? "",
+          type: (tc.type ?? "function") as "function",
+          function: { name: tc.name ?? "", arguments: tc.arguments },
+        }));
+      return {
+        finish_reason: acc.finish_reason,
+        native_finish_reason: acc.native_finish_reason,
+        message: {
+          role: acc.role,
+          content: acc.content.length > 0 ? acc.content : null,
+          ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+          ...(acc.reasoning.length > 0 ? { reasoning: acc.reasoning } : {}),
+          ...(acc.reasoningDetails.length > 0 ? { reasoning_details: acc.reasoningDetails } : {}),
+          ...(acc.refusal.length > 0 ? { refusal: acc.refusal } : {}),
+          ...(acc.annotations.length > 0 ? { annotations: acc.annotations } : {}),
+        },
+        ...(acc.error
+          ? { error: acc.error }
+          : acc.finish_reason === "error"
+            ? { error: { code: 502, message: "Unknown error from provider" } }
+            : {}),
+      };
+    }),
+    ...(usage ? { usage } : {}),
+    ...(provider ? { provider } : {}),
+    ...(systemFingerprint ? { system_fingerprint: systemFingerprint } : {}),
+    ...(topLevelError ? { error: topLevelError } : {}),
+  };
 }

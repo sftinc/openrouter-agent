@@ -27,9 +27,7 @@ import type { AgentEvent } from "../agent/index.js";
  * }
  * ```
  */
-export async function* streamText(
-  source: AsyncIterable<AgentEvent>,
-): AsyncIterable<string> {
+export async function* streamText(source: AsyncIterable<AgentEvent>): AsyncIterable<string> {
   let sawDelta = false;
   let pendingFinal: string | undefined;
   for await (const event of source) {

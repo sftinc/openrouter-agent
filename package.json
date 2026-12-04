@@ -1,64 +1,75 @@
 {
-	"name": "@sftinc/openrouter-agent",
-	"version": "2.0.0",
-	"description": "Agent loop wrapper for OpenRouter",
-	"keywords": ["openrouter", "agent", "llm", "ai", "tool-calling", "typescript", "streaming"],
-	"author": "See Fusion Technologies, Inc.",
-	"license": "MIT",
-	"repository": {
-		"type": "git",
-		"url": "git+https://github.com/sftinc/openrouter-agent.git"
-	},
-	"homepage": "https://github.com/sftinc/openrouter-agent#readme",
-	"bugs": {
-		"url": "https://github.com/sftinc/openrouter-agent/issues"
-	},
-	"type": "module",
-	"main": "dist/index.js",
-	"types": "dist/index.d.ts",
-	"exports": {
-		".": {
-			"types": "./dist/index.d.ts",
-			"import": "./dist/index.js",
-			"default": "./dist/index.js"
-		},
-		"./package.json": "./package.json"
-	},
-	"files": [
-		"dist",
-		"docs/api",
-		"examples",
-		"CHANGELOG.md",
-		"!**/CLAUDE.md"
-	],
-	"scripts": {
-		"build": "rm -rf dist && tsc",
-		"test": "vitest run",
-		"test:watch": "vitest",
-		"typecheck": "tsc --noEmit && tsc -p tests && tsc -p examples && node scripts/check-doc-snippets.mjs",
-		"demo:quickstart": "npm run build && tsx --env-file=.env examples/quickstart/server.ts",
-		"demo:sub-agent": "npm run build && tsx --env-file=.env examples/sub-agent/server.ts",
-		"demo:direct-client": "npm run build && tsx --env-file=.env examples/direct-client/server.ts",
-		"demo:stream-client": "npm run build && tsx --env-file=.env examples/stream-client/server.ts",
-		"demo:scoped-sessions": "npm run build && tsx --env-file=.env examples/scoped-sessions/server.ts",
-		"demo:full-demo": "npm run build && tsx --watch --env-file=.env examples/full-demo/server.ts",
-		"release": "commit-and-tag-version",
-		"release:minor": "commit-and-tag-version --release-as minor",
-		"release:patch": "commit-and-tag-version --release-as patch",
-		"prepack": "npm run build"
-	},
-	"peerDependencies": {
-		"zod": "^4.6.6"
-	},
-	"devDependencies": {
-		"@types/node": "^22.20.7",
-		"commit-and-tag-version": "^13.5.0",
-		"tsx": "^4.7.0",
-		"typescript": "^7.0.2",
-		"vitest": "^5.1.2",
-		"zod": "^4.6.6"
-	},
-	"engines": {
-		"node": ">=22"
-	}
+  "name": "@sftinc/openrouter-agent",
+  "version": "2.0.0",
+  "description": "Agent loop wrapper for OpenRouter",
+  "keywords": [
+    "openrouter",
+    "agent",
+    "llm",
+    "ai",
+    "tool-calling",
+    "typescript",
+    "streaming"
+  ],
+  "author": "See Fusion Technologies, Inc.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sftinc/openrouter-agent.git"
+  },
+  "homepage": "https://github.com/sftinc/openrouter-agent#readme",
+  "bugs": {
+    "url": "https://github.com/sftinc/openrouter-agent/issues"
+  },
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "docs/api",
+    "examples",
+    "CHANGELOG.md",
+    "!**/CLAUDE.md"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit && tsc -p tests && tsc -p examples && node scripts/check-doc-snippets.mjs",
+    "demo:quickstart": "npm run build && tsx --env-file=.env examples/quickstart/server.ts",
+    "demo:sub-agent": "npm run build && tsx --env-file=.env examples/sub-agent/server.ts",
+    "demo:direct-client": "npm run build && tsx --env-file=.env examples/direct-client/server.ts",
+    "demo:stream-client": "npm run build && tsx --env-file=.env examples/stream-client/server.ts",
+    "demo:scoped-sessions": "npm run build && tsx --env-file=.env examples/scoped-sessions/server.ts",
+    "demo:full-demo": "npm run build && tsx --watch --env-file=.env examples/full-demo/server.ts",
+    "release": "commit-and-tag-version",
+    "release:minor": "commit-and-tag-version --release-as minor",
+    "release:patch": "commit-and-tag-version --release-as patch",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "commit-and-tag-version": "^13.5.0",
+    "prettier": "^3.10.2",
+    "tsx": "^4.7.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.6"
+  },
+  "engines": {
+    "node": ">=22"
+  }
 }

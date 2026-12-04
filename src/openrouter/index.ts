@@ -6,18 +6,18 @@
  */
 
 export type {
-	CacheControl,
-	LLMConfig,
-	OpenRouterTool,
-	FunctionTool,
-	ServerTool,
-	CompletionsRequest,
-	CompletionsResponse,
-	NonStreamingChoice,
-	StreamingChoice,
-	CompletionChunk,
-	ToolCallDelta,
-	ErrorResponse,
+  CacheControl,
+  LLMConfig,
+  OpenRouterTool,
+  FunctionTool,
+  ServerTool,
+  CompletionsRequest,
+  CompletionsResponse,
+  NonStreamingChoice,
+  StreamingChoice,
+  CompletionChunk,
+  ToolCallDelta,
+  ErrorResponse,
 } from "./types.js";
 export type { Annotation, UrlCitationAnnotation } from "../types/index.js";
 
@@ -27,9 +27,9 @@ export type { EmbedRequest, EmbedResponse, EmbeddingsDefaults } from "./embeddin
 export type { RequestOptions } from "./transport.js";
 
 export type {
-	TranscriptionRequest,
-	TranscriptionResponse,
-	TranscriptionsDefaults,
+  TranscriptionRequest,
+  TranscriptionResponse,
+  TranscriptionsDefaults,
 } from "./audio/index.js";
 
 export { setOpenRouterClient, getOpenRouterClient } from "./default.js";
@@ -38,10 +38,10 @@ export { assembleCompletionsResponse } from "./assembleCompletionsResponse.js";
 export { completionsResponseError } from "./completionsResponseError.js";
 export { OpenRouterError, StreamTruncatedError, IdleTimeoutError } from "./errors.js";
 export {
-	defaultIsRetryable,
-	RetryableProviderError,
-	withRetry,
-	createRetryBudget,
-	resolveRetryConfig,
+  defaultIsRetryable,
+  RetryableProviderError,
+  withRetry,
+  createRetryBudget,
+  resolveRetryConfig,
 } from "./retry.js";
 export type { RetryConfig, RetryBudget } from "./retry.js";

@@ -12,35 +12,35 @@
  * Env vars:
  *   OPENROUTER_API_KEY (required) — OpenRouter API key.
  */
-import { z } from 'zod'
-import { setOpenRouterClient, Tool, Agent } from '@sftinc/openrouter-agent'
+import { z } from "zod";
+import { setOpenRouterClient, Tool, Agent } from "@sftinc/openrouter-agent";
 
 setOpenRouterClient({
-	referer: 'https://github.com/sftinc/openrouter-agent',
-	title: 'openrouter-agent: quickstart',
-	chat: {
-		max_completion_tokens: 1000,
-		temperature: 0.3,
-		reasoning: { effort: 'none' },
-	},
-})
+  referer: "https://github.com/sftinc/openrouter-agent",
+  title: "openrouter-agent: quickstart",
+  chat: {
+    max_completion_tokens: 1000,
+    temperature: 0.3,
+    reasoning: { effort: "none" },
+  },
+});
 
 const calculator = new Tool<{ expression: string }>({
-	name: 'calculator',
-	description: 'Evaluate a basic arithmetic expression.',
-	inputSchema: z.object({ expression: z.string() }),
-	execute: async ({ expression }) => String(Function(`"use strict"; return (${expression});`)()),
-})
+  name: "calculator",
+  description: "Evaluate a basic arithmetic expression.",
+  inputSchema: z.object({ expression: z.string() }),
+  execute: async ({ expression }) => String(Function(`"use strict"; return (${expression});`)()),
+});
 
 const agent = new Agent({
-	name: 'demo-assistant',
-	description: 'A helpful assistant with a calculator.',
-	systemPrompt: 'You are concise and helpful.',
-	tools: [calculator],
-})
+  name: "demo-assistant",
+  description: "A helpful assistant with a calculator.",
+  systemPrompt: "You are concise and helpful.",
+  tools: [calculator],
+});
 
-const result = await agent.run('What is 347 * 29?')
+const result = await agent.run("What is 347 * 29?");
 
-console.log('[content]', result.content) // assistant's final content
-console.log('\n[stopReason]', result.stopReason) // "done" | "max_turns" | "length" | "content_filter" | "error" | "aborted"
-console.log('\n[Usage]', result.usage) // token + cost totals across the whole run
+console.log("[content]", result.content); // assistant's final content
+console.log("\n[stopReason]", result.stopReason); // "done" | "max_turns" | "length" | "content_filter" | "error" | "aborted"
+console.log("\n[Usage]", result.usage); // token + cost totals across the whole run

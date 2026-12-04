@@ -57,7 +57,7 @@ let projectClient: OpenRouterClient | undefined;
  * ```
  */
 export function setOpenRouterClient(
-  clientOrOptions: OpenRouterClient | OpenRouterClientOptions
+  clientOrOptions: OpenRouterClient | OpenRouterClientOptions,
 ): OpenRouterClient {
   projectClient =
     clientOrOptions instanceof OpenRouterClient

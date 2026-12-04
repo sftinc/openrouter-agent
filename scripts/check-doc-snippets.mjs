@@ -10,7 +10,8 @@ mkdirSync(out, { recursive: true });
 
 const pages = [["README", "README.md"]];
 for (const f of readdirSync("docs/api").sort()) {
-  if (f.endsWith(".md") && f !== "CLAUDE.md") pages.push([`api-${f.slice(0, -3)}`, `docs/api/${f}`]);
+  if (f.endsWith(".md") && f !== "CLAUDE.md")
+    pages.push([`api-${f.slice(0, -3)}`, `docs/api/${f}`]);
 }
 
 let total = 0;
@@ -19,7 +20,9 @@ for (const [name, file] of pages) {
   const text = readFileSync(file, "utf8");
   for (const m of text.matchAll(/^```(?:ts|typescript)\r?\n([\s\S]*?)^```/gm)) {
     total++;
-    const sources = [...m[1].matchAll(/^\s*import\b[^;]*?from\s*["']([^"']+)["']/gm)].map((s) => s[1]);
+    const sources = [...m[1].matchAll(/^\s*import\b[^;]*?from\s*["']([^"']+)["']/gm)].map(
+      (s) => s[1],
+    );
     const allowed = (s) => s === "@sftinc/openrouter-agent" || s === "zod" || s.startsWith("node:");
     if (!sources.includes("@sftinc/openrouter-agent") || !sources.every(allowed)) continue;
     const line = text.slice(0, m.index).split("\n").length;
@@ -34,7 +37,11 @@ writeFileSync(
   `${out}/tsconfig.json`,
   JSON.stringify({
     extends: "../../tsconfig.json",
-    compilerOptions: { noEmit: true, rootDir: "../..", paths: { "@sftinc/openrouter-agent": ["../../src/index.ts"] } },
+    compilerOptions: {
+      noEmit: true,
+      rootDir: "../..",
+      paths: { "@sftinc/openrouter-agent": ["../../src/index.ts"] },
+    },
     include: ["*.ts", "../../src/**/*.ts"],
   }),
 );

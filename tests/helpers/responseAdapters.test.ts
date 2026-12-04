@@ -1,6 +1,9 @@
 import { describe, test, expect } from "vitest";
 import type { AgentEvent } from "../../src/agent/events.js";
-import { pipeEventsToNodeResponse, eventsToWebResponse } from "../../src/helpers/responseAdapters.js";
+import {
+  pipeEventsToNodeResponse,
+  eventsToWebResponse,
+} from "../../src/helpers/responseAdapters.js";
 import { readEventStream } from "../../src/helpers/ndjson.js";
 
 async function* iter(events: AgentEvent[]): AsyncIterable<AgentEvent> {
@@ -78,7 +81,9 @@ describe("pipeEventsToNodeResponse", () => {
     let resolveLong: (() => void) | undefined;
     async function* slow(): AsyncIterable<AgentEvent> {
       yield { type: "message:delta", runId: "r1", content: "a" };
-      await new Promise<void>((r) => { resolveLong = r; });
+      await new Promise<void>((r) => {
+        resolveLong = r;
+      });
       yield { type: "message:delta", runId: "r1", content: "b" };
     }
 
@@ -108,7 +113,10 @@ describe("pipeEventsToNodeResponse — Gap 1 (error listener)", () => {
     let errorListener: ((err: Error) => void) | undefined;
     const res = {
       writeHead: () => {},
-      write: (chunk: string) => { writes.push(chunk); return true; },
+      write: (chunk: string) => {
+        writes.push(chunk);
+        return true;
+      },
       end: () => {},
       writableEnded: false,
       on: (ev: string, listener: (...args: unknown[]) => void) => {
@@ -124,7 +132,22 @@ describe("pipeEventsToNodeResponse — Gap 1 (error listener)", () => {
       yield { type: "agent:start", runId: "r1", agentName: "t", startedAt: 0 };
       await new Promise((r) => setTimeout(r, 10));
       if (ctrl.signal.aborted) return;
-      yield { type: "agent:end", runId: "r1", result: { runId: "r1", content: "", messages: [], stopReason: "done", usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }, usageLog: [], generationIds: [] }, startedAt: 0, endedAt: 1, elapsedMs: 1 };
+      yield {
+        type: "agent:end",
+        runId: "r1",
+        result: {
+          runId: "r1",
+          content: "",
+          messages: [],
+          stopReason: "done",
+          usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+          usageLog: [],
+          generationIds: [],
+        },
+        startedAt: 0,
+        endedAt: 1,
+        elapsedMs: 1,
+      };
     })();
 
     const promise = pipeEventsToNodeResponse(events as never, res as never, { abort: ctrl });
