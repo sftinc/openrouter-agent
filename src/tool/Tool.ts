@@ -59,18 +59,6 @@ export interface ToolDisplayHooks<Args> {
    */
   start?: (args: Args) => Partial<EventDisplay>;
   /**
-   * Never called by the loop; removed in 2.0.0. Progress signals come from
-   * `deps.emit`, which emits a `tool:progress` event with no display.
-   *
-   * @deprecated Never called; removed in 2.0.0.
-   *
-   * @param args The validated input arguments for the call.
-   * @param meta Unused; the loop never invokes this hook.
-   * @param meta.elapsedMs Unused.
-   * @returns A partial display fragment, never produced by the loop.
-   */
-  progress?: (args: Args, meta: { elapsedMs: number }) => Partial<EventDisplay>;
-  /**
    * Hook invoked after `execute()` resolves successfully. Receives the args,
    * the normalized `content` of the result, and any tool-supplied `metadata`.
    *
