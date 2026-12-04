@@ -80,6 +80,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * **tool:** describe tool arguments from the schema's input side ([f578748](https://github.com/sftinc/openrouter-agent/commit/f578748dc569c4a995725c050e467f53e7a1d830))
 * **tool:** give display hooks the validated arguments ([9d0cfda](https://github.com/sftinc/openrouter-agent/commit/9d0cfda977039619c17e62223ac579a3778e2f0a))
 
+
+### Behaviour changes
+
+* `Result.content` is `""` when the run produced no text; it no longer returns an earlier run's answer from the session.
+* A session store `get` or `set` that throws ends the run with `stopReason: "error"` and `agent:end` instead of rejecting it. A failed `get` skips every turn.
+* A tool whose zod schema has no JSON Schema form ends the run with `stopReason: "error"` instead of rejecting it.
+* A turn that ends on `length` or `content_filter` is saved without its tool calls. A turn that ends on `stop` with tool calls runs them.
+* Tool arguments that aren't valid JSON are a tool error and the tool doesn't run. An empty arguments string still means `{}`.
+* A tool result that can't be serialized is a tool error. A tool that returns nothing sends `"null"`.
+* Tool display hooks get the validated arguments. When validation fails, no hook is called.
+* A sub-agent with a custom `inputSchema` gets its arguments as a JSON string.
+* A tool call without an id gets one generated `call_…` id, used by the messages and the events alike.
+* An abort ends a tool batch at once: the running call and every skipped call get `"Error: cancelled"`. A running sub-agent is awaited. An abort during the last allowed turn ends as `aborted`, not `max_turns`.
+* Mid-stream provider errors report the provider's code and message, and are not retried when the code can't succeed (400, 401, 402, 403, …). `deps.complete` rejects with `OpenRouterError` on a mid-stream error.
+* `chat.complete()` resolves with `error` or `choices[].error` set when a provider error ends the stream, instead of throwing `StreamTruncatedError`. A bare `finish_reason: "error"` gets code 502.
+* `embeddings.create` and `audio.transcriptions.create` reject with `OpenRouterError` when a 200 response carries an error.
+* HTTP 524 and 529 are retried.
+* `idleTimeoutMs` set on an agent, a run or a per-call retry config takes effect. In agent runs, HTTP retries use the client's delays, idle timeout and `isRetryable` when the agent and run set none.
+* A request field set to `undefined` no longer removes the default.
+* Error responses are logged only under `OPENROUTER_DEBUG`.
+* Two agents that share one session store instance share the session lock.
+* `InMemorySessionStore` with `ttlMs` frees expired sessions on every write.
+* When the event source throws, the NDJSON error line says `"internal error"`; the real error goes to `console.error`.
+* `readEventStream` cancels the body when the consumer stops early.
+* The `retry` display hook is called.
+* `ToolDisplayHooks.progress` is deprecated (removed in 2.0.0).
+
 ## [1.6.1](https://github.com/sftinc/openrouter-agent/compare/v1.6.0...v1.6.1) (2026-12-03)
 
 
@@ -106,9 +133,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-* **session:** rename Scoped* classes to ClientScoped* ([f157265](https://github.com/sftinc/openrouter-agent/commit/f157265323b9474230d261d4b65c28dc95109c3f))
+* **session:** rename Scoped* classes to ClientScoped* (docs and example only) ([f157265](https://github.com/sftinc/openrouter-agent/commit/f157265323b9474230d261d4b65c28dc95109c3f))
 
 ## [1.4.0](https://github.com/sftinc/openrouter-agent/compare/v1.3.1...v1.4.0) (2026-05-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* `client.complete`, `client.completeStream` and `client.embed` are now `client.chat.complete`, `client.chat.completeStream` and `client.embeddings.create`.
+* Top-level client options (`model`, `embedModel`, `temperature`, …) moved under `chat` and `embeddings`.
+* `DEFAULT_MODEL` is no longer exported.
+* `ToolDeps.transcribe` is required.
+* `UsageLogEntry.model` is now `embeddingModel`.
+
+See the [migration table](./docs/api/openrouter.md#migration-from-flat-client-to-namespaced-client).
 
 
 ### Added
@@ -214,13 +252,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.1.1](https://github.com/sftinc/openrouter-agent/compare/v1.1.0...v1.1.1) (2026-04-30)
 
 
+### ⚠ BREAKING CHANGES
+
+* `Result.text` is now `Result.content`.
+* `message:delta.text` is now `message:delta.content`.
+* `tool:end.output` is now `tool:end.content`.
+
+
 ### Changed
 
 * rename message:delta.text to message:delta.content ([a378be9](https://github.com/sftinc/openrouter-agent/commit/a378be90b2cf60f596261261dbef1a4d7e9c5572))
 * rename Result.text to Result.content ([e167c51](https://github.com/sftinc/openrouter-agent/commit/e167c5126386d3def02155ab39bf9eab8480fb8e))
 * rename tool:end.output to tool:end.content ([db613da](https://github.com/sftinc/openrouter-agent/commit/db613daa88a8a373bfd684a7be1a1f15a9066781))
-* update missed Result fixture in consumeEvents.test.ts ([69cde96](https://github.com/sftinc/openrouter-agent/commit/69cde96e7f50477e6dd4ce4e54dc2fea99c961c2))
-* update missed Result fixture in responseAdapters.test.ts ([ba12435](https://github.com/sftinc/openrouter-agent/commit/ba1243569460b972cf559174ea657a78c9ae8070))
 
 ## [1.1.0](https://github.com/sftinc/openrouter-agent/compare/v1.0.2...v1.1.0) (2026-04-29)
 
@@ -237,10 +280,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 * **package:** add repository, homepage, and bugs metadata ([da18011](https://github.com/sftinc/openrouter-agent/commit/da180110f50e3012d1b44cb3dee6a19637534fd9))
-
-# Changelog
-
-All notable changes to this project will be documented in this file.
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
