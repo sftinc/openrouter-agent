@@ -549,7 +549,7 @@ Source: `src/agent/events.ts`. Optional hooks on `AgentConfig.display` that deco
 | `"length"` | `end` | — |
 | `"content_filter"` | `end` | — |
 
-If neither the chosen hook nor the `title` default produces a string `title`, no `display` field is attached to the event (`src/agent/loop.ts`, `resolveAgentDisplay`).
+If neither the chosen hook nor the `title` default produces a string `title`, no `display` field is attached to the event (`src/agent/loop.ts`, `resolveDisplay`).
 
 ## `EventDisplay`
 
@@ -677,8 +677,8 @@ The following are not exported from the package but document the loop's behavior
 | `normalizeToolResult(raw)` | `src/agent/loop.ts` | Coerces a tool's raw return into `{ content }` / `{ error }` shape. Accepts bare strings, `{ error: string }`, `{ content }`, or anything else (treated as opaque content). |
 | `subagents` | `src/agent/loop.ts` | `WeakSet<object>` of every `Agent` instance, filled by `Agent`'s constructor. `executeToolCall` awaits a tool in it instead of racing it against the abort signal, so a subagent returns its aborted `Result`. Exported from `loop.ts` only, not from this folder's index. |
 | `safeDisplay(fn)` | `src/agent/loop.ts` | Wraps display-hook calls so a thrown hook returns `undefined` rather than killing the run. |
-| `resolveToolDisplay(tool, args, pickHook)` | `src/agent/loop.ts` | Merges a tool's phase hook with the `title` default; returns a fully-resolved `EventDisplay` only if a string title exists. |
-| `resolveAgentDisplay(display, input, pickHook)` | `src/agent/loop.ts` | Same logic for agent-level display hooks. |
+| `resolveDisplay(hooks, titleArg, pickHook)` | `src/agent/loop.ts` | Merges a tool's or the agent's phase hook with the `title` default (evaluated first, then the hook); returns a fully-resolved `EventDisplay` only if a string title exists, and `undefined` when `hooks` is `undefined` or a hook throws. `titleArg` is the tool's validated args or the agent's `run()` input. |
+| `errorEnvelope(err)` | `src/agent/loop.ts` | Reads `code`, `message` and `metadata` off a thrown value, with `message` falling back to `String(err)`. Shapes the `retry` event's `error`, and the `Result.error` and `error` event of a failed turn. |
 | `pickAgentEndHook(display, result)` | `src/agent/loop.ts` | Implements the `agent:end` hook routing table. |
 | `executeToolCall(toolCall, toolByName, deps, runId, emit)` | `src/agent/loop.ts` | Single-tool dispatcher: validates args, calls `Tool.execute`, normalizes the result, emits `tool:start` / `tool:end`, returns the `role: "tool"` `Message` to append. Logs the result to stdout (`console.log`) when `OPENROUTER_DEBUG` env var is set. |
 | `resolveInitialMessages(input, systemOverride, systemFromConfig, sessionMessages)` | `src/agent/loop.ts` | Builds the seed `messages` array and resolves the system prompt with `systemOverride` > embedded `system` > `systemFromConfig` precedence. Strips `system`-role messages from both session history and seed input. |

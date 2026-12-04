@@ -245,7 +245,7 @@ Optional hooks that produce per-phase `EventDisplay` fragments for a tool. The a
 | `error`    | `(args: Args, error: unknown, metadata?: Record<string, unknown>) => Partial<EventDisplay>`                   | no       | `undefined` | Invoked when `execute()` throws or returns `{ error: string }`. Receives the validated args, the error string, and `metadata`. |
 
 **Producers:** the user, on `ToolConfig.display`.
-**Consumers:** the agent loop's `resolveToolDisplay` helper (`src/agent/loop.ts`), which calls the appropriate hook and merges its return with a default `{ title }`.
+**Consumers:** the agent loop's `resolveDisplay` helper (`src/agent/loop.ts`), which calls the appropriate hook and merges its return with a default `{ title }`.
 
 **Example literal:**
 
@@ -406,7 +406,7 @@ The `tool` folder itself exports no internal-only helpers — the only private m
 Helpers that the tool layer collaborates with but that live elsewhere (and are **not** part of the public API) include:
 
 - `normalizeToolResult` (`src/agent/loop.ts`) — coerces arbitrary `execute` return values into the canonical `ToolResult` shape; see [Tool result coercion](#tool-result-coercion).
-- `resolveToolDisplay` (`src/agent/loop.ts`) — calls the appropriate `ToolDisplayHooks` phase hook and merges its return with a base `{ title }`. Swallows hook errors.
+- `resolveDisplay` (`src/agent/loop.ts`) — calls the appropriate `ToolDisplayHooks` phase hook and merges its return with a base `{ title }`. Swallows hook errors.
 - `buildToolResultMessage(toolCallId, output)` (`src/lib/messages.ts`) — produces the `role: "tool"` message sent back to the model on success. JSON-stringifies non-string content; values JSON cannot represent (`undefined`, functions, symbols) become `"null"`.
 - `buildToolErrorMessage(toolCallId, error)` (`src/lib/messages.ts`) — produces the `role: "tool"` message sent back to the model on failure, prefixed with `Error: `.
 

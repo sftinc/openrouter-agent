@@ -278,6 +278,28 @@ function normalizeToolResult(raw: unknown): ToolResult {
 }
 
 /**
+ * Read the `code`, `message` and `metadata` off a thrown value, in the shape
+ * of {@link Result.error} and the `error` of a `retry` event. `code` and
+ * `metadata` are always keys of the result, `undefined` when the value has
+ * none.
+ *
+ * @param err The thrown value: typically an `Error`, an {@link OpenRouterError}
+ *   or a `RetryableProviderError`; a thrown string or number has
+ *   no `message`. `null` and `undefined` throw a `TypeError`.
+ * @returns `message` is `err.message` when present, else `String(err)`.
+ *
+ * @example
+ * ```ts
+ * const e = errorEnvelope(Object.assign(new Error("rate limited"), { code: 429 }));
+ * // => { code: 429, message: "rate limited", metadata: undefined }
+ * ```
+ */
+function errorEnvelope(err: unknown): { code?: number; message: string; metadata?: Record<string, unknown> } {
+  const e = err as { code?: number; message?: string; metadata?: Record<string, unknown> };
+  return { code: e.code, message: e.message ?? String(err), metadata: e.metadata };
+}
+
+/**
  * Run a display-resolution callback under a try/catch so a buggy hook can
  * never take down the surrounding run.
  *
@@ -322,61 +344,45 @@ function raceAbort<T>(work: Promise<T>, signal: AbortSignal | undefined): Promis
 }
 
 /**
- * Merge a tool phase hook's partial display with the display-level `title`
- * default. Returns a fully-resolved `EventDisplay` with a string title, or
- * undefined if no title can be produced. All hook calls are wrapped in a
- * try/catch so a throwing display hook can't take down the run.
+ * Merge a display hook's partial output with the display-level `title`
+ * default, for a tool or for the agent. `title` is evaluated first, then
+ * `pickHook` runs. Returns a fully-resolved {@link EventDisplay} only if a
+ * string title results (the hook's own `title`, else the default). All hook
+ * calls run under {@link safeDisplay}, so a throwing hook can't take down the
+ * run.
  *
- * @template Args The tool's validated argument type.
- * @param tool The tool whose `display` hooks should be consulted. May be
- *   `undefined` (e.g. for an unknown tool name) — returns `undefined`.
- * @param args The validated tool arguments, threaded into hook callbacks.
- * @param pickHook Selector that picks the phase-specific hook (`start`,
- *   `success`, `error`) from the tool's display config.
+ * @template A The argument handed to the `title` function form: a tool's
+ *   validated arguments, or the agent's `run()` input.
+ * @template H The hooks type: `ToolDisplayHooks` or {@link AgentDisplayHooks}.
+ * @param hooks The display hooks to consult. `undefined` (a tool without
+ *   `display`, an unknown tool name, an agent without `display`) returns
+ *   `undefined` at once.
+ * @param titleArg The argument passed to `hooks.title` when it is a function.
+ * @param pickHook Selector that calls the phase-specific hook (`start`,
+ *   `success`, `error`, `end`, `retry`) and returns its partial display.
  * @returns A fully-resolved {@link EventDisplay}, or `undefined` if no
  *   string title could be produced or any hook threw.
- */
-function resolveToolDisplay<Args>(
-  tool: Tool<Args> | undefined,
-  args: Args,
-  pickHook: (d: NonNullable<Tool<Args>["display"]>) => Partial<import("./events.js").EventDisplay> | undefined
-): import("./events.js").EventDisplay | undefined {
-  if (!tool?.display) return undefined;
-  return safeDisplay(() => {
-    const d = tool.display!;
-    const defaultTitle =
-      typeof d.title === "function" ? d.title(args) : d.title;
-    const partial = pickHook(d);
-    const title = partial?.title ?? defaultTitle;
-    if (typeof title !== "string") return undefined;
-    return { title, content: partial?.content };
-  });
-}
-
-/**
- * Merge an agent display hook's partial output with the display-level `title`
- * default. `pickHook` selects the phase-specific hook to call. Returns a
- * fully-resolved `EventDisplay` only if a string `title` can be produced.
  *
- * @param display The agent's display hooks. May be `undefined` — returns
- *   `undefined` immediately.
- * @param input The original `agent.run()` input, threaded into the
- *   `title` function form and `start` hook.
- * @param pickHook Selector that picks the phase-specific hook
- *   (`start`, `success`, `error`, `end`) from the display config.
- * @returns A fully-resolved {@link EventDisplay}, or `undefined` if no
- *   string title could be produced or any hook threw.
+ * @example
+ * ```ts
+ * const display = resolveDisplay(
+ *   { title: (n: number) => `Job ${n}`, start: () => ({ content: "queued" }) },
+ *   7,
+ *   (d) => d.start?.()
+ * );
+ * // => { title: "Job 7", content: "queued" }
+ * ```
  */
-function resolveAgentDisplay(
-  display: AgentDisplayHooks | undefined,
-  input: string | Message[],
-  pickHook: (d: AgentDisplayHooks) => Partial<EventDisplay> | undefined
+function resolveDisplay<A, H extends { title?: string | ((arg: A) => string) }>(
+  hooks: H | undefined,
+  titleArg: A,
+  pickHook: (hooks: H) => Partial<EventDisplay> | undefined
 ): EventDisplay | undefined {
-  if (!display) return undefined;
+  if (!hooks) return undefined;
   return safeDisplay(() => {
     const defaultTitle =
-      typeof display.title === "function" ? display.title(input) : display.title;
-    const partial = pickHook(display);
+      typeof hooks.title === "function" ? hooks.title(titleArg) : hooks.title;
+    const partial = pickHook(hooks);
     const title = partial?.title ?? defaultTitle;
     if (typeof title !== "string") return undefined;
     return { title, content: partial?.content };
@@ -468,7 +474,7 @@ async function executeToolCall(
   }
   // Hooks only run for arguments that passed validation.
   const hookDisplay = (pick: (d: NonNullable<Tool["display"]>) => Partial<EventDisplay> | undefined) =>
-    argError ? undefined : resolveToolDisplay(tool, validated, pick);
+    argError ? undefined : resolveDisplay(tool?.display, validated, pick);
 
   emit({
     type: "tool:start",
@@ -520,39 +526,28 @@ async function executeToolCall(
     }
   }
 
-  if ("error" in result) {
-    const err = result.error;
-    const toolEndedAt = Date.now();
-    emit({
-      type: "tool:end",
-      runId,
-      toolUseId,
-      toolName,
-      error: err,
-      metadata: result.metadata,
-      startedAt: toolStartedAt,
-      endedAt: toolEndedAt,
-      elapsedMs: toolEndedAt - toolStartedAt,
-      display: hookDisplay((d) => d.error?.(validated, err, result.metadata)),
-    });
-    return { message, metadata: result.metadata };
-  }
-
-  const out = result.content;
+  // One-key variant (`error` or `content`), spread right after `toolName` and reused by the display closure.
+  const outcome = "error" in result ? { error: result.error } : { content: result.content };
+  const { metadata } = result;
   const toolEndedAt = Date.now();
+  // `outcome` sits right after `toolName`: the NDJSON wire output shows the key order.
   emit({
     type: "tool:end",
     runId,
     toolUseId,
     toolName,
-    content: out,
-    metadata: result.metadata,
+    ...outcome,
+    metadata,
     startedAt: toolStartedAt,
     endedAt: toolEndedAt,
     elapsedMs: toolEndedAt - toolStartedAt,
-    display: hookDisplay((d) => d.success?.(validated, out, result.metadata)),
+    display: hookDisplay((d) =>
+      "error" in outcome
+        ? d.error?.(validated, outcome.error, metadata)
+        : d.success?.(validated, outcome.content, metadata)
+    ),
   });
-  return { message, metadata: result.metadata };
+  return { message, metadata };
 }
 
 /**
@@ -743,7 +738,7 @@ export async function runLoop(
     parentRunId,
     agentName: config.agentName,
     startedAt: runStartedAt,
-    display: resolveAgentDisplay(config.display, input, (d) => d.start?.(input)),
+    display: resolveDisplay(config.display, input, (d) => d.start?.(input)),
   });
 
   const emitError = (code: number | undefined, message: string): void => {
@@ -1019,25 +1014,21 @@ export async function runLoop(
             // Counted now; the turn's `finally` must not count them again.
             generationId = null;
             turnUsage = undefined;
-            const errAny = info.error as { code?: number; message?: string; metadata?: Record<string, unknown> };
+            const retryError = errorEnvelope(info.error);
             emit({
               type: "retry",
               runId,
               turn,
               attempt: info.attempt,
               delayMs: info.delayMs,
-              error: {
-                code: errAny.code,
-                message: errAny.message ?? String(info.error),
-                metadata: errAny.metadata,
-              },
+              error: retryError,
               ...(config.display?.retry && {
-                display: resolveAgentDisplay(config.display, input, (d) =>
+                display: resolveDisplay(config.display, input, (d) =>
                   d.retry!({
                     turn,
                     attempt: info.attempt,
                     delayMs: info.delayMs,
-                    error: { code: errAny.code, message: errAny.message ?? String(info.error) },
+                    error: { code: retryError.code, message: retryError.message },
                   })
                 ),
               }),
@@ -1051,13 +1042,8 @@ export async function runLoop(
         break;
       }
       stopReason = "error";
-      const anyErr = err as { code?: number; message?: string; metadata?: Record<string, unknown> };
-      error = {
-        code: anyErr.code,
-        message: anyErr.message ?? String(err),
-        metadata: anyErr.metadata,
-      };
-      emitError(anyErr.code, error.message);
+      error = errorEnvelope(err);
+      emitError(error.code, error.message);
       break;
     } finally {
       // Record any generation id and usage chunk we received before the turn
@@ -1097,8 +1083,8 @@ export async function runLoop(
 
     if (turnError) {
       stopReason = "error";
-      error = { code: turnError.code, message: turnError.message, metadata: turnError.metadata };
-      emitError(turnError.code, turnError.message);
+      error = errorEnvelope(turnError);
+      emitError(error.code, error.message);
       break;
     }
 
@@ -1205,7 +1191,7 @@ export async function runLoop(
     startedAt: runStartedAt,
     endedAt: runEndedAt,
     elapsedMs: runEndedAt - runStartedAt,
-    display: resolveAgentDisplay(config.display, input, (d) => pickAgentEndHook(d, result)),
+    display: resolveDisplay(config.display, input, (d) => pickAgentEndHook(d, result)),
   });
   return result;
 }
