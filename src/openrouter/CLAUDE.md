@@ -29,4 +29,4 @@ All of it is in `retry.ts`: `withRetry`, `computeBackoffDelay`, `createRetryBudg
 - **A missing `[DONE]` is tolerated** when a chunk already carried a non-null `finish_reason` or a top-level `error`: `chat.ts` swallows the `StreamTruncatedError` in that case. Tests pin this.
 - **`parseSseStream` yields a trailing unterminated frame before it throws** the truncation error. Tests pin this too.
 - The idle timer is armed for each `reader.read()`, so it measures the gap between chunks, not the whole response.
-- `getOpenRouterClient`, `parseSseStream`, `assembleCompletionsResponse` and the chunk types are exported from this folder's index but not from the package root. `Transport`, `withRetry` and `DEFAULT_RETRY_CONFIG` are exported from neither.
+- `getOpenRouterClient`, `parseSseStream`, `assembleCompletionsResponse`, `completionsResponseError` and the chunk types are exported from this folder's index but not from the package root. `Transport`, `withRetry` and `DEFAULT_RETRY_CONFIG` are exported from neither.

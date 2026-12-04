@@ -88,7 +88,7 @@ Build a tool from a `ToolConfig`. No validation of `name` or `description` is pe
 | `execute`     | `(args: Args, deps: ToolDeps) => Promise<unknown>`    | yes      | —           | The implementation. Receives validated `args` and a `ToolDeps` bundle. Return value is normalized — see [Tool result coercion](#tool-result-coercion). |
 | `display`     | `ToolDisplayHooks<Args>`                              | no       | `undefined` | Optional UI hooks generating `EventDisplay` fragments for the lifecycle events emitted around this tool.                               |
 
-**Throws:** the constructor itself does not throw.
+**Throws:** nothing at call time. The schema is built in the `Tool` constructor, which throws whatever `z.toJSONSchema()` throws if the schema is unsupported (for example `z.date()` or `z.bigint()`); `new Agent` throws the same way.
 
 **Example:**
 

@@ -52,9 +52,11 @@
  * import { setOpenRouterClient, Tool, Agent } from "@sftinc/openrouter-agent";
  *
  * setOpenRouterClient({
- *   model: "anthropic/claude-haiku-4.5",
- *   max_completion_tokens: 2000,
- *   temperature: 0.3,
+ *   chat: {
+ *     model: "anthropic/claude-haiku-4.5",
+ *     max_completion_tokens: 2000,
+ *     temperature: 0.3,
+ *   },
  *   title: "my-app",
  * });
  *

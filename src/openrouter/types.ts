@@ -290,12 +290,14 @@ export interface FunctionTool {
  * `{ type: "approximate", country, city, region, timezone }`.
  *
  * @example
+ * ```ts
  * import type { ServerTool } from "@sftinc/openrouter-agent";
  *
  * const search: ServerTool = {
  *   type: "openrouter:web_search",
  *   parameters: { max_results: 5, user_location: { type: "approximate", country: "US" } },
  * };
+ * ```
  *
  * @see {@link OpenRouterTool}
  */
