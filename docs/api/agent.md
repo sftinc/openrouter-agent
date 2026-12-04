@@ -261,7 +261,7 @@ Source: `src/agent/Agent.ts:196-203`. Defined as `Omit<RunLoopOptions, "parentRu
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `sessionId` | `string` | no | `undefined` | If set, the run resumes the conversation persisted under this id (loaded from `AgentConfig.sessionStore`) and writes back on a clean terminal stop reason. Holding the same `sessionId` while another run is in flight throws `SessionBusyError` synchronously. |
+| `sessionId` | `string` | no | `undefined` | If set, the run resumes the conversation persisted under this id (loaded from `AgentConfig.sessionStore`) and writes back on a clean terminal stop reason. Holding the same `sessionId` while another run is in flight throws `SessionBusyError` synchronously. It is also sent to OpenRouter as `session_id` on every request of the run (the `runId` goes instead when it is absent or longer than 256 characters). If your ids embed personal data, change them or override with `client: { session_id }`. |
 | `system` | `string \| ((context: Record<string, unknown> \| undefined) => string)` | no | `undefined` | Override for the system prompt. Wins over both `AgentConfig.systemPrompt` and any embedded `system` message in `input`. Accepts a verbatim string or a function called with `AgentRunOptions.context`; invoked once per LLM request. (`src/agent/loop.ts:467-513`). |
 | `signal` | `AbortSignal` | no | `undefined` | Cancellation signal. When aborted, the loop terminates with `stopReason: "aborted"` and **skips session persistence** so the same `input` can be safely retried. |
 | `maxTurns` | `number` | no | `AgentConfig.maxTurns` (`10`) | Per-call override of the maximum LLM/tool turn count. |

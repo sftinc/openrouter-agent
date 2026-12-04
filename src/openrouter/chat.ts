@@ -113,6 +113,7 @@ export class ChatNamespace {
 
 		const body = JSON.stringify({
 			model: "openai/gpt-5.4",
+			session_id: opts.sessionId,
 			...withoutUndefined(this.chatDefaults),
 			...withoutUndefined(request),
 			stream: true as const,

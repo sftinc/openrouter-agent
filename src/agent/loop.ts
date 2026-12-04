@@ -156,6 +156,11 @@ export interface RunLoopOptions {
    * If set, the run resumes the conversation persisted under this id (loaded
    * from {@link RunLoopConfig.sessionStore}) and writes back on a clean
    * terminal stop reason.
+   *
+   * It is also sent to OpenRouter as `session_id` on every request of the
+   * run, unless a `client` layer or the client's chat defaults set one. An id
+   * longer than 256 characters is never sent; the `runId` goes instead. If ids
+   * hold personal data, change them or set `client: { session_id }`.
    */
   sessionId?: string;
   /**
@@ -698,6 +703,8 @@ export async function runLoop(
   emit: EventEmit
 ): Promise<void> {
   const runId = newRunId();
+  const sessionKey =
+    options.sessionId && options.sessionId.length <= 256 ? options.sessionId : runId;
   const runStartedAt = Date.now();
   const parentRunId = options.parentRunId ?? config.parentRunId;
   const maxTurns = options.maxTurns ?? config.maxTurns;
@@ -795,7 +802,7 @@ export async function runLoop(
             messages: msgs,
             tools: opts?.tools,
           },
-          signal
+          { signal, sessionId: sessionKey }
         )) {
           chunks.push(chunk);
         }
@@ -942,7 +949,7 @@ export async function runLoop(
           );
           for await (const chunk of config.openrouter.completeStream(
             { ...overrides, messages: cached.messages, tools: cached.tools },
-            { signal, retryBudget: budget, retryConfig: callerRetry }
+            { signal, retryBudget: budget, retryConfig: callerRetry, sessionId: sessionKey }
           )) {
             chunks.push(chunk);
             if (!generationId && chunk.id) generationId = chunk.id;

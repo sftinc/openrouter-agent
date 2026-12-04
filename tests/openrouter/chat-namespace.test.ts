@@ -266,3 +266,32 @@ describe("ChatNamespace.completeStream", () => {
     expect(out.join("")).toBe("ab");
   });
 });
+
+describe("ChatNamespace session_id", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const ok = () => new Response(sseStream([
+    { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop", native_finish_reason: "stop" }] } as any,
+  ]), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+
+  test("sends opts.sessionId as session_id", async () => {
+    (globalThis.fetch as any).mockResolvedValueOnce(ok());
+    await new ChatNamespace(new Transport({ apiKey: "sk-test" })).complete({ messages: [] }, { sessionId: "abc" });
+    expect(JSON.parse((globalThis.fetch as any).mock.calls[0][1].body).session_id).toBe("abc");
+  });
+
+  test("a chat default beats opts.sessionId, and the request beats both", async () => {
+    (globalThis.fetch as any).mockResolvedValueOnce(ok()).mockResolvedValueOnce(ok());
+    const chat = new ChatNamespace(new Transport({ apiKey: "sk-test" }), { session_id: "x" });
+    await chat.complete({ messages: [] }, { sessionId: "abc" });
+    await chat.complete({ messages: [], session_id: "y" }, { sessionId: "abc" });
+    const ids = (globalThis.fetch as any).mock.calls.map((c: any) => JSON.parse(c[1].body).session_id);
+    expect(ids).toEqual(["x", "y"]);
+  });
+});

@@ -51,6 +51,12 @@ export interface RequestOptions {
 	retryBudget?: RetryBudget;
 	/** Per-call override of the transport's resolved retry config. */
 	retryConfig?: RetryConfig;
+	/**
+	 * Default `session_id` for a chat request. It sits below the client's chat
+	 * defaults and the request itself, so either of those wins. Ignored by
+	 * embeddings and transcriptions.
+	 */
+	sessionId?: string;
 }
 
 /**

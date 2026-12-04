@@ -1,6 +1,6 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { z } from "zod";
-import { Agent, Tool } from "../../src/index.js";
+import { Agent, OpenRouterClient, Tool } from "../../src/index.js";
 import type { AgentEvent } from "../../src/index.js";
 import { mockCompletionChunks, sseOfChunks } from "../fixtures/completions.js";
 
@@ -89,5 +89,70 @@ describe("end-to-end", () => {
       (m) => m.role === "tool"
     );
     expect(toolMsg?.content).toBe("X=42");
+  });
+});
+
+describe("session_id", () => {
+  let fetchSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    fetchSpy = vi.spyOn(globalThis, "fetch");
+    process.env.OPENROUTER_API_KEY = "sk-e2e";
+  });
+
+  afterEach(() => {
+    fetchSpy.mockRestore();
+  });
+
+  const bodies = () => fetchSpy.mock.calls.map(([, init]: any) => JSON.parse(init.body));
+
+  test("sends the run's sessionId on every request, including deps.complete", async () => {
+    const ask = new Tool({ name: "ask", description: "a", inputSchema: z.object({}),
+      execute: async (_a, deps) => (await deps.complete([{ role: "user", content: "q" }])).content ?? "" });
+    fetchSpy
+      .mockResolvedValueOnce(completionWithToolCall("gen-1", "ask", {}))
+      .mockResolvedValueOnce(completionText("gen-2", "inner"))
+      .mockResolvedValueOnce(completionText("gen-3", "done"));
+    await new Agent({ name: "a", description: "d", tools: [ask] }).run("hi", { sessionId: "abc" });
+    expect(bodies().map((b) => b.session_id)).toEqual(["abc", "abc", "abc"]);
+  });
+
+  test("the client's chat default, the agent's client and the run's client override it, in that order", async () => {
+    fetchSpy.mockImplementation(() => Promise.resolve(completionText("g", "ok")));
+    const openrouter = new OpenRouterClient({ chat: { session_id: "x" } });
+    await new Agent({ name: "a", description: "d", openrouter }).run("hi", { sessionId: "abc" });
+    await new Agent({ name: "a", description: "d", openrouter, client: { session_id: "y" } }).run("hi", { sessionId: "abc" });
+    await new Agent({ name: "a", description: "d" }).run("hi", { sessionId: "abc", client: { session_id: "z" } });
+    expect(bodies().map((b) => b.session_id)).toEqual(["x", "y", "z"]);
+  });
+
+  test("deps.complete's client session_id wins for that call", async () => {
+    const ask = new Tool({ name: "ask", description: "a", inputSchema: z.object({}),
+      execute: async (_a, deps) => (await deps.complete([{ role: "user", content: "q" }], { client: { session_id: "w" } })).content ?? "" });
+    fetchSpy
+      .mockResolvedValueOnce(completionWithToolCall("gen-1", "ask", {}))
+      .mockResolvedValueOnce(completionText("gen-2", "inner"))
+      .mockResolvedValueOnce(completionText("gen-3", "done"));
+    await new Agent({ name: "a", description: "d", tools: [ask] }).run("hi", { sessionId: "abc" });
+    expect(bodies().map((b) => b.session_id)).toEqual(["abc", "w", "abc"]);
+  });
+
+  test("no sessionId sends the runId", async () => {
+    fetchSpy.mockResolvedValueOnce(completionText("g", "ok"));
+    const r = await new Agent({ name: "a", description: "d" }).run("hi");
+    expect(bodies()[0].session_id).toBe(r.runId);
+  });
+
+  test("a 256-character sessionId is sent; 257 or 300 characters send the runId and never the id", async () => {
+    fetchSpy.mockImplementation(() => Promise.resolve(completionText("g", "ok")));
+    const agent = new Agent({ name: "a", description: "d" });
+    const s256 = "a".repeat(256), s257 = "b".repeat(257), s300 = "c".repeat(300);
+    await agent.run("hi", { sessionId: s256 });
+    const r257 = await agent.run("hi", { sessionId: s257 });
+    const r300 = await agent.run("hi", { sessionId: s300 });
+    expect(bodies().map((b) => b.session_id)).toEqual([s256, r257.runId, r300.runId]);
+    const raw = fetchSpy.mock.calls.map(([, init]: any) => init.body as string).join("");
+    expect(raw.includes(s257)).toBe(false);
+    expect(raw.includes(s300)).toBe(false);
   });
 });

@@ -148,7 +148,9 @@ export interface LLMConfig {
 	parallel_tool_calls?: boolean
 	/**
 	 * Sent to OpenRouter as its sticky-routing key: requests that share it go
-	 * to the same provider, which helps prompt-cache hits.
+	 * to the same provider, which helps prompt-cache hits. An `Agent` run sends
+	 * its `sessionId` (at most 256 characters) or its `runId` unless a `client`
+	 * layer or the client's chat defaults set it.
 	 */
 	session_id?: string
 	/**

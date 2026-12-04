@@ -225,7 +225,7 @@ Drains `chat.completeStream` and assembles a single `CompletionsResponse`. The w
 
 #### Body precedence (lowest → highest)
 
-1. Hardcoded model fallback `"openai/gpt-5.4"`;
+1. Hardcoded model fallback `"openai/gpt-5.4"` and `options.sessionId` as `session_id`;
 2. this namespace's `LLMConfig` defaults (constructor `chat` option);
 3. fields on `request`;
 4. `stream: true` (always forced; never overridable).
@@ -287,7 +287,7 @@ POSTs a chat completion with `stream: true` and yields parsed SSE `CompletionChu
 
 #### Body precedence (lowest → highest)
 
-1. Hardcoded model fallback `"openai/gpt-5.4"`;
+1. Hardcoded model fallback `"openai/gpt-5.4"` and `options.sessionId` as `session_id`;
 2. this namespace's `LLMConfig` defaults (constructor `chat` option);
 3. fields on `request`;
 4. `stream: true` (always forced; never overridable).
@@ -574,7 +574,7 @@ The canonical "knobs" shape — every wire-body field except `messages` and `too
 | `logit_bias` | `Record<number, number>` | no | none | Per-token-id bias map; values in `[-100, 100]` added to logits pre-softmax. |
 | `top_logprobs` | `number` | no | none | If set, return top-N alternative tokens per position. Max `20`. |
 | `parallel_tool_calls` | `boolean` | no | provider default | Whether the model may emit several tool calls in one response. |
-| `session_id` | `string` | no | none | Sent to OpenRouter as its sticky-routing key: requests that share it go to the same provider, which helps prompt-cache hits. |
+| `session_id` | `string` | no | none | Sent to OpenRouter as its sticky-routing key: requests that share it go to the same provider, which helps prompt-cache hits. An `Agent` run sends its `sessionId` (at most 256 characters) or its `runId` unless a `client` layer or the client's chat defaults set it. |
 | `cache_control` | `CacheControl` | no | none | Top-level automatic prompt caching for the whole request. Honored by Anthropic models. See [`cache` and prompt caching](./agent.md#cache-and-prompt-caching). |
 | `response_format` | `{ type: "text" } \| { type: "json_object" } \| { type: "python" } \| { type: "grammar"; grammar: string } \| { type: "json_schema"; json_schema: { name: string; description?: string; strict?: boolean; schema: object } }` | no | none | Force structured output. `json_object` is loose; `json_schema` validates against a JSON Schema with optional `strict` mode; `grammar` and `python` are for providers that support them. |
 | `tool_choice` | `"none" \| "auto" \| "required" \| { type: "function"; function: { name: string } } \| { type: \`openrouter:${string}\` }` | no | `"auto"` when tools are present | How the model picks a tool. `"none"` disables tool-calling for this turn; `"required"` forces some tool call; the function object forces a specific function; the `openrouter:` form selects a server tool. Some models reject a forced choice with a 400. |
@@ -1197,6 +1197,7 @@ export interface RequestOptions {
   signal?: AbortSignal;
   retryBudget?: RetryBudget;
   retryConfig?: RetryConfig;
+  sessionId?: string;
 }
 ```
 
@@ -1205,6 +1206,7 @@ export interface RequestOptions {
 | `signal` | `AbortSignal` | no | `undefined` | Cancellation signal. |
 | `retryBudget` | `RetryBudget` | no | newly allocated | Shared budget so the loop layer's stream-level retries do not compound with connection-level retries. |
 | `retryConfig` | `RetryConfig` | no | inherits from client | Per-call override merged field-by-field on top of the client's resolved config, including `idleTimeoutMs` for the stream. |
+| `sessionId` | `string` | no | `undefined` | Default `session_id` for a chat request, below the client's chat defaults and the request. Ignored by embeddings and transcriptions. |
 
 
 ### Example: per-Agent retry override

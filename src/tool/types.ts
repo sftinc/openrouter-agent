@@ -232,8 +232,8 @@ export interface ToolDeps {
    * `complete`, `embed` and `transcribe` already go through it. A subagent
    * (an `Agent` used as a tool) runs on it unless the subagent was built with
    * its own `openrouter`, so a per-run (per-tenant) client reaches every
-   * subagent. Set by the loop on every call; optional only so a tool can be
-   * tested with a hand-built `ToolDeps`.
+   * subagent. Set on every call made from an `Agent` run; optional only so a
+   * tool can be tested with a hand-built `ToolDeps`.
    *
    * @example
    * ```ts
