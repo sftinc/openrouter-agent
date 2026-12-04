@@ -13,6 +13,8 @@ import type { Message, Result, Usage, UsageLogEntry } from "../types/index.js";
 import type {
   CompletionChunk,
   CompletionsResponse,
+  DecisionsRequest,
+  DecisionsResponse,
   EmbedRequest,
   EmbedResponse,
   LLMConfig,
@@ -109,7 +111,8 @@ export interface RunLoopConfig {
   sessionStore?: SessionStore;
   /**
    * The OpenRouter streaming surface. Structurally typed — tests and other
-   * environments can supply a mock implementing only `createStream`.
+   * environments can supply a mock implementing `createStream`, `embed`,
+   * `transcribe` and `decide`.
    */
   openrouter: {
     /**
@@ -136,6 +139,16 @@ export interface RunLoopConfig {
       request: TranscriptionRequest,
       signal?: AbortSignal,
     ) => Promise<TranscriptionResponse>;
+    /**
+     * Issue a Decisions call. Used by tools via {@link ToolDeps.decide}. The
+     * optional `signal` aborts the underlying HTTP request when the run is
+     * cancelled.
+     *
+     * OpenRouter marks this endpoint alpha; its shape may change, and this API may change in a minor release.
+     *
+     * @experimental
+     */
+    decide: (request: DecisionsRequest, signal?: AbortSignal) => Promise<DecisionsResponse>;
   };
   /**
    * The {@link OpenRouterClient} this run resolved. Handed to every tool as
@@ -893,6 +906,37 @@ export async function runLoop(
           toolUseId: toolCallId,
           toolName,
           transcriptionModel: request.model,
+          usage: u,
+        });
+      }
+      return response;
+    },
+    decide: async (request) => {
+      const response = await config.openrouter.decide(request, signal);
+      // Defensive, as in `embed`: no usage, no entry.
+      if (response.usage) {
+        const { cost, cost_details, is_byok, input_tokens_details } = response.usage;
+        const prompt_tokens = response.usage.input_tokens ?? 0;
+        const completion_tokens = response.usage.output_tokens ?? 0;
+        const u: Usage = {
+          prompt_tokens,
+          completion_tokens,
+          total_tokens: prompt_tokens + completion_tokens,
+          cost,
+          cost_details,
+          is_byok,
+        };
+        if (input_tokens_details) {
+          u.prompt_tokens_details = { cached_tokens: input_tokens_details.cached_tokens };
+        }
+        record({
+          source: "decide",
+          runId,
+          parentRunId,
+          generationId: response.id || undefined,
+          toolUseId: toolCallId,
+          toolName,
+          decisionModel: response.model,
           usage: u,
         });
       }

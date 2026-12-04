@@ -224,7 +224,8 @@ export { Tool } from "./tool/index.js";
  *   events so consumers can render structured tool cards.
  * - {@link ToolDeps} — the second argument every `execute` receives:
  *   inner `chat` for nested LLM calls, `embed` for embeddings,
- *   `transcribe` for audio transcription, `emit` for custom events, the
+ *   `transcribe` for audio transcription, `decide` for alpha Decisions
+ *   calls, `emit` for custom events, the
  *   run's `signal` / `runId` / `parentRunId`, `getMessages` for a live
  *   snapshot of the loop's conversation, the caller's `context`, and
  *   `openrouter`, the calling run's client.
@@ -405,8 +406,8 @@ export type { AgentDisplayHooks, AgentEvent, EventDisplay, EventEmit } from "./a
  *   `stopReason === "error"`).
  * - {@link UsageLogSource} / {@link UsageLogEntry} — discriminator and shape
  *   for the per-call entries appended to {@link Result.usageLog}. Each entry
- *   accounts for one LLM call (`turn`, `tool`, `agent`, `embed`, or
- *   `transcribe`) and folds
+ *   accounts for one LLM call (`turn`, `tool`, `agent`, `embed`,
+ *   `transcribe`, or `decide`) and folds
  *   field-by-field into {@link Result.usage}.
  */
 export type {
@@ -428,6 +429,6 @@ export type {
  * appear in `usageLog` as a single `"agent"` summary entry; this helper
  * recurses into each subagent's inner log (reachable via the
  * {@link INNER_RESULT_KEY} Symbol on the entry) and returns a flat array of
- * leaf entries (`"turn"`, `"tool"`, `"embed"`, `"transcribe"`).
+ * leaf entries (`"turn"`, `"tool"`, `"embed"`, `"transcribe"`, `"decide"`).
  */
 export { flattenUsageLog } from "./lib/index.js";

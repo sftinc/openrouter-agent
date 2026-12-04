@@ -12,6 +12,8 @@
 import type { Message, ToolCall, Usage } from "../types/index.js";
 import type {
   Annotation,
+  DecisionsRequest,
+  DecisionsResponse,
   EmbedRequest,
   EmbedResponse,
   LLMConfig,
@@ -69,8 +71,10 @@ export type ToolResult =
  * own events up into the parent's stream.
  *
  * Tools generally need only `chat` (for nested LLM calls) and `signal`
- * (to honor cancellation). The remaining fields exist for advanced cases
- * such as wrapping an `Agent` as a tool.
+ * (to honor cancellation); `embed`, `transcribe` and `decide` cover the
+ * other OpenRouter endpoints and log their usage the same way. The
+ * remaining fields exist for advanced cases such as wrapping an `Agent`
+ * as a tool.
  */
 export interface ToolDeps {
   /**
@@ -146,6 +150,32 @@ export interface ToolDeps {
    */
   transcribe: (request: TranscriptionRequest) => Promise<TranscriptionResponse>;
   /**
+   * Ask a Decisions model typed questions about some content, using the
+   * active agent's OpenRouter client and its configured `decisions`
+   * defaults. Usage from the response is folded into `Result.usage` and
+   * recorded as a `"decide"` entry on `Result.usageLog`, attributed to the
+   * calling tool. A call that throws records no usage.
+   *
+   * OpenRouter marks this endpoint alpha; its shape may change, and this API may change in a minor release.
+   *
+   * @experimental
+   * @param request The Decisions request. `model` falls through client
+   *   `decisions.model` default → the default decisions model.
+   * @returns The parsed {@link DecisionsResponse}: one answer per question,
+   *   under the question's key. A `refusal` answer is data, not an error.
+   * @throws Whatever {@link DecisionsNamespace.create} throws.
+   * @example
+   * ```ts
+   * const res = await deps.decide({
+   *   state: "Checkout shows a blank page.",
+   *   questions: { ok: { type: "noul", instructions: "Is this a bug report?" } },
+   * });
+   * const ok = res.answers.ok;
+   * if (ok?.type === "noul") console.log(ok.noul);
+   * ```
+   */
+  decide: (request: DecisionsRequest) => Promise<DecisionsResponse>;
+  /**
    * Push an {@link AgentEvent} into the calling run's event stream. Set on
    * every call made from an `Agent` run; optional only so a tool can be
    * tested with a hand-built `ToolDeps`. A subagent (an `Agent` used as a
@@ -164,8 +194,8 @@ export interface ToolDeps {
    * subagent (an `Agent` used as a tool) is awaited instead, since it stops
    * on the signal itself and returns its aborted `Result`. An
    * abandoned tool keeps running in the background, but once the run has
-   * ended its `emit` events and the usage of its `chat`, `embed` and
-   * `transcribe` calls are dropped.
+   * ended its `emit` events and the usage of its `chat`, `embed`,
+   * `transcribe` and `decide` calls are dropped.
    */
   signal?: AbortSignal;
   /**
@@ -234,7 +264,7 @@ export interface ToolDeps {
    * The OpenRouter client the current run resolved: the run's
    * `openrouter` option, else its agent's, else the one registered with
    * `setOpenRouterClient`, else one built from `OPENROUTER_API_KEY`.
-   * `chat`, `embed` and `transcribe` already go through it. A subagent
+   * `chat`, `embed`, `transcribe` and `decide` already go through it. A subagent
    * (an `Agent` used as a tool) runs on it unless the subagent was built with
    * its own `openrouter`, so a per-run (per-tenant) client reaches every
    * subagent. Set on every call made from an `Agent` run; optional only so a

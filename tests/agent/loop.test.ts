@@ -104,6 +104,12 @@ function mkConfig(overrides: Partial<RunLoopConfig> = {}): RunLoopConfig {
       text: "",
       usage: { seconds: 0, total_tokens: 0, input_tokens: 0, output_tokens: 0 },
     }),
+    decide: vi.fn().mockResolvedValue({
+      id: "dec-stub",
+      model: "stub",
+      answers: {},
+      usage: { input_tokens: 1, output_tokens: 1 },
+    }),
   };
   return {
     agentName: "test-agent",
@@ -157,6 +163,7 @@ function toolCallThenText(name: string, args: string, text = "done") {
       .mockImplementationOnce(() => mockStream(mockChunks({ content: text }))),
     embed: vi.fn<Client["embed"]>(),
     transcribe: vi.fn<Client["transcribe"]>(),
+    decide: vi.fn<Client["decide"]>(),
   };
 }
 
@@ -1512,6 +1519,34 @@ describe("runLoop", () => {
     expect(flattenUsageLog(result).map((e) => e.source)).toContain("transcribe");
   });
 
+  test("deps.decide passes the run's signal to the client", async () => {
+    const ac = new AbortController();
+    const judge = new Tool({
+      name: "judge",
+      description: "j",
+      inputSchema: z.object({}),
+      execute: async (_args, deps) => {
+        await deps.decide({ state: "x", questions: {} });
+        return "ok";
+      },
+    });
+    const client = {
+      ...toolCallThenText("judge", "{}"),
+      decide: vi.fn<RunLoopConfig["openrouter"]["decide"]>().mockResolvedValue({
+        model: "m",
+        answers: {},
+        usage: { input_tokens: 1, output_tokens: 1 },
+      }),
+    };
+    await runLoop(
+      mkConfig({ tools: [judge], openrouter: client }),
+      "go",
+      { signal: ac.signal },
+      collect([]),
+    );
+    expect(client.decide.mock.calls[0]![1]).toBe(ac.signal);
+  });
+
   test.each([
     [
       "arguments that fail the schema",
@@ -1728,11 +1763,11 @@ describe("Usage accumulation — multimodal & cost", () => {
 });
 
 describe("runLoop — retry behavior", () => {
-  /** A client stub that streams from `createStream`; `embed` and `transcribe` are unused `vi.fn()`s. */
+  /** A client stub that streams from `createStream`; `embed`, `transcribe` and `decide` are unused `vi.fn()`s. */
   function stubClient(
     createStream: () => AsyncIterable<CompletionChunk>,
   ): RunLoopConfig["openrouter"] {
-    return { createStream, embed: vi.fn(), transcribe: vi.fn() };
+    return { createStream, embed: vi.fn(), transcribe: vi.fn(), decide: vi.fn() };
   }
 
   function buildBaseConfig(overrides: Partial<RunLoopConfig> = {}): RunLoopConfig {
@@ -2429,6 +2464,7 @@ describe("abort during a tool batch", () => {
     let entered = false;
     const slow = vi.fn(async (_a: unknown, deps: ToolDeps) => {
       await deps.chat([{ role: "user", content: "x" }]);
+      await deps.decide({ state: "x", questions: {} });
       deps.emit!({
         type: "tool:progress",
         runId: deps.runId!,
@@ -2463,6 +2499,7 @@ describe("abort during a tool batch", () => {
       eventCount = events.length;
     release();
     await new Promise((r) => setTimeout(r, 0));
+    expect(cfg.openrouter.decide).toHaveBeenCalledTimes(1);
     expect(slow).toHaveBeenCalledTimes(1);
     await expect(slow.mock.results[0]!.value).resolves.toBe("late");
     expect(result.usage).toEqual(usage);
@@ -2680,6 +2717,33 @@ describe("runLoop — usage sums", () => {
     await runLoop(cfg, "hi", {}, collect(events));
     expect(endOf(events).usage.total_tokens).toBe(30);
     expect(endOf(events).usage.prompt_tokens).toBe(24);
+  });
+
+  test("a decide usage without output_tokens or id leaves no NaN and no generationId", async () => {
+    const decideTool = new Tool({
+      name: "echo",
+      description: "e",
+      inputSchema: z.object({}),
+      execute: async (_a, deps) => {
+        await deps.decide({ state: "x", questions: {} });
+        return "ok";
+      },
+    });
+    const cfg = mkConfig({ tools: [decideTool] });
+    (cfg.openrouter.decide as any).mockResolvedValueOnce({
+      model: "m",
+      answers: {},
+      usage: { input_tokens: 4 },
+    });
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
+      mockStream(usageChunks(undefined, true)),
+    );
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", {}, collect(events));
+    const entry = endOf(events).usageLog.find((e) => e.source === "decide");
+    expect(entry?.usage).toMatchObject({ prompt_tokens: 4, completion_tokens: 0, total_tokens: 4 });
+    expect(entry?.generationId).toBeUndefined();
+    expect(Number.isFinite(endOf(events).usage.total_tokens)).toBe(true);
   });
 
   test("two calls costing 0 give cost: 0", async () => {

@@ -361,19 +361,19 @@ const usage: Usage = {
 
 The result of an agent run. Defined at `src/types/Message.ts`. Returned by `Agent.run()` and surfaced as the payload of the `agent:end` event. Captures the run's id, the final assistant text, the full message transcript produced during the run, the reason the loop terminated, cumulative `Usage`, the per-call `usageLog` breakdown, every OpenRouter generation id observed, and — only for `stopReason === "error"` — a structured error.
 
-| Field            | Type                                                                            | Required                        | Default | Description                                                                                                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------- | ------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runId`          | `string`                                                                        | required                        | —       | Unique id of this run. Stable for the lifetime of one `Agent.run()` invocation. Matches the `runId` on every event emitted by the run.                                                         |
-| `content`        | `string`                                                                        | required                        | `""`    | Final assistant text message after all tool calls in the run. Empty string if the run produced no assistant text (e.g. errored before the first turn, or the last turn was all tool calls).    |
-| `messages`       | `Message[]`                                                                     | required                        | —       | Full conversation including all tool messages from this run. System messages are not stored here.                                                                                              |
-| `stopReason`     | `"done" \| "max_turns" \| "aborted" \| "length" \| "content_filter" \| "error"` | required                        | —       | Why the loop stopped. See the **stopReason values** section below for full semantics.                                                                                                          |
-| `usage`          | `Usage`                                                                         | required                        | —       | Accumulated usage across every LLM call in the run (including `deps.chat`, `deps.embed`, `deps.transcribe`, and rolled-up subagent usage). `is_byok` is **not** aggregated. See `Usage` above. |
-| `usageLog`       | `UsageLogEntry[]`                                                               | required                        | —       | Per-call breakdown of `usage`. One entry per LLM call this run made directly; subagent invocations contribute a single rolled-up `"agent"` entry. See **`UsageLogEntry`** below.               |
-| `generationIds`  | `string[]`                                                                      | required                        | —       | The id of each turn's response, in order, including the ids of retried attempts. Calls made through `deps.chat` are not included.                                                              |
-| `error`          | `{ code?: number; message: string; metadata?: Record<string, unknown> }`        | optional                        | —       | Populated **iff** `stopReason === "error"`. See sub-fields below.                                                                                                                              |
-| `error.code`     | `number`                                                                        | optional                        | —       | HTTP-style status or provider error code.                                                                                                                                                      |
-| `error.message`  | `string`                                                                        | required (when `error` present) | —       | Human-readable error description.                                                                                                                                                              |
-| `error.metadata` | `Record<string, unknown>`                                                       | optional                        | —       | Provider-supplied diagnostic blob (free-form).                                                                                                                                                 |
+| Field            | Type                                                                            | Required                        | Default | Description                                                                                                                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------- | ------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runId`          | `string`                                                                        | required                        | —       | Unique id of this run. Stable for the lifetime of one `Agent.run()` invocation. Matches the `runId` on every event emitted by the run.                                                                        |
+| `content`        | `string`                                                                        | required                        | `""`    | Final assistant text message after all tool calls in the run. Empty string if the run produced no assistant text (e.g. errored before the first turn, or the last turn was all tool calls).                   |
+| `messages`       | `Message[]`                                                                     | required                        | —       | Full conversation including all tool messages from this run. System messages are not stored here.                                                                                                             |
+| `stopReason`     | `"done" \| "max_turns" \| "aborted" \| "length" \| "content_filter" \| "error"` | required                        | —       | Why the loop stopped. See the **stopReason values** section below for full semantics.                                                                                                                         |
+| `usage`          | `Usage`                                                                         | required                        | —       | Accumulated usage across every LLM call in the run (including `deps.chat`, `deps.embed`, `deps.transcribe`, `deps.decide`, and rolled-up subagent usage). `is_byok` is **not** aggregated. See `Usage` above. |
+| `usageLog`       | `UsageLogEntry[]`                                                               | required                        | —       | Per-call breakdown of `usage`. One entry per LLM call this run made directly; subagent invocations contribute a single rolled-up `"agent"` entry. See **`UsageLogEntry`** below.                              |
+| `generationIds`  | `string[]`                                                                      | required                        | —       | The id of each turn's response, in order, including the ids of retried attempts. Calls made through `deps.chat` are not included.                                                                             |
+| `error`          | `{ code?: number; message: string; metadata?: Record<string, unknown> }`        | optional                        | —       | Populated **iff** `stopReason === "error"`. See sub-fields below.                                                                                                                                             |
+| `error.code`     | `number`                                                                        | optional                        | —       | HTTP-style status or provider error code.                                                                                                                                                                     |
+| `error.message`  | `string`                                                                        | required (when `error` present) | —       | Human-readable error description.                                                                                                                                                                             |
+| `error.metadata` | `Record<string, unknown>`                                                       | optional                        | —       | Provider-supplied diagnostic blob (free-form).                                                                                                                                                                |
 
 ```ts
 const result: Result = {
@@ -402,7 +402,7 @@ const result: Result = {
 Origin tag for a `UsageLogEntry`. Discriminates which kind of LLM call the entry accounts for. Defined at `src/types/Message.ts`.
 
 ```ts
-type UsageLogSource = "turn" | "tool" | "agent" | "embed" | "transcribe";
+type UsageLogSource = "turn" | "tool" | "agent" | "embed" | "transcribe" | "decide";
 ```
 
 | Value          | Source of the call                                                                                                                                                                                                         |
@@ -412,26 +412,28 @@ type UsageLogSource = "turn" | "tool" | "agent" | "embed" | "transcribe";
 | `"agent"`      | A nested `Agent` invoked as a tool. Carries the subagent's full `Result.usage` as a single summary entry; the subagent's own per-call breakdown lives on its inner `Result` (reachable via the `INNER_RESULT_KEY` Symbol). |
 | `"embed"`      | An embeddings call made via `deps.embed`.                                                                                                                                                                                  |
 | `"transcribe"` | A transcription call made via `deps.transcribe`.                                                                                                                                                                           |
+| `"decide"`     | An alpha Decisions call made via `deps.decide`.                                                                                                                                                                            |
 
 ## `UsageLogEntry`
 
-A single LLM call's contribution to a run's accumulated usage. Defined at `src/types/Message.ts`. One entry is appended for every chat, embedding, or transcription call the run made, regardless of where in the call tree it originated. Entries are in chronological order of completion.
+A single LLM call's contribution to a run's accumulated usage. Defined at `src/types/Message.ts`. One entry is appended for every chat, embedding, transcription, or Decisions call the run made, regardless of where in the call tree it originated. Entries are in chronological order of completion.
 
 The run-level invariant: `result.usage ≈ Σ result.usageLog[i].usage`, field-by-field for fields defined on at least one entry. `is_byok` is excluded from the aggregate.
 
 | Field                | Type             | Required | Description                                                                                                                                     |
 | -------------------- | ---------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `source`             | `UsageLogSource` | required | Discriminator. One of `"turn" \| "tool" \| "agent" \| "embed" \| "transcribe"`.                                                                 |
+| `source`             | `UsageLogSource` | required | Discriminator. One of `"turn" \| "tool" \| "agent" \| "embed" \| "transcribe" \| "decide"`.                                                     |
 | `runId`              | `string`         | required | Run id of the run that produced this entry. For `"agent"` entries this is the **subagent's** runId.                                             |
 | `parentRunId`        | `string`         | optional | Outer run id when this entry was produced inside a subagent (or, for `"agent"` entries, the parent's runId). Undefined for top-level activity.  |
 | `usage`              | `Usage`          | required | Per-call usage (un-aggregated, with `is_byok` preserved when reported). For `"agent"` entries this is the subagent's aggregated `Result.usage`. |
-| `generationId`       | `string`         | optional | OpenRouter generation id, when the provider returned one. Present on `"turn"`; opportunistic on `"tool"` and `"embed"`.                         |
-| `toolUseId`          | `string`         | optional | Tool-call id that initiated the LLM call. Present on `"tool"`, `"agent"`, `"embed"`, `"transcribe"`. Absent on `"turn"`.                        |
+| `generationId`       | `string`         | optional | OpenRouter generation id, when the provider returned one. Present on `"turn"`; opportunistic on `"tool"`, `"embed"` and `"decide"`.             |
+| `toolUseId`          | `string`         | optional | Tool-call id that initiated the LLM call. Present on `"tool"`, `"agent"`, `"embed"`, `"transcribe"`, `"decide"`. Absent on `"turn"`.            |
 | `toolName`           | `string`         | optional | Tool name. Present whenever `toolUseId` is.                                                                                                     |
 | `embeddingModel`     | `string`         | optional | Embedding model slug. Present only on `"embed"` entries.                                                                                        |
 | `transcriptionModel` | `string`         | optional | Transcription model slug. Present only on `"transcribe"` entries.                                                                               |
+| `decisionModel`      | `string`         | optional | Model slug that served the Decisions call (the response's `model`). Present only on `"decide"` entries.                                         |
 
-Subagent invocations attach the subagent's full inner `Result` to their `"agent"` entry via a non-enumerable Symbol key — [`INNER_RESULT_KEY`](#inner_result_key) (re-exported from the package root). Use `flattenUsageLog` (below) to recurse into subagent inner logs and produce a flat list of leaf entries (`"turn"`, `"tool"`, `"embed"`, `"transcribe"`).
+Subagent invocations attach the subagent's full inner `Result` to their `"agent"` entry via a non-enumerable Symbol key — [`INNER_RESULT_KEY`](#inner_result_key) (re-exported from the package root). Use `flattenUsageLog` (below) to recurse into subagent inner logs and produce a flat list of leaf entries (`"turn"`, `"tool"`, `"embed"`, `"transcribe"`, `"decide"`).
 
 ## `INNER_RESULT_KEY`
 
@@ -461,7 +463,7 @@ Helper for working with `Result.usageLog`. Re-exported from the package root.
 import { flattenUsageLog, INNER_RESULT_KEY } from "@sftinc/openrouter-agent";
 
 const flat = flattenUsageLog(result);
-// flat: only "turn" | "tool" | "embed" | "transcribe" entries — every "agent"
+// flat: only "turn" | "tool" | "embed" | "transcribe" | "decide" entries — every "agent"
 // summary is replaced by its subagent's expanded entries (recursively).
 ```
 

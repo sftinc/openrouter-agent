@@ -12,7 +12,7 @@ The Vitest suite. Folders mirror `src/`, plus `fixtures/` and `integration/`. At
 
 - **Stub `fetch`:** `vi.spyOn(globalThis, "fetch")` returning `sseOfChunks(...)`, restored in `afterEach`. Used for the client and for end-to-end runs. Set `process.env.OPENROUTER_API_KEY` to a dummy value, since `Transport` throws without one.
 - **Give an agent a stub client:** pass it as `openrouter` in `AgentConfig` (cast with `as unknown as OpenRouterClient`). Don't patch private fields. The stub needs `chat.createStream`, `embeddings` and `audio`.
-- **Call `runLoop` directly** with a `RunLoopConfig` whose `openrouter` is `{ createStream: vi.fn(), embed, transcribe }`.
+- **Call `runLoop` directly** with a `RunLoopConfig` whose `openrouter` is `{ createStream: vi.fn(), embed, transcribe, decide }`.
 
 ## Time
 

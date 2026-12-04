@@ -1,6 +1,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { Agent } from "../../src/agent/Agent.js";
 import { OpenRouterClient } from "../../src/openrouter/index.js";
+import type { DecisionsRequest, DecisionsResponse } from "../../src/openrouter/index.js";
 import { Tool } from "../../src/tool/index.js";
 import { z } from "zod";
 import { flattenUsageLog } from "../../src/lib/index.js";
@@ -300,6 +301,190 @@ describe("usageLog — embed entries", () => {
     });
     // 2 (turn 1) + 9 (embed) + 2 (turn 2) = 13
     expect(result.usage.total_tokens).toBe(13);
+  });
+});
+
+describe("usageLog — decide entries", () => {
+  beforeEach(() => {
+    process.env.OPENROUTER_API_KEY = "sk-test";
+  });
+
+  afterEach(() => {
+    delete process.env.OPENROUTER_API_KEY;
+  });
+
+  const toolCall = (id: string, name: string, args = "{}") =>
+    ({
+      id: `gen_${id}`,
+      choices: [
+        {
+          delta: {
+            tool_calls: [{ index: 0, id, type: "function", function: { name, arguments: args } }],
+          },
+          finish_reason: "tool_calls",
+        },
+      ],
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+    }) as any;
+  const text = (id: string) =>
+    ({
+      id: `gen_${id}`,
+      choices: [{ delta: { content: "ok" }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+    }) as any;
+  const streamOf = (chunk: any) =>
+    async function* () {
+      yield chunk;
+    };
+  const request: DecisionsRequest = {
+    state: "Checkout shows a blank page.",
+    questions: { ok: { type: "noul", instructions: "Is this a bug report?" } },
+  };
+
+  test("deps.decide from a tool appends a 'decide' entry attributed to the calling tool", async () => {
+    const client = new OpenRouterClient({ apiKey: "test" });
+    vi.spyOn(client.chat, "createStream")
+      .mockImplementationOnce(streamOf(toolCall("tu_d", "judge")))
+      .mockImplementationOnce(streamOf(text("d2")));
+    const cost_details = {
+      upstream_inference_prompt_cost: 0.0001,
+      upstream_inference_completions_cost: 0.00005,
+    };
+    const create = vi.spyOn(client.decisions, "create").mockResolvedValue({
+      id: "gen-dec-1",
+      model: "typesafe/jev-1.14-20261014",
+      answers: { ok: { type: "noul", noul: 0.9 } },
+      usage: {
+        input_tokens: 40,
+        output_tokens: 3,
+        cost: 0.0002,
+        cost_details,
+        input_tokens_details: { cached_tokens: 8 },
+        is_byok: true,
+      },
+    });
+    const judge = new Tool({
+      name: "judge",
+      description: "judge",
+      inputSchema: z.object({}),
+      execute: async (_args, deps) => {
+        await deps.decide(request);
+        return "done";
+      },
+    });
+    const agent = new Agent({
+      name: "test",
+      description: "t",
+      systemPrompt: "s",
+      client: { model: "x" },
+      tools: [judge],
+      openrouter: client,
+    });
+
+    const result = await agent.run("go");
+    const decides = result.usageLog.filter((e) => e.source === "decide");
+    expect(decides).toHaveLength(1);
+    expect(decides[0]).toEqual({
+      source: "decide",
+      runId: result.runId,
+      parentRunId: undefined,
+      generationId: "gen-dec-1",
+      toolUseId: "tu_d",
+      toolName: "judge",
+      decisionModel: "typesafe/jev-1.14-20261014",
+      usage: {
+        prompt_tokens: 40,
+        completion_tokens: 3,
+        total_tokens: 43,
+        cost: 0.0002,
+        cost_details,
+        prompt_tokens_details: { cached_tokens: 8 },
+        is_byok: true,
+      },
+    });
+    // 2 (turn 1) + 43 (decide) + 2 (turn 2) = 47
+    expect(result.usage.total_tokens).toBe(47);
+    expect(result.usage.prompt_tokens_details?.cached_tokens).toBe(8);
+    expect(result.usage.is_byok).toBeUndefined();
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0]![0]).toBe(request);
+  });
+
+  test("deps.decide with no usage in the response leaves no entry and returns the response", async () => {
+    const client = new OpenRouterClient({ apiKey: "test" });
+    vi.spyOn(client.chat, "createStream")
+      .mockImplementationOnce(streamOf(toolCall("tu_d", "judge")))
+      .mockImplementationOnce(streamOf(text("d2")));
+    const body = {
+      id: "gen-dec-2",
+      model: "m",
+      answers: { ok: { type: "noul", noul: 1 } },
+    } as unknown as DecisionsResponse;
+    vi.spyOn(client.decisions, "create").mockResolvedValue(body);
+    const judge = new Tool({
+      name: "judge",
+      description: "judge",
+      inputSchema: z.object({}),
+      execute: async (_args, deps) => JSON.stringify(await deps.decide(request)),
+    });
+    const agent = new Agent({
+      name: "test",
+      description: "t",
+      systemPrompt: "s",
+      client: { model: "x" },
+      tools: [judge],
+      openrouter: client,
+    });
+
+    const result = await agent.run("go");
+    expect(result.usageLog.filter((e) => e.source === "decide")).toHaveLength(0);
+    expect(result.messages.find((m) => m.role === "tool")?.content).toBe(JSON.stringify(body));
+  });
+
+  test("flattenUsageLog keeps a decide entry", async () => {
+    const client = new OpenRouterClient({ apiKey: "test" });
+    vi.spyOn(client.chat, "createStream")
+      .mockImplementationOnce(streamOf(toolCall("tu_c", "child", '{"input":"hi"}')))
+      .mockImplementationOnce(streamOf(toolCall("tu_j", "judge")))
+      .mockImplementationOnce(streamOf(text("c2")))
+      .mockImplementationOnce(streamOf(text("p2")));
+    vi.spyOn(client.decisions, "create").mockResolvedValue({
+      id: "gen-dec-3",
+      model: "m",
+      answers: { ok: { type: "noul", noul: 0 } },
+      usage: { input_tokens: 5, output_tokens: 1 },
+    });
+    const judge = new Tool({
+      name: "judge",
+      description: "judge",
+      inputSchema: z.object({}),
+      execute: async (_args, deps) => {
+        await deps.decide(request);
+        return "done";
+      },
+    });
+    const child = new Agent({
+      name: "child",
+      description: "c",
+      systemPrompt: "s",
+      client: { model: "x" },
+      tools: [judge],
+      openrouter: client,
+    });
+    const parent = new Agent({
+      name: "parent",
+      description: "p",
+      systemPrompt: "s",
+      client: { model: "x" },
+      tools: [child],
+      openrouter: client,
+    });
+
+    const result = await parent.run("go");
+    const decides = flattenUsageLog(result).filter((e) => e.source === "decide");
+    expect(decides).toHaveLength(1);
+    expect(decides[0]!.parentRunId).toBe(result.runId);
+    expect(result.usageLog.filter((e) => e.source === "decide")).toHaveLength(0);
   });
 });
 

@@ -14,6 +14,9 @@ const noopDeps: ToolDeps = {
   transcribe: async () => {
     throw new Error("not implemented");
   },
+  decide: async () => {
+    throw new Error("not implemented");
+  },
 };
 
 describe("Tool", () => {

@@ -552,8 +552,9 @@ export interface Result {
   stopReason: "done" | "max_turns" | "aborted" | "length" | "content_filter" | "error";
   /**
    * Accumulated usage across every LLM call this run made — including calls
-   * via `deps.chat`, embedding calls via `deps.embed`, and the rolled-up
-   * usage of every subagent. `is_byok` is **not** aggregated; per-entry
+   * via `deps.chat`, embedding calls via `deps.embed`, transcription calls
+   * via `deps.transcribe`, Decisions calls via `deps.decide`, and the
+   * rolled-up usage of every subagent. `is_byok` is **not** aggregated; per-entry
    * `usageLog[i].usage.is_byok` is preserved.
    */
   usage: Usage;
@@ -591,18 +592,20 @@ export interface Result {
  *   subagent's own per-call detail lives on its inner `Result`.
  * - `"embed"` — an embeddings call made via `deps.embed`.
  * - `"transcribe"` — a transcription call made via `deps.transcribe`.
+ * - `"decide"` — a Decisions call made via `deps.decide`.
  *
  * Note: a `"tool"` entry represents an LLM call **made by** a tool, not the
  * tool invocation itself (tool invocations don't consume tokens; only their
  * nested completions do). Same for `"agent"` — it's the rolled-up cost of
  * the subagent's work, not the cost of "calling" it.
  */
-export type UsageLogSource = "turn" | "tool" | "agent" | "embed" | "transcribe";
+export type UsageLogSource = "turn" | "tool" | "agent" | "embed" | "transcribe" | "decide";
 
 /**
  * A single LLM call's contribution to a run's accumulated usage.
  *
- * One entry is appended for every chat or embedding call the run made,
+ * One entry is appended for every chat, embedding, transcription or
+ * Decisions call the run made,
  * regardless of where in the call tree it originated. Entries are kept
  * in chronological order of completion.
  *
@@ -629,9 +632,9 @@ export interface UsageLogEntry {
   runId: string;
   /** Outer run id when this entry was produced inside a subagent (or, for `"agent"` entries, the parent's runId). Undefined for top-level activity. */
   parentRunId?: string;
-  /** OpenRouter generation id, when the provider returned one. Present on `"turn"` entries; opportunistic on `"tool"` and `"embed"`; absent on `"transcribe"`. */
+  /** OpenRouter generation id, when the provider returned one. Present on `"turn"` entries; opportunistic on `"tool"`, `"embed"` and `"decide"`; absent on `"transcribe"`. */
   generationId?: string;
-  /** Identifier of the tool call this LLM call belongs to. Present on `"tool"`, `"agent"`, `"embed"`, `"transcribe"`. Absent on `"turn"`. */
+  /** Identifier of the tool call this LLM call belongs to. Present on `"tool"`, `"agent"`, `"embed"`, `"transcribe"`, `"decide"`. Absent on `"turn"`. */
   toolUseId?: string;
   /** Tool name. Present whenever {@link UsageLogEntry.toolUseId} is. */
   toolName?: string;
@@ -639,6 +642,8 @@ export interface UsageLogEntry {
   embeddingModel?: string;
   /** Transcription model id. Present only on `"transcribe"` entries. */
   transcriptionModel?: string;
+  /** Model id that served the Decisions call. Present only on `"decide"` entries. */
+  decisionModel?: string;
   /** Per-call usage. For `"agent"` entries this is the subagent's aggregated `Result.usage`. */
   usage: Usage;
 }

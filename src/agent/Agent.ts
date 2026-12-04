@@ -606,6 +606,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
         createStream: (req, opts) => client.chat.createStream(req, opts),
         embed: (req, signal) => client.embeddings.create(req, signal),
         transcribe: (req, signal) => client.audio.transcriptions.create(req, signal),
+        decide: (req, signal) => client.decisions.create(req, signal),
       },
       openrouterClient: client,
       display: this.agentDisplay,
