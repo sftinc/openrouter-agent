@@ -55,7 +55,7 @@
 		"commit-and-tag-version": "^13.5.0",
 		"tsx": "^4.7.0",
 		"typescript": "^6.0.3",
-		"vitest": "^4.1.5",
+		"vitest": "^5.1.2",
 		"zod": "^4.6.6"
 	},
 	"engines": {
