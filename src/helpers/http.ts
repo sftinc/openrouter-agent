@@ -6,7 +6,7 @@
  * when you need custom logic between request receipt and stream start.
  */
 import type { Message } from "../types/index.js";
-import { Agent, type AgentRunOptions } from "../agent/index.js";
+import type { Agent, AgentRunOptions } from "../agent/index.js";
 import { SessionBusyError } from "../session/index.js";
 import {
   pipeEventsToNodeResponse,

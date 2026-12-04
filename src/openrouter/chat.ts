@@ -18,7 +18,7 @@
  * See https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion.
  */
 
-import { Transport, type RequestOptions } from "./transport.js";
+import type { Transport, RequestOptions } from "./transport.js";
 import { parseSseStream } from "./sse.js";
 import { StreamTruncatedError } from "./errors.js";
 import { assembleCompletionsResponse } from "./assembleCompletionsResponse.js";

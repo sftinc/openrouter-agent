@@ -3,7 +3,7 @@
  * wrapped.
  */
 
-import { Transport } from "../transport.js";
+import type { Transport } from "../transport.js";
 import { TranscriptionsNamespace } from "./transcriptions.js";
 import type { TranscriptionsDefaults } from "./transcriptions.types.js";
 

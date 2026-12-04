@@ -10,7 +10,7 @@
  *   3. {@link EmbedRequest.model} per call.
  */
 
-import { Transport, type RequestOptions } from "./transport.js";
+import type { Transport, RequestOptions } from "./transport.js";
 import { OpenRouterError } from "./errors.js";
 import type { EmbedRequest, EmbedResponse, EmbeddingsDefaults } from "./client.js";
 

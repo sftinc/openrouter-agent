@@ -8,7 +8,7 @@
  *   3. {@link TranscriptionRequest.model} per call.
  */
 
-import { Transport, type RequestOptions } from "../transport.js";
+import type { Transport, RequestOptions } from "../transport.js";
 import { OpenRouterError } from "../errors.js";
 import type {
 	TranscriptionRequest,
