@@ -411,7 +411,8 @@ export type Annotation = UrlCitationAnnotation | FileAnnotation | WebSearchCitat
  * Cumulative token and cost accounting for a single agent run.
  *
  * Every LLM call performed during a run contributes to a single `Usage`
- * record; numeric fields are summed across calls. The shape mirrors
+ * record; numeric fields, nested detail records included, are summed across
+ * calls. `cost` is `0` (not absent) when every call cost `0`. The shape mirrors
  * OpenRouter's `ResponseUsage` field on a chat-completion response, with
  * the additional invariant that the agent reports the union of every field
  * any provider returned during the run.
@@ -455,14 +456,36 @@ export interface Usage {
     audio_tokens?: number;
     /** Image-modality output tokens (provider-dependent). */
     image_tokens?: number;
+    /** Predicted-output tokens that appeared in the completion. */
+    accepted_prediction_tokens?: number;
+    /** Predicted-output tokens that did not appear in the completion. */
+    rejected_prediction_tokens?: number;
   };
   /**
    * OpenRouter server-side tool usage. Counts tools invoked by OpenRouter's
    * own infrastructure (not host-executed tools).
    */
-  server_tool_use?: {
+  server_tool_use_details?: {
+    /** Number of tool calls the model requested. */
+    tool_calls_requested?: number;
+    /** Number of tool calls OpenRouter executed. */
+    tool_calls_executed?: number;
     /** Number of OpenRouter-hosted web search requests issued. */
     web_search_requests?: number;
+  };
+  /**
+   * Usage of deferred tools, reported separately from the main counts.
+   * Present only when at least one call in the run reported it.
+   */
+  deferred_tools_details?: {
+    /** Number of turns that used deferred tools. */
+    turns: number;
+    /** Prompt tokens those turns used. */
+    prompt_tokens: number;
+    /** Completion tokens those turns used. */
+    completion_tokens: number;
+    /** Total tokens those turns used. */
+    total_tokens: number;
   };
   /**
    * Cost broken down by upstream pricing component. Provider-dependent.
@@ -474,12 +497,14 @@ export interface Usage {
     upstream_inference_prompt_cost?: number;
     /** Upstream completion-token cost in USD. */
     upstream_inference_completions_cost?: number;
+    /** Cost of OpenRouter server-side tools in USD. */
+    server_tool_cost?: number;
   };
   /**
    * Whether this specific call was billed to the user's BYOK provider key.
-   * This field is **not** aggregated into `Result.usage`; consult per-entry
-   * `usageLog[i].usage.is_byok` for the per-call value, since aggregating
-   * a per-call boolean across a multi-call run is lossy.
+   * Booleans are skipped when usage is summed, so this field is **not** on
+   * `Result.usage`; consult per-entry `usageLog[i].usage.is_byok` for the
+   * per-call value.
    */
   is_byok?: boolean;
 }

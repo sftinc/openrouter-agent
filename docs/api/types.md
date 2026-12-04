@@ -309,14 +309,14 @@ for (const ann of message.annotations ?? []) {
 
 Cumulative token and cost accounting for a single agent run. Defined at `src/types/Message.ts:215-275`. The shape mirrors OpenRouter's `ResponseUsage` field on a chat-completion response.
 
-**Accumulation semantics.** Every LLM call performed during a run contributes to a single `Usage` record. Numeric fields (including `cost`, every `*_tokens` field, and every nested `*_details` field) are **summed across calls**. Optional fields are **omitted** (rather than zeroed) when no provider in the run reported them. The agent reports the union of every field any provider returned during the run. **`is_byok` is intentionally excluded from the run-level aggregate** — it is a per-call boolean and any aggregation rule across mixed runs is lossy; consult `Result.usageLog[i].usage.is_byok` for the per-call value. The merging logic lives in `src/lib/` (internal) and is invoked on each completion before being surfaced as `Result.usage`.
+**Accumulation semantics.** Every LLM call performed during a run contributes to a single `Usage` record. Numeric fields (including `cost`, every `*_tokens` field, and every nested `*_details` field) are **summed across calls**, recursively; `cost` is `0` (not absent) when every call cost `0`. Optional fields are **omitted** (rather than zeroed) when no provider in the run reported them. The agent reports the union of every field any provider returned during the run. **Booleans, strings and `null` are skipped, so `is_byok` is not on the run-level aggregate** — consult `Result.usageLog[i].usage.is_byok` for the per-call value. The merging logic lives in `src/lib/` (internal) and is invoked on each completion before being surfaced as `Result.usage`.
 
 | Field                                              | Type      | Required | Default | Description                                                                                          |
 | -------------------------------------------------- | --------- | -------- | ------- | ---------------------------------------------------------------------------------------------------- |
 | `prompt_tokens`                                    | `number`  | required | —       | Total tokens the provider counted as input across all calls in the run.                              |
 | `completion_tokens`                                | `number`  | required | —       | Total tokens the provider counted as output across all calls.                                        |
 | `total_tokens`                                     | `number`  | required | —       | `prompt_tokens + completion_tokens`, for convenience.                                                |
-| `cost`                                             | `number`  | optional | —       | Provider-reported cost in USD. Summed across calls.                                                  |
+| `cost`                                             | `number`  | optional | —       | Provider-reported cost in USD. Summed across calls; `0` when every call cost `0`.                    |
 | `prompt_tokens_details`                            | `object`  | optional | —       | Fine-grained breakdown of prompt tokens. See sub-fields below.                                       |
 | `prompt_tokens_details.cached_tokens`              | `number`  | optional | —       | Tokens served from the provider's prompt cache.                                                      |
 | `prompt_tokens_details.cache_write_tokens`         | `number`  | optional | —       | Tokens written into the provider's prompt cache on this turn.                                        |
@@ -326,13 +326,23 @@ Cumulative token and cost accounting for a single agent run. Defined at `src/typ
 | `completion_tokens_details.reasoning_tokens`       | `number`  | optional | —       | Hidden chain-of-thought / reasoning tokens billed as completions.                                    |
 | `completion_tokens_details.audio_tokens`           | `number`  | optional | —       | Audio-modality output tokens (provider-dependent).                                                   |
 | `completion_tokens_details.image_tokens`           | `number`  | optional | —       | Image-modality output tokens (provider-dependent).                                                   |
-| `server_tool_use`                                  | `object`  | optional | —       | OpenRouter server-side tool usage — counts tools invoked by OpenRouter's own infrastructure (not host-executed tools). |
-| `server_tool_use.web_search_requests`              | `number`  | optional | —       | Number of OpenRouter-hosted web search requests issued.                                              |
+| `completion_tokens_details.accepted_prediction_tokens` | `number` | optional | —    | Predicted-output tokens that appeared in the completion.                                             |
+| `completion_tokens_details.rejected_prediction_tokens` | `number` | optional | —    | Predicted-output tokens that did not appear in the completion.                                       |
+| `server_tool_use_details`                          | `object`  | optional | —       | OpenRouter server-side tool usage — counts tools invoked by OpenRouter's own infrastructure (not host-executed tools). |
+| `server_tool_use_details.tool_calls_requested`     | `number`  | optional | —       | Number of tool calls the model requested.                                                            |
+| `server_tool_use_details.tool_calls_executed`      | `number`  | optional | —       | Number of tool calls OpenRouter executed.                                                            |
+| `server_tool_use_details.web_search_requests`      | `number`  | optional | —       | Number of OpenRouter-hosted web search requests issued.                                              |
+| `deferred_tools_details`                           | `object`  | optional | —       | Usage of deferred tools, reported separately from the main counts.                                   |
+| `deferred_tools_details.turns`                     | `number`  | required | —       | Number of turns that used deferred tools.                                                            |
+| `deferred_tools_details.prompt_tokens`             | `number`  | required | —       | Prompt tokens those turns used.                                                                      |
+| `deferred_tools_details.completion_tokens`         | `number`  | required | —       | Completion tokens those turns used.                                                                  |
+| `deferred_tools_details.total_tokens`              | `number`  | required | —       | Total tokens those turns used.                                                                       |
 | `cost_details`                                     | `object`  | optional | —       | Cost broken down by upstream pricing component. Provider-dependent.                                  |
 | `cost_details.upstream_inference_cost`             | `number`  | optional | —       | Total upstream cost in USD before OpenRouter markup.                                                 |
 | `cost_details.upstream_inference_prompt_cost`      | `number`  | optional | —       | Upstream prompt-token cost in USD.                                                                   |
 | `cost_details.upstream_inference_completions_cost` | `number`  | optional | —       | Upstream completion-token cost in USD.                                                               |
-| `is_byok`                                          | `boolean` | optional | —       | Whether the call was billed to the user's BYOK provider key. **Not aggregated into `Result.usage`** — only present on per-entry `usageLog[i].usage`. |
+| `cost_details.server_tool_cost`                    | `number`  | optional | —       | Cost of OpenRouter server-side tools in USD.                                                         |
+| `is_byok`                                          | `boolean` | optional | —       | Whether the call was billed to the user's BYOK provider key. **Not on `Result.usage`** (booleans are skipped when summing) — only present on per-entry `usageLog[i].usage`. |
 
 ```ts
 const usage: Usage = {

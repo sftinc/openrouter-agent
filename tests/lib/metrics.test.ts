@@ -33,5 +33,18 @@ describe("mergeNumericRecords", () => {
     const a = { cached_tokens: 5, ratio: "high" as unknown as number };
     const b = { cached_tokens: 3 };
     expect(mergeNumericRecords(a, b)).toEqual({ cached_tokens: 8 });
+    expect(mergeNumericRecords({ a: 1, flag: true, s: "x", n: null } as any, { a: 1, flag: false } as any)).toEqual({ a: 2 });
+  });
+
+  test("sums nested records key by key", () => {
+    expect(mergeNumericRecords({ a: 1, d: { x: 1, y: 2 } }, { a: 2, d: { y: 3, z: 4 } })).toEqual({ a: 3, d: { x: 1, y: 5, z: 4 } });
+  });
+
+  test("carries a nested key present on one side only", () => {
+    expect(mergeNumericRecords({ d: { x: 1 } }, {} as any)).toEqual({ d: { x: 1 } });
+  });
+
+  test("keeps a's value when a key is a number on one side and an object on the other", () => {
+    expect(mergeNumericRecords({ k: 1 } as any, { k: { x: 2 } } as any)).toEqual({ k: 1 });
   });
 });

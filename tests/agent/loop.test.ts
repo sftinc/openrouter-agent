@@ -2197,3 +2197,62 @@ describe("abort during a tool batch", () => {
     expect((cfg.openrouter.completeStream as any).mock.calls[0][0].model).toBe("anthropic/claude-haiku-4.5");
   });
 });
+
+describe("runLoop — usage sums", () => {
+  const usageChunks = (usage: any, tool = false) =>
+    mockChunks(tool ? { content: null, finish_reason: "tool_calls", tool_calls: [echoCall], usage } : { content: "done", usage });
+
+  test("sums server_tool_use_details and deferred_tools_details across turns", async () => {
+    const u = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2,
+      server_tool_use_details: { web_search_requests: 1, tool_calls_requested: 2 },
+      deferred_tools_details: { turns: 1, prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } };
+    const cfg = mkConfig({ tools: [echoTool()] });
+    (cfg.openrouter.completeStream as any)
+      .mockImplementationOnce(() => mockStream(usageChunks(u, true)))
+      .mockImplementationOnce(() => mockStream(usageChunks(u)));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", {}, collect(events));
+    expect(endOf(events).usage).toMatchObject({
+      server_tool_use_details: { web_search_requests: 2, tool_calls_requested: 4 },
+      deferred_tools_details: { turns: 2, prompt_tokens: 6, completion_tokens: 8, total_tokens: 14 },
+    });
+  });
+
+  test("an embed usage without total_tokens leaves no NaN", async () => {
+    const embedTool = new Tool({ name: "echo", description: "e", inputSchema: z.object({}),
+      execute: async (_a, deps) => { await deps.embed({ input: "x" } as any); return "ok"; } });
+    const cfg = mkConfig({ tools: [embedTool] });
+    (cfg.openrouter.embed as any).mockResolvedValueOnce({ id: "e", object: "list", model: "m", data: [], usage: { prompt_tokens: 4 } });
+    (cfg.openrouter.completeStream as any).mockImplementationOnce(() => mockStream(usageChunks(undefined, true)));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", {}, collect(events));
+    expect(endOf(events).usage.total_tokens).toBe(30);
+    expect(endOf(events).usage.prompt_tokens).toBe(24);
+  });
+
+  test("two calls costing 0 give cost: 0", async () => {
+    const u = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2, cost: 0 };
+    const cfg = mkConfig({ tools: [echoTool()] });
+    (cfg.openrouter.completeStream as any)
+      .mockImplementationOnce(() => mockStream(usageChunks(u, true)))
+      .mockImplementationOnce(() => mockStream(usageChunks(u)));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", {}, collect(events));
+    expect(endOf(events).usage.cost).toBe(0);
+  });
+
+  test("null detail objects and is_byok never break the sum", async () => {
+    const u = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2, cost_details: null, prompt_tokens_details: null, is_byok: true };
+    const cfg = mkConfig({ tools: [echoTool()] });
+    (cfg.openrouter.completeStream as any)
+      .mockImplementationOnce(() => mockStream(usageChunks(u, true)))
+      .mockImplementationOnce(() => mockStream(usageChunks(u)));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", {}, collect(events));
+    const usage = endOf(events).usage as any;
+    expect(endOf(events).stopReason).toBe("done");
+    expect(usage.total_tokens).toBe(4);
+    expect(usage.is_byok).toBeUndefined();
+    expect(usage.cost_details).toBeUndefined();
+  });
+});

@@ -207,32 +207,20 @@ function zeroUsage(): Usage {
 }
 
 /**
- * Sum two {@link Usage} values, merging structured detail records and
- * carrying through optional fields (`cost`, `*_details`).
+ * Sum two {@link Usage} values with {@link mergeNumericRecords}.
+ *
+ * Every number is summed key by key, nested detail records included, so a
+ * field OpenRouter adds later is summed with no code change. Booleans
+ * (`is_byok`), strings and `null` are skipped.
  *
  * @param a The running total. Returned unchanged if `b` is `undefined`.
  * @param b The increment to add. May be `undefined` (no-op).
- * @returns A new `Usage` representing `a + b`. `cost` resolves to
- *   `undefined` when both sides contributed zero (avoids reporting a
- *   spurious `0` cost).
+ * @returns A new `Usage` representing `a + b`. `cost` is `0` when every call
+ *   cost `0`, and absent when no call reported one.
  */
 function addUsage(a: Usage, b: Usage | undefined): Usage {
-  if (!b) return a;
-  return {
-    prompt_tokens: a.prompt_tokens + b.prompt_tokens,
-    completion_tokens: a.completion_tokens + b.completion_tokens,
-    total_tokens: a.total_tokens + b.total_tokens,
-    cost: (a.cost ?? 0) + (b.cost ?? 0) || undefined,
-    prompt_tokens_details: mergeNumericRecords(a.prompt_tokens_details, b.prompt_tokens_details),
-    completion_tokens_details: mergeNumericRecords(a.completion_tokens_details, b.completion_tokens_details),
-    server_tool_use: mergeNumericRecords(a.server_tool_use, b.server_tool_use),
-    cost_details: mergeNumericRecords(a.cost_details, b.cost_details),
-    // is_byok intentionally omitted: it is a per-call boolean and any
-    // aggregation rule is lossy on mixed runs. Per-entry
-    // `usageLog[i].usage.is_byok` remains accurate.
-  };
+  return b ? mergeNumericRecords(a, b)! : a;
 }
-
 
 /**
  * Coerce an arbitrary tool return value into a structured {@link ToolResult}.

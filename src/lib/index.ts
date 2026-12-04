@@ -7,8 +7,8 @@
  *
  * Re-exports:
  * - {@link generateId} — short prefixed pseudo-random IDs (see `./ids.ts`).
- * - {@link mergeNumericRecords} — additive merge of two numeric-counter
- *   records, used to accumulate token/cost details across LLM calls
+ * - {@link mergeNumericRecords} — recursive additive merge of two
+ *   numeric-counter records, used to accumulate token/cost details across LLM calls
  *   (see `./metrics.ts`).
  * - {@link buildToolResultMessage} / {@link buildToolErrorMessage} —
  *   constructors for the `role: "tool"` conversation messages appended after
