@@ -5,13 +5,14 @@ A small, typed Node.js + TypeScript agent-loop wrapper around [OpenRouter](https
 The public surface is intentionally narrow. There is one canonical entrypoint — the package root — and one canonical run method (`agent.run(input)`) that is both awaitable and async-iterable.
 
 - **Runtime:** Node.js `>= 22` (uses native `fetch`, `AbortSignal`, `ReadableStream`).
-- **License:** see `package.json`.
+- **License:** MIT (see `LICENSE`).
 
 ## Table of contents
 
 - [Install](#install)
 - [Environment](#environment)
 - [Quickstart](#quickstart)
+- [Prompt caching](#prompt-caching)
 - [Streaming events](#streaming-events)
 - [Reliability and retries](#reliability-and-retries)
 - [Subagents](#subagents)
@@ -30,12 +31,14 @@ npm install @sftinc/openrouter-agent zod
 
 `zod` `^4.6.6` is a peer dependency that your project installs itself (npm 7 or newer installs it automatically), so your app and the package share one copy. It is the only validation library accepted for tool input schemas, and the package generates JSON Schema from your Zod schemas via Zod 4's `z.toJSONSchema()`.
 
+Types need `@types/node` (or the `DOM` lib) in your project: the published `.d.ts` files use `Response`, `ReadableStream` and `AbortSignal`.
+
 ## Environment
 
 | Variable | Required | Description |
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | Yes (unless `apiKey` passed explicitly) | OpenRouter API key. The lazy default client and any `new OpenRouterClient()` call without an explicit `apiKey` falls back to this. |
-| `OPENROUTER_DEBUG` | No | When set to a truthy value, the client logs request/response bodies for streaming and non-streaming completions. Verbose — leave unset in production. |
+| `OPENROUTER_DEBUG` | No | When set to a truthy value, the client logs response bodies (a transcription's request settings too, never its audio), tool results and error responses. Embedding vectors are left out. Verbose — leave unset in production. |
 
 ## Quickstart
 
@@ -72,7 +75,7 @@ const agent = new Agent({
 
 const result = await agent.run("What is 347 * 29?");
 
-console.log(result.text);        // assistant's final text
+console.log(result.content);     // assistant's final text
 console.log(result.stopReason);  // "done" | "max_turns" | "length" | "content_filter" | "error" | "aborted"
 console.log(result.usage);       // token + cost totals across the whole run
 ```
@@ -84,6 +87,8 @@ console.log(result.usage);       // token + cost totals across the whole run
 When an agent makes repeated requests with a large static prefix — a long system prompt, a stable tool catalog, or both — the provider can serve that prefix from its prompt cache instead of re-processing it on every call. That typically translates into both lower latency and meaningfully lower per-call cost. Opt in with `AgentConfig.cache`:
 
 ```ts
+import { Agent } from "@sftinc/openrouter-agent";
+
 const agent = new Agent({
   name: "writer",
   description: "Drafts against a long, stable brief.",
@@ -105,13 +110,17 @@ Block markers work on Anthropic, Google and Alibaba models and are converted for
 `agent.run(input)` returns an `AgentRun` handle that is **both** `PromiseLike<Result>` and `AsyncIterable<AgentEvent>`. You choose how to consume it:
 
 ```ts
+import { Agent } from "@sftinc/openrouter-agent";
+
+const agent = new Agent({ name: "planner", description: "Plans trips." });
+
 // Awaitable form — wait for the final Result.
 const result = await agent.run("Plan a three-day trip to Kyoto.");
 
 // Iterable form — observe events as they happen.
 for await (const event of agent.run("Plan a three-day trip to Kyoto.")) {
   if (event.type === "tool:start")    console.log("→", event.toolName);
-  if (event.type === "message:delta") process.stdout.write(event.delta.text ?? "");
+  if (event.type === "message:delta") process.stdout.write(event.content);
   if (event.type === "agent:end")     console.log("\nstop:", event.result.stopReason);
 }
 ```
@@ -119,7 +128,10 @@ for await (const event of agent.run("Plan a three-day trip to Kyoto.")) {
 A single `AgentRun` is single-consumer — choose one shape per call. Note that `SessionBusyError` is thrown **synchronously** by `agent.run(...)` (before the handle is returned) when a second concurrent run targets the same `sessionId`, so wrap the call site, not the `await`:
 
 ```ts
-import { SessionBusyError } from "@sftinc/openrouter-agent";
+import { Agent, SessionBusyError } from "@sftinc/openrouter-agent";
+
+const agent = new Agent({ name: "planner", description: "Plans trips." });
+const input = "Plan a three-day trip to Kyoto.";
 
 try {
   const run = agent.run(input, { sessionId: "user-42" });
@@ -133,7 +145,7 @@ try {
 }
 ```
 
-For the full event vocabulary (`agent:start`, `message`, `message:delta`, `tool:start`, `tool:progress`, `tool:end` success/error, `retry`, `error`, `agent:end`), see [docs/api/agent.md](./docs/api/agent.md).
+For the full event vocabulary (`agent:start`, `message`, `message:delta`, `message:preamble`, `tool:start`, `tool:progress`, `tool:end` success/error, `retry`, `error`, `agent:end`), see [docs/api/agent.md](./docs/api/agent.md).
 
 ## Reliability and retries
 
@@ -141,11 +153,11 @@ Each LLM call inside a turn is retried automatically for transient failures, but
 
 What retries cover, by default:
 
-- HTTP `408`, `429`, `500`, `502`, `503`, `504` from OpenRouter.
+- HTTP `408`, `429`, `500`, `502`, `503`, `504`, `524`, `529` from OpenRouter.
 - Pre-headers transport errors (DNS, ECONNRESET, ECONNREFUSED, ETIMEDOUT, TLS).
 - `StreamTruncatedError` — connection drops mid-SSE without a terminal `finish_reason` / `[DONE]`.
 - `IdleTimeoutError` — no chunk arrives within the configured idle window.
-- Mid-stream provider errors (`finish_reason: "error"` or `chunk.error`) seen before any content delta.
+- Mid-stream provider errors (`finish_reason: "error"` or `chunk.error`) seen before any content delta, when the error's code is retryable or missing (a 400 or 401 surfaces at once).
 
 What never retries: `4xx` other than `408`/`429`, `content_filter`, and any `AbortError`.
 
@@ -180,7 +192,7 @@ const result = await agent.run("Plan a trip.", {
 });
 ```
 
-Each retried-and-classified-retryable failure emits one `retry` event before the backoff sleep, carrying `{ runId, turn, attempt, delayMs, error }`. The give-up after exhausting the budget emits the existing `error` event — there is no `retry` event for the give-up.
+Each retried-and-classified-retryable failure emits one `retry` event before the backoff sleep, carrying `{ runId, turn, attempt, delayMs, error }`. The give-up after exhausting the budget emits the existing `error` event — there is no `retry` event for the give-up. HTTP 429 and 5xx retries made inside the client emit no `retry` event.
 
 `AbortSignal` always wins: an abort during the backoff sleep gives up immediately and surfaces as `stopReason: "aborted"` with no further attempts.
 
@@ -189,6 +201,8 @@ Each retried-and-classified-retryable failure emits one `retry` event before the
 `Agent` extends `Tool`, so any agent can be passed as a tool to another agent:
 
 ```ts
+import { Agent } from "@sftinc/openrouter-agent";
+
 const researcher = new Agent({
   name: "researcher",
   description: "Find authoritative answers to factual questions.",
@@ -213,21 +227,30 @@ The package ships streaming HTTP helpers for both Node `http`/`http2` and the We
 Node (Express, Fastify, raw `http`):
 
 ```ts
-import { handleAgentRun } from "@sftinc/openrouter-agent";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { Agent, handleAgentRun } from "@sftinc/openrouter-agent";
 
-app.post("/api/chat", async (req, res) => {
-  await handleAgentRun({ agent, req, res, input: req.body.input, sessionId: req.body.sessionId });
-});
+const agent = new Agent({ name: "chat", description: "A chat assistant." });
+
+// An Express-style handler (`req.body` is parsed JSON): app.post("/api/chat", chat)
+export async function chat(
+  req: IncomingMessage & { body: { input: string; sessionId?: string } },
+  res: ServerResponse,
+) {
+  await handleAgentRun(agent, req.body.input, res, { sessionId: req.body.sessionId });
+}
 ```
 
 Web (Cloudflare Workers, Deno, Bun, Next.js App Router):
 
 ```ts
-import { handleAgentRunWebResponse } from "@sftinc/openrouter-agent";
+import { Agent, handleAgentRunWebResponse } from "@sftinc/openrouter-agent";
+
+const agent = new Agent({ name: "chat", description: "A chat assistant." });
 
 export async function POST(request: Request) {
-  const { input, sessionId } = await request.json();
-  return handleAgentRunWebResponse({ agent, request, input, sessionId });
+  const { input, sessionId } = (await request.json()) as { input: string; sessionId?: string };
+  return handleAgentRunWebResponse(agent, input, { sessionId });
 }
 ```
 
@@ -293,10 +316,22 @@ Runnable examples ship in `examples/`:
   npm run demo:sub-agent
   ```
 
-- `examples/direct-client/` — single-shot `OpenRouterClient.chat.complete` call (no `Agent` loop). Demonstrates the raw client surface using OpenRouter's `openrouter:web_search` server tool.
+- `examples/direct-client/` — one `OpenRouterClient.chat.complete` call (no `Agent` loop), a plain text generation.
 
   ```bash
-  npm run demo:direct-client -- "Latest GDP figures for Brazil"
+  npm run demo:direct-client -- "your prompt"
+  ```
+
+- `examples/stream-client/` — one `chat.completeStream` call that prints content deltas as they arrive.
+
+  ```bash
+  npm run demo:stream-client -- "your prompt"
+  ```
+
+- `examples/scoped-sessions/` — a session store scoped to the signed-in user, so one client can't read another's session.
+
+  ```bash
+  npm run demo:scoped-sessions
   ```
 
 - `examples/full-demo/` — Node HTTP server that streams `AgentEvent` NDJSON to a browser chat client. Useful as a reference integration for `handleAgentRun`.
@@ -312,14 +347,14 @@ All examples expect `OPENROUTER_API_KEY` in a local `.env` file (loaded via `--e
 
 ```bash
 npm install         # install dependencies
-npm run typecheck   # tsc --noEmit
+npm run typecheck   # src, tests and examples
 npm test            # run the Vitest suite once
 npm run test:watch  # watch mode
 npm run build       # emit dist/
 ```
 
 Run a single test file: `npm test -- tests/agent/loop.test.ts`
-Run a single test by name: `npm test -- -t "handles tool errors"`
+Run a single test by name: `npm test -- -t "tool handler throws"`
 
 The repository's contributor conventions (folder layout, JSDoc rules) live in [`CLAUDE.md`](./CLAUDE.md). They apply to AI-assisted edits and human PRs equally.
 
@@ -327,7 +362,7 @@ The repository's contributor conventions (folder layout, JSDoc rules) live in [`
 
 This package is designed to be readable by both humans and AI coding agents (Claude Code, Copilot, Cursor, etc.). To work with it efficiently:
 
-1. **Treat `docs/api/` as the source of truth.** Every public export, parameter, field, default, and error is documented there with `file:line` citations into the source.
+1. **Treat `docs/api/` as the source of truth.** Every public export, parameter, field, default, and error is documented there with the source file and symbol for each export.
 2. **Treat the package root as the only supported import path.** Do not import from `@sftinc/openrouter-agent/src/...`. Symbols flagged "folder-internal" in the API docs may move without a major-version bump.
 3. **One run method, two shapes.** `agent.run(input, options?)` returns an `AgentRun`. Either `await` it for a `Result`, or `for await` it for events. Do not look for a separate `runStream` — there isn't one.
 4. **`SessionBusyError` throws synchronously** from `agent.run(...)` itself (before the handle is returned). Wrap the call, not the `await`.
@@ -335,6 +370,6 @@ This package is designed to be readable by both humans and AI coding agents (Cla
 6. **Sessions strip the `system` role.** The agent's `systemPrompt` is configuration, not history. It is never written to a `SessionStore` and is stripped on defensive load.
 7. **Failed and aborted runs do not write back to the session.** Retrying the same user input on the same `sessionId` is safe.
 8. **Transient LLM-call failures retry automatically before any `message:delta`.** See [Reliability and retries](#reliability-and-retries). Failures *after* the first content delta are committed and surface as `stopReason: "error"`. Tune via `AgentConfig.retry` or per-run `AgentRunOptions.retry`; `RetryConfig`, `defaultIsRetryable`, `StreamTruncatedError`, and `IdleTimeoutError` are all package-root exports.
-9. **Tools validate inputs with Zod, advertise via `z.toJSONSchema(schema, { target: "draft-7" })`.** Use Zod 4 schemas; non-Zod schemas are not supported.
+9. **Tools validate inputs with Zod, advertise draft-7 JSON Schema built from the schema's input side.** Use Zod 4 schemas; non-Zod schemas are not supported.
 
 When in doubt, consult [`docs/api/agent.md`](./docs/api/agent.md) for run-loop semantics and [`docs/api/index.md`](./docs/api/index.md) for the full navigation map.
