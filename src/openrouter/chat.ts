@@ -36,7 +36,7 @@ import type { CompletionChunk, CompletionsRequest, CompletionsResponse, LLMConfi
  *
  * const client = new OpenRouterClient({
  *   apiKey: process.env.OPENROUTER_API_KEY,
- *   chat: { model: "anthropic/claude-haiku-4.5", temperature: 0.2 },
+ *   chat: { model: "openai/gpt-6.1-terra", temperature: 0.2 },
  * });
  * const res = await client.chat.complete({
  *   messages: [{ role: "user", content: "hi" }],

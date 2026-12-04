@@ -44,7 +44,7 @@ import type { CacheConfig } from "./applyCacheControl.js";
  *   systemPrompt: "You write concise haiku.",
  *   tools: [],
  *   maxTurns: 5,
- *   client: { model: "anthropic/claude-haiku-4.5", temperature: 0.7 },
+ *   client: { model: "openai/gpt-6.1-terra", temperature: 0.7 },
  * };
  * const agent = new Agent(config);
  * ```
@@ -96,7 +96,7 @@ export interface AgentConfig<Input> {
    * const agent = new Agent({
    *   name: "assistant",
    *   description: "General assistant.",
-   *   client: { model: "anthropic/claude-sonnet-4.6" },
+   *   client: { model: "openai/gpt-6.1-terra" },
    *   systemPrompt: (ctx) => {
    *     const tz = (ctx?.timezone as string) ?? "UTC";
    *     const today = new Intl.DateTimeFormat("en-US", {

@@ -27,7 +27,7 @@ import type {
  *
  * const client = new OpenRouterClient({
  *   apiKey: process.env.OPENROUTER_API_KEY,
- *   audio: { transcriptions: { model: "openai/whisper-large-v3-turbo", language: "en" } },
+ *   audio: { transcriptions: { model: "openai/gpt-transcribe", language: "en" } },
  * });
  * const audio = await fs.readFile("voice.wav");
  * const res = await client.audio.transcriptions.create({

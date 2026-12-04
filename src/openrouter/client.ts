@@ -156,9 +156,9 @@ export interface EmbeddingsDefaults {
  *   apiKey: process.env.OPENROUTER_API_KEY,
  *   referer: "https://myapp.com",
  *   title: "my-app",
- *   chat: { model: "anthropic/claude-haiku-4.5", temperature: 0.2 },
- *   embeddings: { model: "qwen/qwen3-embedding-8b" },
- *   audio: { transcriptions: { model: "openai/whisper-large-v3-turbo" } },
+ *   chat: { model: "openai/gpt-6.1-terra", temperature: 0.2 },
+ *   embeddings: { model: "openai/text-embedding-3-small" },
+ *   audio: { transcriptions: { model: "openai/gpt-transcribe" } },
  * });
  * ```
  */
@@ -196,7 +196,7 @@ export interface OpenRouterClientOptions {
  *
  * const client = new OpenRouterClient({
  *   apiKey: process.env.OPENROUTER_API_KEY,
- *   chat: { model: "anthropic/claude-haiku-4.5" },
+ *   chat: { model: "openai/gpt-6.1-terra" },
  * });
  * const res = await client.chat.complete({
  *   messages: [{ role: "user", content: "hi" }],

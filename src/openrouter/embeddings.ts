@@ -25,7 +25,7 @@ import type { EmbedRequest, EmbedResponse, EmbeddingsDefaults } from "./client.j
  *
  * const client = new OpenRouterClient({
  *   apiKey: process.env.OPENROUTER_API_KEY,
- *   embeddings: { model: "qwen/qwen3-embedding-8b", dimensions: 1536 },
+ *   embeddings: { model: "openai/text-embedding-3-small", dimensions: 1536 },
  * });
  * const res = await client.embeddings.create({ input: ["hello", "world"] });
  * const vecs = res.data.map((d) => d.embedding as number[]);

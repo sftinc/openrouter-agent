@@ -98,7 +98,7 @@ setOpenRouterClient({
   referer: "https://example.com",
   title: "my-app",
   chat: {
-    model: "anthropic/claude-haiku-4.5",
+    model: "openai/gpt-6.1-terra",
     max_completion_tokens: 2000,
     temperature: 0.3,
   },
@@ -200,13 +200,13 @@ Each namespace exposes a `defaults` getter that returns a fresh shallow copy of 
 
 ```ts
 const client = new OpenRouterClient({
-  chat: { model: "x-ai/grok-4.7", temperature: 0.5 },
+  chat: { model: "openai/gpt-6.1-terra", temperature: 0.5 },
   embeddings: { model: "openai/text-embedding-3-small" },
-  audio: { transcriptions: { model: "openai/whisper-large-v3-turbo" } },
+  audio: { transcriptions: { model: "openai/gpt-transcribe" } },
 });
-console.log(client.chat.defaults);                  // { model: "x-ai/grok-4.7", temperature: 0.5 }
+console.log(client.chat.defaults);                  // { model: "openai/gpt-6.1-terra", temperature: 0.5 }
 console.log(client.embeddings.defaults);            // { model: "openai/text-embedding-3-small" }
-console.log(client.audio.transcriptions.defaults);  // { model: "openai/whisper-large-v3-turbo" }
+console.log(client.audio.transcriptions.defaults);  // { model: "openai/gpt-transcribe" }
 ```
 
 The agent loop reads `client.chat.defaults` to know which `LLMConfig` fields the client will already supply.
@@ -264,7 +264,7 @@ Same connection-level retry semantics as `chat.completeStream` (they share a cod
 import { OpenRouterClient } from "@sftinc/openrouter-agent";
 
 const client = new OpenRouterClient({
-  chat: { model: "anthropic/claude-haiku-4.5", temperature: 0.2 },
+  chat: { model: "openai/gpt-6.1-terra", temperature: 0.2 },
 });
 
 const res = await client.chat.complete({
@@ -319,7 +319,7 @@ Direct callers of `chat.completeStream` (without `Agent`) get connection-level r
 import { OpenRouterClient } from "@sftinc/openrouter-agent";
 
 const client = new OpenRouterClient({
-  chat: { model: "anthropic/claude-haiku-4.5" },
+  chat: { model: "openai/gpt-6.1-terra" },
 });
 
 for await (const chunk of client.chat.completeStream({
@@ -372,7 +372,7 @@ import { OpenRouterClient } from "@sftinc/openrouter-agent";
 
 const client = new OpenRouterClient({
   apiKey: process.env.OPENROUTER_API_KEY,
-  embeddings: { model: "qwen/qwen3-embedding-8b" },
+  embeddings: { model: "openai/text-embedding-3-small" },
 });
 
 const res = await client.embeddings.create({
@@ -427,7 +427,7 @@ import { OpenRouterClient } from "@sftinc/openrouter-agent";
 
 const client = new OpenRouterClient({
   apiKey: process.env.OPENROUTER_API_KEY,
-  audio: { transcriptions: { model: "openai/whisper-large-v3-turbo", language: "en" } },
+  audio: { transcriptions: { model: "openai/gpt-transcribe", language: "en" } },
 });
 
 const audio = await fs.readFile("voice.wav");
@@ -529,17 +529,17 @@ const options: OpenRouterClientOptions = {
   referer: "https://example.com",
   title: "my-app",
   chat: {
-    model: "anthropic/claude-haiku-4.5",
+    model: "openai/gpt-6.1-terra",
     max_completion_tokens: 2000,
     temperature: 0.3,
     reasoning: { effort: "low" },
   },
   embeddings: {
-    model: "qwen/qwen3-embedding-8b",
+    model: "openai/text-embedding-3-small",
     dimensions: 1536,
   },
   audio: {
-    transcriptions: { model: "openai/whisper-large-v3-turbo", language: "en" },
+    transcriptions: { model: "openai/gpt-transcribe", language: "en" },
   },
 };
 ```
@@ -589,7 +589,7 @@ The canonical "knobs" shape — every wire-body field except `messages` and `too
 
 ```ts
 const cfg: LLMConfig = {
-  model: "anthropic/claude-sonnet-4.5",
+  model: "openai/gpt-6.1-terra",
   max_completion_tokens: 4000,
   temperature: 0.2,
   reasoning: { effort: "medium" },
@@ -697,7 +697,7 @@ Body POSTed to `/chat/completions`. Extends `LLMConfig` with the two fields the 
 
 ```ts
 const req: CompletionsRequest = {
-  model: "anthropic/claude-haiku-4.5",
+  model: "openai/gpt-6.1-terra",
   messages: [
     { role: "system", content: "You are concise." },
     { role: "user", content: "What is 2+2?" },
@@ -778,7 +778,7 @@ Body POSTed to `/embeddings`. Every field is sent as given, and the type has an 
 
 ```ts
 const req: EmbedRequest = {
-  model: "qwen/qwen3-embedding-8b",
+  model: "openai/text-embedding-3-small",
   input: ["a", "b"],
   dimensions: 1536,
 };
@@ -842,7 +842,7 @@ Per-namespace defaults applied to every `client.embeddings.create` request unles
 ```ts
 const client = new OpenRouterClient({
   embeddings: {
-    model: "qwen/qwen3-embedding-8b",
+    model: "openai/text-embedding-3-small",
     dimensions: 1536,
     encoding_format: "float",
   },
@@ -951,7 +951,7 @@ Per-namespace defaults applied to every `client.audio.transcriptions.create` req
 const client = new OpenRouterClient({
   audio: {
     transcriptions: {
-      model: "openai/whisper-large-v3-turbo",
+      model: "openai/gpt-transcribe",
       language: "en",
       temperature: 0,
     },

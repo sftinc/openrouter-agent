@@ -49,7 +49,7 @@ let projectClient: OpenRouterClient | undefined;
  * setOpenRouterClient({
  *   title: "my-app",
  *   chat: {
- *     model: "anthropic/claude-haiku-4.5",
+ *     model: "openai/gpt-6.1-terra",
  *     max_completion_tokens: 2000,
  *     temperature: 0.3,
  *   },
