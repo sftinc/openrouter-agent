@@ -215,6 +215,8 @@ function traceEvent(state, event) {
     }
     case "tool:start":
       return trace.toolStart(event);
+    case "tool:progress":
+      return trace.toolProgress(event);
     case "tool:end":
       return trace.toolEnd(event);
     case "retry":

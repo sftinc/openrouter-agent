@@ -134,8 +134,12 @@ const currentTime = new Tool({
  *
  * Instead of doing work itself, this tool delegates to a nested LLM call
  * (`deps.chat`) that is configured to use the web-search server tool. URL
- * citations on the response are extracted into `metadata.sources` so the
- * `display.success` formatter can render a source list to the UI.
+ * citations on the response are extracted into `metadata.sources`, which the
+ * demo UI reads for the source chips under the answer.
+ *
+ * The nested call is one `deps.chat` request, so there is no inner progress
+ * to report. While it runs the tool emits a `tool:progress` event every
+ * second, and elapsed time is all the event says.
  */
 const webSearch = new Tool({
   name: "web_search",
@@ -149,24 +153,40 @@ const webSearch = new Tool({
       ),
   }),
   execute: async ({ query }, deps) => {
-    const res = await deps.chat(
-      [
+    const { emit, runId } = deps;
+    const report = () =>
+      emit?.({
+        type: "tool:progress",
+        runId: runId!,
+        toolUseId: deps.toolUseId,
+        startedAt: deps.startedAt,
+        elapsedMs: Date.now() - deps.startedAt,
+        display: { title: "Searching the web" },
+      });
+    const ticker = emit && runId ? setInterval(report, 1000) : undefined;
+    if (ticker) report();
+    try {
+      const res = await deps.chat(
+        [
+          {
+            role: "system",
+            content:
+              "You must use the openrouter:web_search tool to find current, factual information related to the query. Only respond with the result information and no additional text.",
+          },
+          { role: "user", content: query },
+        ],
         {
-          role: "system",
-          content:
-            "You must use the openrouter:web_search tool to find current, factual information related to the query. Only respond with the result information and no additional text.",
+          tools: [{ type: "openrouter:web_search", parameters: { engine: "exa", max_results: 5 } }],
         },
-        { role: "user", content: query },
-      ],
-      {
-        tools: [{ type: "openrouter:web_search", parameters: { engine: "exa", max_results: 5 } }],
-      },
-    );
-    const sources =
-      res.annotations
-        ?.filter((a) => a.type === "url_citation")
-        .map((a) => ({ title: a.url_citation.title, url: a.url_citation.url })) ?? [];
-    return { content: res.content ?? "(no results)", metadata: { sources } };
+      );
+      const sources =
+        res.annotations
+          ?.filter((a) => a.type === "url_citation")
+          .map((a) => ({ title: a.url_citation.title, url: a.url_citation.url })) ?? [];
+      return { content: res.content ?? "(no results)", metadata: { sources } };
+    } finally {
+      clearInterval(ticker);
+    }
   },
   display: {
     title: (args) => `Searching: ${args.query}`,

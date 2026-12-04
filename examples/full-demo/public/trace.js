@@ -97,6 +97,8 @@ export function createTrace() {
     node.state = state;
     node.el.dataset.state = state;
     node.timeEl.textContent = (label ? `${label} · ` : "") + formatMs(node.elapsedMs);
+    node.statusEl?.remove();
+    node.statusEl = null;
   };
 
   function makeRun(name, isChild) {
@@ -153,6 +155,18 @@ export function createTrace() {
       if (!run) return;
       run.writing = true;
       refreshRun(run);
+    },
+
+    /** A running call reports in: its title and elapsed seconds sit under the summary until it ends. */
+    toolProgress(event) {
+      const node = nodes.get(event.toolUseId);
+      if (!node || node.state !== "running") return;
+      if (!node.statusEl) {
+        node.statusEl = el("span", "call-status");
+        node.el.firstElementChild.append(node.statusEl);
+      }
+      const title = event.display?.title ?? "Still running";
+      node.statusEl.textContent = `${title} · ${Math.round(event.elapsedMs / 1000)} s`;
     },
 
     /** The model's note before its tool calls. */
