@@ -107,6 +107,18 @@ describe("applyCacheControl", () => {
     expect(result.tools).toBeUndefined();
   });
 
+  test("tools: true marks the last function tool when a server tool comes after it", () => {
+    const tools = [...sampleTools, { type: "openrouter:web_search" }] as OpenRouterTool[];
+    const result = applyCacheControl([], tools, { tools: true });
+    expect((result.tools as any[])[2].cache_control).toEqual({ type: "ephemeral" });
+    expect((result.tools as any[])[3]).toEqual({ type: "openrouter:web_search" });
+  });
+
+  test("tools: true is a no-op when every tool is a server tool", () => {
+    const tools = [{ type: "openrouter:datetime" }] as OpenRouterTool[];
+    expect(applyCacheControl([], tools, { tools: true }).tools).toBe(tools);
+  });
+
   test("tools: true is a no-op when tools is an empty array", () => {
     const empty: OpenRouterTool[] = [];
     const result = applyCacheControl([], empty, { tools: true });

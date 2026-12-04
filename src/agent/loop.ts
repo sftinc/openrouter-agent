@@ -17,13 +17,14 @@ import type {
   LLMConfig,
   OpenRouterTool,
   RequestOptions,
+  ServerTool,
   ToolCallDelta,
   TranscriptionRequest,
   TranscriptionResponse,
 } from "../openrouter/index.js";
 import { OpenRouterError } from "../openrouter/index.js";
 import type { ToolCall } from "../types/index.js";
-import type { Tool } from "../tool/Tool.js";
+import { Tool } from "../tool/Tool.js";
 import type { ToolDeps, ToolResult } from "../tool/types.js";
 import type { SessionStore } from "../session/index.js";
 import type { AgentDisplayHooks, AgentEvent, EventDisplay, EventEmit } from "./events.js";
@@ -72,8 +73,12 @@ export interface RunLoopConfig {
   systemPrompt?: string | ((context: Record<string, unknown> | undefined) => string);
   /** Base OpenRouter client overrides (model, temperature, provider routing, etc.). */
   client: LLMConfig;
-  /** Registered tools. Empty array if the agent has no tools. */
-  tools: Tool<any>[];
+  /**
+   * Registered tools, sent to the model in this order. Empty array if the
+   * agent has no tools. A {@link ServerTool} is sent as given; OpenRouter runs
+   * it, so the loop never dispatches a call for it.
+   */
+  tools: (Tool<any> | ServerTool)[];
   /** Cap on LLM-call/tool-execution cycles. Hitting it terminates with `stopReason: "max_turns"`. */
   maxTurns: number;
   /** Optional session backing store; required only when callers also pass `sessionId`. */
@@ -816,10 +821,10 @@ export async function runLoop(
   };
 
   const toolByName = new Map<string, Tool>();
-  for (const t of config.tools) toolByName.set(t.name, t);
+  for (const t of config.tools) if (t instanceof Tool) toolByName.set(t.name, t);
   let openrouterTools: OpenRouterTool[] | undefined;
   try {
-    if (stopReason === null && config.tools.length > 0) openrouterTools = config.tools.map((t) => t.toOpenRouterTool());
+    if (stopReason === null && config.tools.length > 0) openrouterTools = config.tools.map((t) => (t instanceof Tool ? t.toOpenRouterTool() : t));
   } catch (e) {
     failRun(e instanceof Error ? e.message : String(e));
   }

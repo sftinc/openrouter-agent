@@ -1984,6 +1984,22 @@ describe("runLoop — session store failure", () => {
   });
 });
 
+describe("runLoop — server tools", () => {
+  test("sends server tools beside function tools in order, marks only the function tool, and still runs it", async () => {
+    const execute = vi.fn(async () => "ran");
+    const search = { type: "openrouter:web_search" as const, parameters: { max_results: 3 } };
+    const cfg = mkConfig({ tools: [echoTool(execute), search], cache: { tools: true } });
+    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+      mockStream(mockChunks({ content: null, finish_reason: "tool_calls", tool_calls: [echoCall] })));
+    await runLoop(cfg, "hi", {}, () => {});
+    const tools = (cfg.openrouter.completeStream as any).mock.calls[0][0].tools;
+    expect(tools).toHaveLength(2);
+    expect(tools[0]).toMatchObject({ type: "function", function: { name: "echo" }, cache_control: { type: "ephemeral" } });
+    expect(tools[1]).toEqual(search);
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("runLoop — tool schema conversion", () => {
   test("a tool schema that can't be converted ends the run with error", async () => {
     const tool = new Tool({

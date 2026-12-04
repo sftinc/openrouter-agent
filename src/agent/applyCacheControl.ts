@@ -26,9 +26,10 @@ export type CacheControlInput = boolean | CacheControl;
  *   from string form to content-parts form with a single cache breakpoint
  *   on the text part. No effect if no system message is present.
  * - `tools`: when enabled, a single breakpoint is attached to the LAST
- *   entry of the outgoing tools array. Anthropic's semantic: one breakpoint
- *   caches everything up to and including its position, so this covers the
- *   entire tools block. No effect if tools is undefined or empty.
+ *   `function` tool of the outgoing tools array; server tools never get one.
+ *   Anthropic's semantic: one breakpoint caches everything up to and
+ *   including its position, so this covers every tool up to that one. No
+ *   effect if tools is undefined, empty or holds only server tools.
  *
  * Block markers work on Anthropic, Google and Alibaba models and are
  * converted for OpenAI GPT-5.6 and later, which drops `ttl`.
@@ -78,8 +79,8 @@ export function resolveCacheControl(
  *   on and the array contains a system message, the system message is
  *   rewritten to the content-parts form.
  * @param tools The outgoing tools array, or `undefined` if no tools are
- *   registered. If `cache.tools` is on and the array is non-empty, the
- *   last entry is annotated with `cache_control`.
+ *   registered. If `cache.tools` is on, the last `function` tool is
+ *   annotated with `cache_control`; server tools are never marked.
  * @param config The resolved cache configuration. `undefined` is a no-op.
  * @returns An object with possibly-rewritten `messages` and `tools`. Both
  *   fields are wire-shape (potentially widened beyond the public
@@ -114,11 +115,13 @@ export function applyCacheControl(
   }
 
   let outTools = tools;
-  if (toolsControl && tools && tools.length > 0) {
-    outTools = [
-      ...tools.slice(0, -1),
-      { ...tools[tools.length - 1]!, cache_control: toolsControl } as unknown as OpenRouterTool,
-    ];
+  if (toolsControl && tools) {
+    let last = -1;
+    for (let i = 0; i < tools.length; i++) if (tools[i]!.type === "function") last = i;
+    if (last >= 0) {
+      outTools = [...tools];
+      outTools[last] = { ...tools[last]!, cache_control: toolsControl } as unknown as OpenRouterTool;
+    }
   }
 
   return { messages: outMessages, tools: outTools };

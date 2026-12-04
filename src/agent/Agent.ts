@@ -13,7 +13,7 @@
  */
 import { z } from "zod";
 import type { Message, Result } from "../types/index.js";
-import type { LLMConfig } from "../openrouter/index.js";
+import type { LLMConfig, ServerTool } from "../openrouter/index.js";
 import { OpenRouterClient, getOpenRouterClient } from "../openrouter/index.js";
 import type { RetryConfig } from "../openrouter/retry.js";
 import { Tool } from "../tool/Tool.js";
@@ -89,9 +89,12 @@ export interface AgentConfig<Input> {
     | ((context: Record<string, unknown> | undefined) => string);
   /**
    * Tools the agent may call. May contain other `Agent` instances to enable
-   * subagents. Defaults to `[]` (no tools).
+   * subagents, and {@link ServerTool}s such as `{ type: "openrouter:web_search" }`.
+   * A server tool is sent to OpenRouter as given and OpenRouter runs it, so the
+   * loop dispatches nothing for it. Tools are sent in the order given. Defaults
+   * to `[]` (no tools).
    */
-  tools?: Tool<any>[];
+  tools?: (Tool<any> | ServerTool)[];
   /**
    * Zod schema validating the tool-input shape when this agent is used as a
    * tool. Defaults to `z.object({ input: z.string() })`. With a custom
@@ -321,7 +324,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
     | string
     | ((context: Record<string, unknown> | undefined) => string);
   /** Tool set this agent exposes to the LLM. May include other `Agent` instances (subagents). */
-  private readonly agentTools: Tool<any>[];
+  private readonly agentTools: (Tool<any> | ServerTool)[];
   /** Maximum LLM/tool turns per run before forced termination. Defaults to `10`. */
   private readonly maxTurns: number;
   /** Backing session store; defaults to an `InMemorySessionStore` if not provided. */

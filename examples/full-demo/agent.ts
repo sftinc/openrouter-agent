@@ -123,7 +123,7 @@ const currentTime = new Tool({
 })
 
 /**
- * Searches the web via OpenRouter's built-in `openrouter:web_search` plugin.
+ * Searches the web via OpenRouter's built-in `openrouter:web_search` server tool.
  *
  * Instead of doing work itself, this tool delegates to a nested LLM call
  * (`deps.complete`) that is configured to use the web-search plugin. URL

@@ -300,7 +300,7 @@ export interface FunctionTool {
 export interface ServerTool {
 	/** Discriminator: the tool id, always prefixed `openrouter:` (e.g. `"openrouter:datetime"`). */
 	type: `openrouter:${string}`
-	/** Optional tool configuration, sent to OpenRouter as given. Optional; omitted by default. */
+	/** Tool configuration, sent to OpenRouter as given. Optional; omitted by default. */
 	parameters?: Record<string, unknown>
 }
 

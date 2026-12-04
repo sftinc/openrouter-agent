@@ -92,7 +92,7 @@ Source: `src/agent/Agent.ts:49-90`.
 | `description` | `string` | yes | — | Description surfaced to the LLM (and to humans) when this agent is used as a tool. |
 | `client` | `LLMConfig` | no | `{}` | Per-agent OpenRouter overrides (model, temperature, provider routing, `reasoning`, `response_format`, `tool_choice`, `plugins`, ...). Merged on top of the global client defaults at run time. |
 | `systemPrompt` | `string \| ((context: Record<string, unknown> \| undefined) => string)` | no | `undefined` | Default system prompt used for every run. Accepts a verbatim string or a function called with the run's `AgentRunOptions.context`; the function form is invoked once per LLM request so time-sensitive values (e.g. the user's local time) are re-evaluated each turn. Overridable per run via `AgentRunOptions.system`. |
-| `tools` | `Tool<any>[]` | no | `[]` | Tools the agent may call. May contain other `Agent` instances to enable subagents. |
+| `tools` | `(Tool<any> \| ServerTool)[]` | no | `[]` | Tools the agent may call. May contain other `Agent` instances to enable subagents, and `ServerTool`s such as `{ type: "openrouter:web_search" }`, which are sent to OpenRouter as given and run there (the loop dispatches nothing for them). |
 | `inputSchema` | `z.ZodType<Input>` | no | `z.object({ input: z.string() })` | Zod schema validating the tool-input shape **only when this agent is invoked as a tool by a parent**. Top-level callers pass `string \| Message[]` directly to `run()` and the schema is not consulted. With a custom schema, the validated arguments reach the child run (and the `display` hooks) as their JSON string (`{"topic":"tides"}`); only the default `{ input }` shape, or a bare `z.string()`, passes the string through as is. Arguments with no JSON form are a tool error (`"sub-agent input is empty"`). |
 | `maxTurns` | `number` | no | `10` | Maximum LLM-call/tool-execution cycles per run before the loop terminates with `stopReason: "max_turns"`. |
 | `sessionStore` | `SessionStore` | no | `new InMemorySessionStore()` | Backing store for conversation history. The store is consulted only when the caller also passes `options.sessionId`. |
@@ -155,7 +155,7 @@ Opt-in, agent-owned configuration that asks the upstream provider to cache the r
 **What each sub-field does:**
 
 - `systemPrompt` — when enabled, the outgoing system message is rewritten from the plain string form into Anthropic's content-parts form and a single `cache_control` breakpoint is attached to the text part. The provider caches the system prompt and reuses it across subsequent requests with the same prefix. No effect on requests that have no system message.
-- `tools` — when enabled, a single `cache_control` breakpoint is attached to the **last** entry of the outgoing tools array. Anthropic's semantic is that one breakpoint caches everything up to and including its position, so this single marker caches the entire tools block. No effect when `tools` is undefined or empty.
+- `tools` — when enabled, a single `cache_control` breakpoint is attached to the **last function** tool of the outgoing tools array; server tools never get one. Anthropic's semantic is that one breakpoint caches everything up to and including its position, so this single marker caches every tool up to that one. No effect when `tools` is undefined, empty or holds only server tools.
 
 **Accepted values per sub-field:**
 
