@@ -14,3 +14,6 @@ docs/*
 !docs/api/
 !docs/api/**
 tmp/
+
+# Local feature backlog, not tracked.
+BACKLOG.md
