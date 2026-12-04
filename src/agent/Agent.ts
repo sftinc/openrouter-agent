@@ -442,36 +442,16 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
         const client = this.resolveClient(this.openrouterClient ?? deps.openrouter);
 
         // Subagent: reuse the outer runId as parent, forward events upward.
-        const parentEmit = deps.emit;
-        const handle = new AgentRun(async (emit) => {
-          await runLoop(
-            this.buildConfig(client, deps.runId),
+        try {
+          const result = await runLoop(
+            this.buildConfig(client),
             inputStr,
             { signal: deps.signal, parentRunId: deps.runId, context: deps.context },
+            // `message*` events address the parent loop, not the end user, so they are not forwarded.
             (ev) => {
-              // Subagents are tools from the parent's perspective. Any
-              // `message*` event (the model's text-stream reasoning artifacts:
-              // `message:delta`, `message:preamble`, `message`) addresses the
-              // parent loop, not the end user, and should not pollute the
-              // parent's NDJSON stream. Keep them on the inner AgentRun (via
-              // emit) for inspector/devtools access. Everything else
-              // (`agent:*`, `tool:*`, `retry`, `error`) bubbles up.
-              if (!ev.type.startsWith("message")) {
-                parentEmit?.(ev);
-              }
-              emit(ev);
+              if (!ev.type.startsWith("message")) deps.emit?.(ev);
             }
           );
-        });
-        try {
-          const result = await handle.result;
-          // Build the metadata object first so we can attach the inner
-          // Result to it. When the user supplies `asTool.metadata`, use
-          // that object; otherwise (and when display hooks are configured)
-          // create a fresh empty object so the Symbol attachment has a
-          // home. When neither display nor asTool.metadata is configured
-          // we still attach to an internal object — the loop only sees it
-          // if at least one path needs it.
           const userMetadata = config.asTool?.metadata?.(result, args);
           // Always allocate a metadata object so the inner Result has a
           // home — the parent loop reads `INNER_RESULT_KEY` off it to fold
@@ -566,7 +546,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
     return new AgentRun(async (emit) => {
       try {
         await runLoop(
-          this.buildConfig(client, options.parentRunId),
+          this.buildConfig(client),
           input,
           options,
           emit
@@ -625,12 +605,10 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
    * @param client The OpenRouter client resolved for this run. Every request
    *   goes through it, tools get it as `deps.openrouter`, and its `retry` is
    *   the base the agent's `retry` is merged onto.
-   * @param parentRunId Optional outer run id when this run is a subagent
-   *   invocation. Reported on the resulting `agent:start` event.
    * @returns A complete {@link RunLoopConfig} ready to be handed to
    *   {@link runLoop}.
    */
-  private buildConfig(client: OpenRouterClient, parentRunId?: string): RunLoopConfig {
+  private buildConfig(client: OpenRouterClient): RunLoopConfig {
     return {
       agentName: this.name,
       systemPrompt: this.systemPrompt,
@@ -644,7 +622,6 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
         transcribe: (req, signal) => client.audio.transcriptions.create(req, signal),
       },
       openrouterClient: client,
-      parentRunId,
       display: this.agentDisplay,
       retry: { ...client.retry, ...withoutUndefined(this.retryConfig) },
       cache: this.cacheConfig,

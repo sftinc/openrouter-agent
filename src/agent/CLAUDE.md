@@ -28,7 +28,7 @@ The agent layer: the `Agent` class, the `AgentRun` handle, the `runLoop` driver,
 
 `Agent extends Tool`. Its `execute` runs a nested `runLoop` with `parentRunId` set to the caller's `runId`, and forwards `signal` and `context`. It runs on its own `openrouter` client, else the calling run's (`deps.openrouter`, set from `RunLoopConfig.openrouterClient`), else the registry or its fallback. It does not forward the parent's per-run `client`, `maxTurns`, `system` or `sessionId`.
 
-- `message`, `message:delta` and `message:preamble` events stay on the inner run. Everything else bubbles to the parent.
+- `message`, `message:delta` and `message:preamble` events are not forwarded to the parent (the sub-agent has no `AgentRun` of its own). Everything else bubbles to the parent.
 - The inner `Result` is attached to the tool result's metadata under the non-enumerable `INNER_RESULT_KEY` symbol, defined in `src/types`. The loop reads it to fold usage into the parent and add one `"agent"` usage-log entry. It lives on the per-call metadata object, not in a closure, because one child agent can be called concurrently by several parents.
 
 ## Hazards

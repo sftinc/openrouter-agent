@@ -139,11 +139,6 @@ export interface RunLoopConfig {
    * run's client. The loop itself calls only {@link RunLoopConfig.openrouter}.
    */
   openrouterClient?: OpenRouterClient;
-  /**
-   * Outer run id when this run is a subagent invocation. Reported on the
-   * resulting `agent:start` event so consumers can reconstruct the run tree.
-   */
-  parentRunId?: string;
   /** Optional display hooks merged into lifecycle events. */
   display?: AgentDisplayHooks;
   /**
@@ -198,7 +193,10 @@ export interface RunLoopOptions {
   maxTurns?: number;
   /** Per-call OpenRouter overrides; merged on top of {@link RunLoopConfig.client}. */
   client?: LLMConfig;
-  /** Outer run id when this run is a subagent invocation. Wins over {@link RunLoopConfig.parentRunId}. */
+  /**
+   * Outer run id when this run is a subagent invocation. Reported on the
+   * resulting `agent:start` event so consumers can reconstruct the run tree.
+   */
   parentRunId?: string;
   /**
    * Per-call retry override. Merged field-by-field on top of
@@ -709,20 +707,29 @@ const withToolCallIds = (calls: ToolCall[]): ToolCall[] =>
  * @param options Per-call overrides; see {@link RunLoopOptions}.
  * @param emit Event sink. Must accept events synchronously and not throw.
  * @returns A promise that resolves once the terminal `agent:end` has been
- *   emitted. The promise itself never rejects for run-level errors —
- *   errors are reported via the `error` and `agent:end` events.
+ *   emitted, to the run's {@link Result}, the same object as on `agent:end`.
+ *   It never rejects for run-level errors — errors are reported via the
+ *   `error` and `agent:end` events.
+ *
+ * @example
+ * ```ts
+ * import { runLoop } from "./agent";
+ *
+ * const result = await runLoop(config, "Hello", {}, (ev) => console.log(ev.type));
+ * console.log(result.stopReason);
+ * ```
  */
 export async function runLoop(
   config: RunLoopConfig,
   input: string | Message[],
   options: RunLoopOptions,
   emit: EventEmit
-): Promise<void> {
+): Promise<Result> {
   const runId = newRunId();
   const sessionKey =
     options.sessionId && options.sessionId.length <= 256 ? options.sessionId : runId;
   const runStartedAt = Date.now();
-  const parentRunId = options.parentRunId ?? config.parentRunId;
+  const parentRunId = options.parentRunId;
   const maxTurns = options.maxTurns ?? config.maxTurns;
   const signal = options.signal;
   const overrides: LLMConfig = {
@@ -1200,4 +1207,5 @@ export async function runLoop(
     elapsedMs: runEndedAt - runStartedAt,
     display: resolveAgentDisplay(config.display, input, (d) => pickAgentEndHook(d, result)),
   });
+  return result;
 }
