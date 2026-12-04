@@ -565,11 +565,11 @@ Source: `src/agent/loop.ts:579-805`. `runLoop` is the lower-level driver behind 
 3. **Initial messages** — built per `resolveInitialMessages` precedence (`options.system` > embedded `system` in `input` > `config.systemPrompt`). The system message is prepended only on the wire, never stored on the in-memory conversation list (`src/agent/loop.ts:619-622`).
 4. **Turn loop**, up to `maxTurns`:
    - If `signal.aborted`, set `stopReason = "aborted"` and break.
-   - Stream a completion (`config.openrouter.completeStream`). Per-chunk: accumulate text, emit `message:delta` per non-empty content, merge tool-call deltas into the per-index buffer, capture `finish_reason` and any chunk error.
+   - Stream a completion (`config.openrouter.completeStream`). Collect chunks, emit `message:delta` per non-empty content; fold the turn with the assembler (`assembleCompletionsResponse` in `src/openrouter/assembleCompletionsResponse.ts`). A retried attempt's chunks are dropped, so only the successful attempt is folded.
    - On thrown stream error: if aborted, `stopReason = "aborted"`; otherwise `stopReason = "error"`, emit `error`, break.
    - If `finish_reason` is `length` or `content_filter` (a cut-off turn), drop the turn's tool calls: they may be truncated and would never be answered.
-   - Append the assembled assistant message and emit `message` (`message:preamble` when it has tool calls).
-   - On chunk-level error or `finish_reason === "error"`: `stopReason = "error"`, emit `error`, break.
+   - Append the assembled assistant message and emit `message` (`message:preamble` when it has tool calls). The message carries `reasoning`, `reasoning_details`, `refusal` and `annotations` when the model sent them, so they are saved to the session and sent back on the next request. A tool call with no id gets a `call_…` id.
+   - On a provider error (chunk-level, choice-level, or `finish_reason === "error"`, which is reported as code 502): `stopReason = "error"`, emit `error`, break.
    - On a cut-off turn (`length` → `length`, `content_filter` → `content_filter`): set the mapped `stopReason`, break. The saved assistant message has no `tool_calls`.
    - If no tool calls: `stopReason = "done"`, break.
    - Otherwise dispatch each tool call sequentially via `executeToolCall`, append `role: "tool"` messages, continue. This includes a `stop` turn that carries tool calls.
@@ -615,7 +615,7 @@ delayMs = max(delayMs, retryAfterMs ?? 0)   // honor Retry-After
 delayMs = min(delayMs, maxDelayMs)          // re-cap after the floor
 ```
 
-Tool-call deltas, `turnUsage`, `contentBuf`, `toolCallBuf`, `finishReason`, and `turnError` are all discarded between attempts of the same turn. The failed attempt's `generationId` (if assigned) **is** appended to `Result.generationIds` so the run reflects every upstream call made.
+The attempt's collected chunks (content, reasoning, refusal, annotations and tool calls), `turnUsage` and the provider error are all discarded between attempts of the same turn, so the assistant message is built from the successful attempt only. The failed attempt's `generationId` (if assigned) **is** appended to `Result.generationIds` so the run reflects every upstream call made.
 
 ### Subagent event bubbling
 
@@ -660,5 +660,3 @@ The following are not exported from the package but document the loop's behavior
 | `executeToolCall(toolCall, toolByName, deps, runId, emit)` | `src/agent/loop.ts:312-396` | Single-tool dispatcher: validates args, calls `Tool.execute`, normalizes the result, emits `tool:start` / `tool:end`, returns the `role: "tool"` `Message` to append. Logs to stderr when `OPENROUTER_DEBUG` env var is set. |
 | `resolveInitialMessages(input, systemOverride, systemFromConfig, sessionMessages)` | `src/agent/loop.ts:467-513` | Builds the seed `messages` array and resolves the system prompt with `systemOverride` > embedded `system` > `systemFromConfig` precedence. Strips `system`-role messages from both session history and seed input. |
 | `lastAssistantContent(messages)` | `src/agent/loop.ts:523-531` | Walks messages backwards and returns the most recent `assistant` message with string content. Returns `""` if none exist (empty `Result.content` on tool-only final turns). |
-| `mergeToolCallDelta(buf, delta)` | `src/agent/loop.ts:484-512` | Reassembles streamed tool-call fragments keyed by `index`; concatenates argument fragments, first-seen `id`/`type`/`name` win. |
-| `assembleToolCalls(buf)` | `src/agent/loop.ts:527-542` | Flattens the per-index buffer into an ordered `ToolCall[]`. Defaults missing fields so the structure always type-checks. |

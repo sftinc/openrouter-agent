@@ -1,8 +1,8 @@
 /**
  * @file Folds the chunks of one chat-completions SSE stream into the
  * non-streaming {@link CompletionsResponse} shape. Used by
- * `ChatNamespace.complete`, and exported from the folder index so other code
- * that drains a stream folds it the same way.
+ * `ChatNamespace.complete` and, through the folder index, by the agent loop,
+ * so every drained stream is folded the same way.
  */
 
 import type { Annotation, ReasoningDetail } from "../types/index.js";

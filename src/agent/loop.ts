@@ -1,8 +1,8 @@
 /**
  * `runLoop` — the streaming agent driver.
  *
- * Implements the per-turn cycle: stream a completion, accumulate tool-call
- * deltas, emit lifecycle events, dispatch tool invocations, persist sessions
+ * Implements the per-turn cycle: stream a completion, fold its chunks with
+ * `assembleCompletionsResponse`, emit lifecycle events, dispatch tool invocations, persist sessions
  * transactionally on clean termination, and produce a final {@link Result}.
  *
  * This module is the lower-level engine behind {@link Agent.run}. Most
@@ -11,18 +11,19 @@
 import type { Message, Result, Usage, UsageLogEntry } from "../types/index.js";
 import type {
   CompletionChunk,
+  CompletionsResponse,
   EmbedRequest,
   EmbedResponse,
-  ErrorResponse,
   LLMConfig,
+  NonStreamingChoice,
   OpenRouterTool,
   RequestOptions,
+  OpenRouterError,
   ServerTool,
-  ToolCallDelta,
   TranscriptionRequest,
   TranscriptionResponse,
 } from "../openrouter/index.js";
-import { OpenRouterError } from "../openrouter/index.js";
+import { assembleCompletionsResponse, completionsResponseError } from "../openrouter/index.js";
 import type { ToolCall } from "../types/index.js";
 import { Tool } from "../tool/Tool.js";
 import type { ToolDeps, ToolResult } from "../tool/types.js";
@@ -624,77 +625,9 @@ function lastAssistantContent(messages: Message[]): string {
   return "";
 }
 
-/**
- * Fold one streaming tool-call delta into the per-index buffer. The
- * provider sends fragments (id once, name once, arguments in many chunks)
- * keyed by `index`; this function reassembles them into a single
- * {@link ToolCallDelta} per index.
- *
- * Mutates `buf` in place. Argument fragments are concatenated; first-seen
- * `id` and `type` win.
- *
- * @param buf Per-index buffer keyed by the model-supplied tool call index.
- * @param delta The incoming streamed fragment to merge.
- */
-function mergeToolCallDelta(
-  buf: Map<number, ToolCallDelta>,
-  delta: ToolCallDelta
-): void {
-  const existing = buf.get(delta.index);
-  if (!existing) {
-    buf.set(delta.index, {
-      index: delta.index,
-      id: delta.id,
-      type: delta.type,
-      function: {
-        name: delta.function?.name,
-        arguments: delta.function?.arguments ?? "",
-      },
-    });
-    return;
-  }
-  if (existing.id === undefined && delta.id !== undefined) existing.id = delta.id;
-  if (existing.type === undefined && delta.type !== undefined) existing.type = delta.type;
-  if (delta.function?.name && !existing.function?.name) {
-    existing.function = { ...existing.function, name: delta.function.name };
-  }
-  if (delta.function?.arguments) {
-    existing.function = {
-      ...existing.function,
-      arguments: (existing.function?.arguments ?? "") + delta.function.arguments,
-    };
-  }
-}
-
-/**
- * Convert the per-index merge buffer into a flat, ordered list of
- * {@link ToolCall}s ready to attach to the assistant message and dispatch.
- *
- * Order: ascending by the original `index` from the provider stream.
- * Missing `id`, `type`, `function.name`, or `function.arguments` are
- * defaulted so the structure always type-checks (downstream code handles
- * empty values defensively).
- *
- * @param buf Per-index buffer populated by {@link mergeToolCallDelta}.
- * @returns Ordered, fully-shaped tool call array. Empty when no tool calls
- *   were produced this turn.
- */
-function assembleToolCalls(buf: Map<number, ToolCallDelta>): ToolCall[] {
-  const out: ToolCall[] = [];
-  const indices = [...buf.keys()].sort((a, b) => a - b);
-  for (const i of indices) {
-    const d = buf.get(i)!;
-    out.push({
-      id: d.id || generateId("call_"),
-      type: d.type ?? "function",
-      function: {
-        name: d.function?.name ?? "",
-        arguments: d.function?.arguments ?? "",
-      },
-    });
-  }
-  return out;
-}
+/** Fills a missing tool-call id with a fresh `call_…` id, so every call can be answered by id. */
+const withToolCallIds = (calls: ToolCall[]): ToolCall[] =>
+  calls.map((tc) => ({ ...tc, id: tc.id || generateId("call_") }));
 
 /**
  * Execute one full agent run from start to terminal `agent:end`.
@@ -703,12 +636,19 @@ function assembleToolCalls(buf: Map<number, ToolCallDelta>): ToolCall[] {
  *  1. Emit `agent:start` with the assigned `runId`.
  *  2. Load prior session messages (if `sessionId` and `sessionStore` are set).
  *  3. Loop up to `maxTurns` times:
- *     - Stream a completion, accumulating content and tool-call deltas.
- *     - Emit `message:delta` per text chunk and a final `message` for the
- *       assembled assistant message.
- *     - On a chunk-level, choice-level or finish_reason `"error"`: terminate with
- *       `stopReason: "error"`. Before the first content delta it is retried
- *       first, unless its code can't succeed on a retry (400, 401, ...).
+ *     - Stream a completion, collecting its chunks and emitting `message:delta`
+ *       per non-empty text chunk, then fold the turn with
+ *       `assembleCompletionsResponse`. Only the successful attempt's chunks
+ *       are folded; a retried attempt leaves nothing behind.
+ *     - Emit the assembled assistant message as `message` (or
+ *       `message:preamble` when it has tool calls). It keeps `reasoning`,
+ *       `reasoning_details`, `refusal` and `annotations` when the model sent
+ *       them, so they are saved and replayed on the next request; a missing
+ *       tool-call id is filled with a `call_…` id.
+ *     - On a chunk-level or choice-level error, or finish_reason `"error"`
+ *       (reported as code 502): terminate with `stopReason: "error"`. Before
+ *       the first content delta it is retried first, unless its code can't
+ *       succeed on a retry (400, 401, ...).
  *     - On finish_reason `"length"` or `"content_filter"` (a cut-off turn):
  *       drop the turn's tool calls (they would never be answered), save the
  *       assistant message without them, and terminate with that reason via
@@ -833,12 +773,8 @@ export async function runLoop(
 
   const buildToolDeps = (toolCallId: string, toolName: string): ToolDeps => ({
     complete: async (msgs, opts) => {
-      let content = "";
-      const toolBuf = new Map<number, ToolCallDelta>();
-      let u: Usage | undefined;
-      let genId: string | null = null;
-      let streamError: ErrorResponse | undefined;
-      let errored = false;
+      const chunks: CompletionChunk[] = [];
+      let res: CompletionsResponse;
       try {
         for await (const chunk of config.openrouter.completeStream(
           {
@@ -849,46 +785,33 @@ export async function runLoop(
           },
           signal
         )) {
-          if (!genId && chunk.id) genId = chunk.id;
-          if (chunk.usage) u = chunk.usage;
-          streamError = chunk.error ?? streamError;
-          const sc = chunk.choices?.[0];
-          if (!sc) continue;
-          streamError = sc.error ?? streamError;
-          if (sc.finish_reason === "error") errored = true;
-          if (typeof sc.delta.content === "string") content += sc.delta.content;
-          if (sc.delta.tool_calls) {
-            for (const d of sc.delta.tool_calls) mergeToolCallDelta(toolBuf, d);
-          }
+          chunks.push(chunk);
         }
       } finally {
         // Record any usage chunk we received before a stream error / abort —
         // tokens are billed regardless of how the stream terminated.
-        if (u && !ended) {
-          usage = addUsage(usage, u);
+        res = assembleCompletionsResponse(chunks);
+        if (res.usage && !ended) {
+          usage = addUsage(usage, res.usage);
           usageLog.push({
             source: "tool",
             runId,
             parentRunId,
-            generationId: genId ?? undefined,
+            generationId: res.id || undefined,
             toolUseId: toolCallId,
             toolName,
-            usage: u,
+            usage: res.usage,
           });
         }
       }
-      if (streamError || errored) {
-        throw new OpenRouterError({
-          code: streamError?.code ?? 502,
-          message: streamError?.message ?? "Unknown error from provider",
-          metadata: streamError?.metadata,
-        });
-      }
-      const tool_calls = assembleToolCalls(toolBuf);
+      const streamError = completionsResponseError(res);
+      if (streamError) throw streamError;
+      const m = res.choices[0]?.message;
       return {
-        content: content.length > 0 ? content : null,
-        usage: u ?? zeroUsage(),
-        tool_calls: tool_calls.length > 0 ? tool_calls : undefined,
+        content: m?.content ?? null,
+        usage: res.usage ?? zeroUsage(),
+        tool_calls: m?.tool_calls && withToolCallIds(m.tool_calls),
+        annotations: m?.annotations,
       };
     },
     embed: async (request) => {
@@ -977,13 +900,13 @@ export async function runLoop(
 
     const budget = createRetryBudget(retryConfig);
 
-    // Per-attempt buffers — re-initialized every retry so half-finished state
-    // never leaks across attempts. The accumulated `generationIds` array is
-    // shared so failed attempts that received an id are still recorded.
-    let contentBuf = "";
-    let toolCallBuf = new Map<number, ToolCallDelta>();
-    let finishReason: string | null = null;
-    let turnError: { code?: number; message: string; metadata?: Record<string, unknown> } | undefined;
+    // Per-attempt state — re-initialized every retry so a failed attempt's
+    // chunks (content, reasoning, tool calls) never leak into the turn. The
+    // accumulated `generationIds` array is shared so failed attempts that
+    // received an id are still recorded.
+    let chunks: CompletionChunk[] = [];
+    let assembled: CompletionsResponse | undefined;
+    let turnError: OpenRouterError | undefined;
     let generationId: string | null = null;
     let turnUsage: Usage | undefined;
     // Sticky across attempts within a turn: once any content delta has been
@@ -995,9 +918,8 @@ export async function runLoop(
       await withRetry(
         async (attempt) => {
           if (attempt > 1) {
-            contentBuf = "";
-            toolCallBuf = new Map();
-            finishReason = null;
+            chunks = [];
+            assembled = undefined;
             turnError = undefined;
             generationId = null;
             turnUsage = undefined;
@@ -1012,54 +934,24 @@ export async function runLoop(
             { ...overrides, messages: cached.messages, tools: cached.tools },
             { signal, retryBudget: budget, retryConfig: callerRetry }
           )) {
+            chunks.push(chunk);
             if (!generationId && chunk.id) generationId = chunk.id;
             if (chunk.usage) turnUsage = chunk.usage;
-
-            if (chunk.error) {
-              turnError = {
-                code: chunk.error.code,
-                message: chunk.error.message,
-                metadata: chunk.error.metadata,
-              };
-            }
-            const sc = chunk.choices?.[0];
-            if (!sc) continue;
-
-            if (typeof sc.delta.content === "string" && sc.delta.content.length > 0) {
-              contentBuf += sc.delta.content;
+            const content = chunk.choices?.[0]?.delta?.content;
+            if (typeof content === "string" && content.length > 0) {
               hasEmittedContentDelta = true;
-              emit({ type: "message:delta", runId, content: sc.delta.content });
-            }
-            if (sc.delta.tool_calls) {
-              for (const d of sc.delta.tool_calls) mergeToolCallDelta(toolCallBuf, d);
-            }
-            if (sc.finish_reason) finishReason = sc.finish_reason;
-            if (sc.error) {
-              turnError = {
-                code: sc.error.code,
-                message: sc.error.message,
-                metadata: sc.error.metadata,
-              };
+              emit({ type: "message:delta", runId, content });
             }
           }
 
-          // Translate provider-side errors into a retryable surface IF still
-          // inside the B2 window. Past B2, fall through to the existing error
-          // path (loop handles `turnError`/`finishReason: "error"` after this
-          // try-block).
-          if (!hasEmittedContentDelta) {
-            if (turnError) {
-              throw new RetryableProviderError({
-                message: turnError.message,
-                code: turnError.code,
-                metadata: turnError.metadata,
-              });
-            }
-            if (finishReason === "error") {
-              throw new RetryableProviderError({
-                message: "Unknown error from provider",
-              });
-            }
+          // A provider error (chunk-level, choice-level or a bare
+          // finish_reason "error") is retried only before the first content
+          // delta. After it, the turn keeps the error and the loop reports it below.
+          assembled = assembleCompletionsResponse(chunks);
+          turnError = completionsResponseError(assembled);
+          if (!hasEmittedContentDelta && turnError) {
+            const { message, code, metadata } = turnError;
+            throw new RetryableProviderError({ message, code, metadata });
           }
         },
         {
@@ -1133,13 +1025,17 @@ export async function runLoop(
     }
 
     // A cut-off turn's tool calls may be truncated and will never be answered, so drop them.
+    const choice = assembled?.choices[0];
+    const finishReason = choice?.finish_reason ?? null;
     const cutOff = finishReason === "length" || finishReason === "content_filter";
-    const assembledToolCalls = cutOff ? [] : assembleToolCalls(toolCallBuf);
+    const emptyMessage: NonStreamingChoice["message"] = { role: "assistant", content: null };
+    const { role: _role, tool_calls: rawToolCalls, ...fields } = choice?.message ?? emptyMessage;
+    const assembledToolCalls = cutOff ? [] : withToolCallIds(rawToolCalls ?? []);
     const hasToolCalls = assembledToolCalls.length > 0;
     const assistantMsg: Message = {
       role: "assistant",
-      content: contentBuf.length > 0 ? contentBuf : null,
-      tool_calls: hasToolCalls ? assembledToolCalls : undefined,
+      ...fields,
+      ...(hasToolCalls && { tool_calls: assembledToolCalls }),
     };
     messages.push(assistantMsg);
     emit({
@@ -1150,15 +1046,8 @@ export async function runLoop(
 
     if (turnError) {
       stopReason = "error";
-      error = turnError;
+      error = { code: turnError.code, message: turnError.message, metadata: turnError.metadata };
       emitError(turnError.code, turnError.message);
-      break;
-    }
-
-    if (finishReason === "error") {
-      stopReason = "error";
-      error = { message: "Unknown error from provider" };
-      emitError(undefined, error.message);
       break;
     }
 

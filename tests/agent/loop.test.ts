@@ -2256,3 +2256,82 @@ describe("runLoop — usage sums", () => {
     expect(usage.cost_details).toBeUndefined();
   });
 });
+
+describe("runLoop — assistant message fields", () => {
+  const deltaChunk = (delta: object, finish_reason: string | null = null, extra: object = {}) =>
+    ({ id: "gen-1", object: "chat.completion.chunk", created: 1, model: "m",
+       choices: [{ finish_reason, native_finish_reason: finish_reason, delta }], ...extra }) as unknown as CompletionChunk;
+
+  test("replays merged reasoning on the next request and saves it", async () => {
+    const store = new InMemorySessionStore();
+    const cfg = mkConfig({ tools: [echoTool()], sessionStore: store });
+    (cfg.openrouter.completeStream as any).mockImplementationOnce(() => mockStream([
+      deltaChunk({ reasoning: "think", reasoning_details: [{ type: "reasoning.text", index: 0, text: "think" }] }),
+      deltaChunk({ reasoning_details: [{ type: "reasoning.text", index: 0, signature: "sig" }] }),
+      deltaChunk({ content: null, tool_calls: [{ index: 0, ...echoCall }] }, "tool_calls"),
+    ]));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", { sessionId: "s1" }, collect(events));
+    const expected = { reasoning: "think", reasoning_details: [{ type: "reasoning.text", index: 0, text: "think", signature: "sig" }] };
+    const sent = (cfg.openrouter.completeStream as any).mock.calls[1][0].messages.find((m: any) => m.role === "assistant");
+    expect(sent).toMatchObject(expected);
+    expect(endOf(events).messages.find((m: any) => m.role === "assistant")).toMatchObject(expected);
+    expect((await store.get("s1"))!.messages.find((m: any) => m.role === "assistant")).toMatchObject(expected);
+  });
+
+  test("keeps a refusal on the last message of a content_filter turn", async () => {
+    const cfg = mkConfig();
+    (cfg.openrouter.completeStream as any).mockImplementationOnce(() => mockStream([
+      deltaChunk({ refusal: "I can't " }), deltaChunk({ refusal: "help." }, "content_filter"),
+    ]));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", {}, collect(events));
+    expect(endOf(events).stopReason).toBe("content_filter");
+    expect(endOf(events).messages.at(-1)).toMatchObject({ role: "assistant", refusal: "I can't help." });
+  });
+
+  test("puts annotations on the last assistant message and its message event", async () => {
+    const a = { type: "url_citation", url_citation: { url: "https://a.example", title: "A", start_index: 0, end_index: 0 } };
+    const cfg = mkConfig();
+    (cfg.openrouter.completeStream as any).mockImplementationOnce(() => mockStream([
+      deltaChunk({ content: "see A", annotations: [a] }), deltaChunk({ annotations: [a] }, "stop"),
+    ]));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", {}, collect(events));
+    expect(endOf(events).messages.at(-1)).toMatchObject({ annotations: [a, a] });
+    expect((events.find((e) => e.type === "message") as any).message.annotations).toEqual([a, a]);
+  });
+
+  test("deps.complete returns the stream's annotations and fills a missing tool-call id", async () => {
+    const a = { type: "url_citation", url_citation: { url: "https://b.example", title: "B", start_index: 0, end_index: 0 } };
+    let got: any;
+    const ask = new Tool({ name: "echo", description: "e", inputSchema: z.object({}),
+      execute: async (_x, deps) => { got = await deps.complete([{ role: "user", content: "q" }]); return "ok"; } });
+    const cfg = mkConfig({ tools: [ask] });
+    (cfg.openrouter.completeStream as any)
+      .mockImplementationOnce(() => mockStream(mockChunks({ content: null, finish_reason: "tool_calls", tool_calls: [echoCall] })))
+      .mockImplementationOnce(() => mockStream([
+        deltaChunk({ content: "r", annotations: [a] }),
+        deltaChunk({ content: null, tool_calls: [{ index: 0, type: "function", function: { name: "x", arguments: "{}" } }] }, "tool_calls"),
+      ]));
+    await runLoop(cfg, "go", {}, () => {});
+    expect(got.annotations).toEqual([a]);
+    expect(got.tool_calls[0].id).toMatch(/^call_/);
+  });
+
+  test("a retried attempt keeps only the successful attempt's reasoning", async () => {
+    const cfg = mkConfig();
+    (cfg.openrouter.completeStream as any)
+      .mockImplementationOnce(() => mockStream([
+        deltaChunk({ reasoning_details: [{ type: "reasoning.text", index: 0, text: "old" }] }),
+        deltaChunk({}, "error", { error: { code: 503, message: "busy" } }),
+      ]))
+      .mockImplementationOnce(() => mockStream([
+        deltaChunk({ reasoning_details: [{ type: "reasoning.text", index: 0, text: "new" }] }),
+        deltaChunk({ content: "ok" }, "stop"),
+      ]));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", { retry: { maxAttempts: 2, initialDelayMs: 0, maxDelayMs: 0 } }, collect(events));
+    expect(endOf(events).messages.at(-1)!).toMatchObject({ content: "ok", reasoning_details: [{ type: "reasoning.text", index: 0, text: "new" }] });
+  });
+});

@@ -1,7 +1,7 @@
 /**
  * @file Turns the provider error in an assembled response into a thrown
- * {@link OpenRouterError}. Used by `ChatNamespace.complete`, and exported from
- * the folder index so other code that drains a stream reports errors the same way.
+ * {@link OpenRouterError}. Used by `ChatNamespace.complete` and, through the
+ * folder index, by the agent loop, so every drained stream reports errors the same way.
  */
 
 import { OpenRouterError } from "./errors.js";
