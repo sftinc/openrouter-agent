@@ -24,6 +24,13 @@ import {
   type CompletionsRequest,
   type CompletionsResponse,
   type RetryConfig,
+  type RetryBudget,
+  type CompletionChunk,
+  type StreamingChoice,
+  type ToolCallDelta,
+  type NonStreamingChoice,
+  type ErrorResponse,
+  type FunctionTool,
   type EmbedRequest,
   type EmbedResponse,
   type EmbeddingsDefaults,
@@ -34,7 +41,7 @@ import {
 } from "@sftinc/openrouter-agent";
 ```
 
-`StreamTruncatedError`, `IdleTimeoutError`, `defaultIsRetryable`, and `RetryConfig` are part of the retry surface — see [Retry surface](#retry-surface) at the bottom of this page for full documentation.
+`StreamTruncatedError`, `IdleTimeoutError`, `defaultIsRetryable`, `RetryConfig`, and `RetryBudget` are part of the retry surface — see [Retry surface](#retry-surface) at the bottom of this page for full documentation.
 
 All examples below assume that import path. Internal callers inside this repo import from the folder index (`./openrouter`), per the project convention in `CLAUDE.md`.
 
@@ -965,16 +972,17 @@ See also: `TranscriptionRequest`, `TranscriptionResponse`, `OpenRouterClientOpti
 
 ## `NonStreamingChoice`
 
-A single completion choice from `CompletionsResponse.choices`. Field-by-field documented in the table above under `CompletionsResponse`. Source: `src/openrouter/types.ts`.
+A single completion choice from `CompletionsResponse.choices`. Field-by-field documented in the table above under `CompletionsResponse`. Source: `src/openrouter/types.ts`. Exported from the package root.
 
 ---
 
 ## `StreamingChoice`
 
-A single completion choice within an SSE chunk. Source: `src/openrouter/types.ts`.
+A single completion choice within an SSE chunk. Source: `src/openrouter/types.ts`. Exported from the package root.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
+| `index` | `number` | no | — | The choice's wire index. Optional because some chunks omit it; `assembleCompletionsResponse` falls back to the choice's array position. |
 | `finish_reason` | `string \| null` | yes | — | Normalized finish reason. `null` while content is still streaming; non-null on the final delta for this choice. |
 | `native_finish_reason` | `string \| null` | yes | — | Provider-specific raw finish reason (unmapped). |
 | `delta.content` | `string \| null` | yes | — | Text fragment to append, or `null` for non-text deltas. |
@@ -986,13 +994,11 @@ A single completion choice within an SSE chunk. Source: `src/openrouter/types.ts
 | `delta.annotations` | `Annotation[]` | no | — | Annotations emitted incrementally on this delta — most commonly URL citations from server tools like `openrouter:web_search`. Each delta may carry zero or more; consumers should concatenate across all deltas of the same choice. |
 | `error` | `ErrorResponse` | no | — | Populated when this choice errored mid-stream. |
 
-Note: OpenRouter SSE choices in the wire payload also carry an `index` field which the type does not declare; `assembleCompletionsResponse` (`src/openrouter/assembleCompletionsResponse.ts`) reads it and falls back to the choice's position.
-
 ---
 
 ## `CompletionChunk`
 
-A single SSE chunk parsed from `/chat/completions` when `stream: true`. Most chunks carry one or more `StreamingChoice`. One chunk near the end carries `usage`; its `choices` may be non-empty, so read `usage` from whichever chunk has it. Source: `src/openrouter/types.ts`.
+A single SSE chunk parsed from `/chat/completions` when `stream: true`. Most chunks carry one or more `StreamingChoice`. One chunk near the end carries `usage`; its `choices` may be non-empty, so read `usage` from whichever chunk has it. Source: `src/openrouter/types.ts`. Exported from the package root.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1010,7 +1016,7 @@ A single SSE chunk parsed from `/chat/completions` when `stream: true`. Most chu
 
 ## `ToolCallDelta`
 
-Incremental tool-call piece from a streaming response. `index` identifies which parallel tool call this fragment applies to. Source: `src/openrouter/types.ts`.
+Incremental tool-call piece from a streaming response. `index` identifies which parallel tool call this fragment applies to. Source: `src/openrouter/types.ts`. Exported from the package root.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1041,7 +1047,7 @@ for await (const chunk of client.chat.completeStream({ messages, tools })) {
 
 ## `ErrorResponse`
 
-Error payload returned by OpenRouter inside a choice or as the body of a non-2xx response. Source: `src/openrouter/types.ts`.
+Error payload returned by OpenRouter inside a choice or as the body of a non-2xx response. Source: `src/openrouter/types.ts`. Exported from the package root.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -1067,7 +1073,7 @@ See [`UrlCitationAnnotation`](./types.md#urlcitationannotation).
 
 ## `FunctionTool`
 
-The client-side variant of `OpenRouterTool`. It is a folder-level export (re-exported from `src/openrouter/index.ts`) but **not** re-exported from the package root — external consumers should reference `OpenRouterTool` and discriminate on `type`. `ServerTool`, the other variant, is a root export. See the variant tables under `OpenRouterTool` above for every field.
+The client-side variant of `OpenRouterTool`, the type `Tool.toOpenRouterTool()` returns. Source: `src/openrouter/types.ts`. Exported from the package root, as is `ServerTool`, the other variant. See the variant tables under `OpenRouterTool` above for every field.
 
 ---
 
@@ -1182,6 +1188,26 @@ class RetryableProviderError extends Error {
 
 `defaultIsRetryable` returns `true` for this error when `code` is `undefined` or one of `408`, `429`, `500`, `502`, `503`, `504`, `524`, `529`, and `false` otherwise.
 
+### `RetryBudget`
+
+Mutable per-turn retry budget. The agent loop allocates one per turn and shares it with the OpenRouter client, so the connection-level and stream-level retry layers draw from the same pool and do not compound. Source: `src/openrouter/retry.ts`. Exported from the package root as a type; pass one in through `RequestOptions.retryBudget`.
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `remaining` | `number` | yes | — | Retries left, excluding the in-flight attempt. Decremented just before each retry is scheduled. |
+| `total` | `number` | yes | — | Total attempts allowed for the turn (`maxAttempts`). Read-only: set once at creation. |
+
+```ts
+import type { RetryBudget } from "@sftinc/openrouter-agent";
+
+// One budget shared by two calls: together they get at most two retries.
+const budget: RetryBudget = { remaining: 2, total: 3 };
+
+await client.chat.complete({ messages }, { retryBudget: budget });
+await client.chat.complete({ messages }, { retryBudget: budget });
+console.log(budget.remaining);
+```
+
 ### `RequestOptions`
 
 Options accepted as the second argument to every namespace method (`chat.complete`, `chat.completeStream`, `embeddings.create`, `audio.transcriptions.create`). Each method also accepts a bare `AbortSignal` for back-compat.
@@ -1241,16 +1267,14 @@ The following symbols live in `src/openrouter/` but are **not** re-exported from
 | --- | --- | --- | --- |
 | `getOpenRouterClient` | `src/openrouter/default.ts` | Folder-exported, **not** package-exported | Internal accessor `Agent` calls when a run starts without its own client, to read the project-singleton client (returns `undefined` if none registered). External consumers should not rely on it. |
 | `parseSseStream` | `src/openrouter/sse.ts` | Folder-exported, **not** package-exported | Low-level SSE parser used by `client.chat.completeStream`. Yields the JSON-parsed payload of each non-empty `data:` frame; terminates on the `[DONE]` sentinel. Exported from the folder so callers that want to consume an OpenRouter SSE stream directly can do so without going through the client. |
-| `FunctionTool` (type) | `src/openrouter/types.ts` | Folder-exported, **not** package-exported | The client-side variant of `OpenRouterTool`. Use `OpenRouterTool` from the package root and discriminate on `type`. |
-| `NonStreamingChoice` / `StreamingChoice` / `CompletionChunk` / `ToolCallDelta` / `ErrorResponse` | `src/openrouter/types.ts` | Folder-exported, **not** package-exported | Wire-shape detail types. Useful when consuming raw `OpenRouterClient` responses or building an SSE consumer; not needed for the high-level `Agent` API. |
 | `assembleCompletionsResponse` | `src/openrouter/assembleCompletionsResponse.ts` | Folder-exported, **not** package-exported | `assembleCompletionsResponse(chunks: CompletionChunk[]): CompletionsResponse`. Pure: folds one stream's chunks into a `CompletionsResponse`, the way `client.chat.complete` does (see its Returns for what is assembled). |
 | `completionsResponseError` | `src/openrouter/completionsResponseError.ts` | Folder-exported, **not** package-exported | `completionsResponseError(res: CompletionsResponse): OpenRouterError \| undefined`. Pure: builds the `OpenRouterError` for a response that ended on a provider error (a bare `finish_reason: "error"` gets code 502), with the partial response on `err.body`; `undefined` otherwise. `client.chat.complete` and the agent loop both use it. |
 | `withRetry` | `src/openrouter/retry.ts` | Folder-exported, **not** package-exported | `withRetry<T>(fn: (attempt: number) => Promise<T>, options: WithRetryOptions): Promise<T>`. Runs `fn` under a shared retry budget and `RetryConfig` with exponential-jittered backoff. The agent loop uses it to retry a stream until its first content delta. |
-| `createRetryBudget` | `src/openrouter/retry.ts` | Folder-exported, **not** package-exported | `createRetryBudget(cfg: Required<RetryConfig>): RetryBudget`. Builds the per-turn budget (`remaining: maxAttempts - 1`, `total: maxAttempts`) that the transport and the loop draw from. |
+| `createRetryBudget` | `src/openrouter/retry.ts` | Folder-exported, **not** package-exported | `createRetryBudget(cfg: Required<RetryConfig>): RetryBudget`. Builds the per-turn budget (`remaining: maxAttempts - 1`, `total: maxAttempts`) that the transport and the loop draw from. The `RetryBudget` type it returns is a root export. |
 | `resolveRetryConfig` | `src/openrouter/retry.ts` | Folder-exported, **not** package-exported | `resolveRetryConfig(cfg: RetryConfig \| undefined): Required<RetryConfig>`. Pure: fills every unset field from the defaults and returns a fresh object. |
 | `toRequestOptions` | `src/openrouter/transport.ts` | Exported from `transport.ts` only, **not** from the folder index or the package root | `toRequestOptions(signalOrOptions?: AbortSignal \| RequestOptions): RequestOptions`. Normalises the second argument of `chat.completeStream`, `embeddings.create` and `audio.transcriptions.create`: a bare `AbortSignal` gives `{ signal }`, an options object is returned as given (same reference), `undefined` gives `{}`. |
 | `BASE_URL` | `src/openrouter/transport.ts` | **Not exported** | The constant `"https://openrouter.ai/api/v1"`. `Transport.fetchWithRetry` prefixes every request path with it. |
 | `projectClient` | `src/openrouter/default.ts` | **Not exported** | Module-scope singleton holder. Mutated by `setOpenRouterClient`, read by `getOpenRouterClient`. |
 | `findFrameSeparator` / `extractData` | `src/openrouter/sse.ts` | **Not exported** | Helpers used by `parseSseStream`. |
 
-> **Note on type re-exports:** several wire-shape types (`NonStreamingChoice`, `StreamingChoice`, `CompletionChunk`, `ToolCallDelta`, `ErrorResponse`, `UrlCitationAnnotation`, `FunctionTool`) are exported from `src/openrouter/index.ts` but **not** from `src/index.ts`. These types are internal to `src/openrouter/`; the package's `exports` map blocks deep imports. Narrow on the public unions (`OpenRouterTool`, `Annotation`) instead.
+> **Note on type re-exports:** the wire-shape types `CompletionChunk`, `StreamingChoice`, `ToolCallDelta`, `NonStreamingChoice`, `ErrorResponse`, `FunctionTool` and `RetryBudget` are root exports. The three `Annotation` variants (`UrlCitationAnnotation`, `FileAnnotation`, `WebSearchCitationAnnotation`) stay folder-internal: the package's `exports` map blocks deep imports, so narrow `Annotation` on `type` instead.

@@ -448,6 +448,11 @@ export interface ToolCallDelta {
  */
 export interface StreamingChoice {
 	/**
+	 * The choice's wire index. Optional because some chunks omit it; the
+	 * assembler falls back to the choice's array position.
+	 */
+	index?: number
+	/**
 	 * Normalized finish reason. `null` while content is still streaming;
 	 * non-null on the final delta for this choice.
 	 */

@@ -130,7 +130,7 @@ export function assembleCompletionsResponse(chunks: CompletionChunk[]): Completi
 		const cs = chunk.choices ?? [];
 		for (let i = 0; i < cs.length; i++) {
 			const sc = cs[i]!;
-			const idx = (sc as unknown as { index?: number }).index ?? i;
+			const idx = sc.index ?? i;
 			let acc = choices.get(idx);
 			if (!acc) {
 				acc = {

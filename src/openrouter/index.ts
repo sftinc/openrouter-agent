@@ -44,4 +44,4 @@ export {
 	createRetryBudget,
 	resolveRetryConfig,
 } from "./retry.js";
-export type { RetryConfig } from "./retry.js";
+export type { RetryConfig, RetryBudget } from "./retry.js";
