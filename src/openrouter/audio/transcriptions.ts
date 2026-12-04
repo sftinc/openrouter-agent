@@ -90,7 +90,7 @@ export class TranscriptionsNamespace {
     const body = { ...request, model, language, temperature, provider };
 
     const response = await this.transport.fetchWithRetry(
-      "/audio/transcriptions",
+      "/v1/audio/transcriptions",
       { method: "POST", body: JSON.stringify(body) },
       opts,
       "[openrouter:transcribe]",

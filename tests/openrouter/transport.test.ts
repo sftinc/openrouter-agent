@@ -51,7 +51,7 @@ describe("Transport", () => {
     });
     (globalThis.fetch as any).mockResolvedValueOnce(fakeRes);
 
-    const res = await t.fetchWithRetry("/chat/completions", {
+    const res = await t.fetchWithRetry("/v1/chat/completions", {
       method: "POST",
       body: JSON.stringify({ x: 1 }),
     });
@@ -61,6 +61,15 @@ describe("Transport", () => {
     expect(init.method).toBe("POST");
     expect(init.body).toBe(JSON.stringify({ x: 1 }));
     expect(init.headers.Authorization).toBe("Bearer sk-test");
+  });
+
+  test("fetchWithRetry joins the API root and a versionless path", async () => {
+    const t = new Transport({ apiKey: "sk-test" });
+    (globalThis.fetch as any).mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    await t.fetchWithRetry("/alpha/decisions", { method: "POST", body: "{}" });
+    expect((globalThis.fetch as any).mock.calls[0][0]).toBe(
+      "https://openrouter.ai/api/alpha/decisions",
+    );
   });
 
   test("fetchWithRetry throws OpenRouterError with code/message/body on non-2xx", async () => {

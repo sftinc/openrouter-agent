@@ -340,7 +340,7 @@ See also: `OpenRouterError`, `CompletionsRequest`, `CompletionsResponse`, `Compl
 
 ### Method: `embeddings.create`
 
-POSTs a non-streaming embeddings request to `${BASE_URL}/embeddings` and resolves to a parsed `EmbedResponse`.
+POSTs a non-streaming embeddings request to `https://openrouter.ai/api/v1/embeddings` and resolves to a parsed `EmbedResponse`.
 
 #### Parameters
 
@@ -394,7 +394,7 @@ See also: `EmbedRequest`, `EmbedResponse`, `EmbeddingsDefaults`, `OpenRouterErro
 
 ### Method: `audio.transcriptions.create`
 
-POSTs a transcription request to `${BASE_URL}/audio/transcriptions` and resolves to a parsed `TranscriptionResponse`.
+POSTs a transcription request to `https://openrouter.ai/api/v1/audio/transcriptions` and resolves to a parsed `TranscriptionResponse`.
 
 #### Parameters
 
@@ -1274,7 +1274,7 @@ The following symbols live in `src/openrouter/` but are **not** re-exported from
 | `createRetryBudget`                  | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `createRetryBudget(cfg: Required<RetryConfig>): RetryBudget`. Builds the per-turn budget (`remaining: maxAttempts - 1`, `total: maxAttempts`) that the transport and the loop draw from. The `RetryBudget` type it returns is a root export.                                                                                                 |
 | `resolveRetryConfig`                 | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `resolveRetryConfig(cfg: RetryConfig \| undefined): Required<RetryConfig>`. Pure: fills every unset field from the defaults and returns a fresh object.                                                                                                                                                                                      |
 | `toRequestOptions`                   | `src/openrouter/transport.ts`                   | Exported from `transport.ts` only, **not** from the folder index or the package root | `toRequestOptions(signalOrOptions?: AbortSignal \| RequestOptions): RequestOptions`. Normalises the second argument of `chat.completeStream`, `embeddings.create` and `audio.transcriptions.create`: a bare `AbortSignal` gives `{ signal }`, an options object is returned as given (same reference), `undefined` gives `{}`.               |
-| `BASE_URL`                           | `src/openrouter/transport.ts`                   | **Not exported**                                                                     | The constant `"https://openrouter.ai/api/v1"`. `Transport.fetchWithRetry` prefixes every request path with it.                                                                                                                                                                                                                               |
+| `BASE_URL`                           | `src/openrouter/transport.ts`                   | **Not exported**                                                                     | The API root, `"https://openrouter.ai/api"`. `Transport.fetchWithRetry` prefixes every request path with it; each namespace passes a versioned (`/v1/…`) or alpha (`/alpha/…`) path.                                                                                                                                                         |
 | `projectClient`                      | `src/openrouter/default.ts`                     | **Not exported**                                                                     | Module-scope singleton holder. Mutated by `setOpenRouterClient`, read by `getOpenRouterClient`.                                                                                                                                                                                                                                              |
 | `findFrameSeparator` / `extractData` | `src/openrouter/sse.ts`                         | **Not exported**                                                                     | Helpers used by `parseSseStream`.                                                                                                                                                                                                                                                                                                            |
 

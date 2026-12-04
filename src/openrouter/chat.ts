@@ -134,7 +134,7 @@ export class ChatNamespace {
     });
 
     const response = await this.transport.fetchWithRetry(
-      "/chat/completions",
+      "/v1/chat/completions",
       { method: "POST", body },
       opts,
       "[openrouter:stream]",

@@ -217,7 +217,7 @@ export class EmbeddingsNamespace {
     };
 
     const response = await this.transport.fetchWithRetry(
-      "/embeddings",
+      "/v1/embeddings",
       { method: "POST", body: JSON.stringify(body) },
       opts,
       "[openrouter:embed]",

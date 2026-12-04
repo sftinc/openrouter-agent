@@ -3,7 +3,7 @@
  * (`ChatNamespace`, `EmbeddingsNamespace`, `TranscriptionsNamespace`).
  *
  * Owns auth (`Authorization` header), attribution headers (`HTTP-Referer`,
- * `X-OpenRouter-Title`), the base URL, and the retry policy. Exposes a
+ * `X-OpenRouter-Title`), the API root URL, and the retry policy. Exposes a
  * `fetchWithRetry` helper that wraps `fetch` with `withRetry` and converts
  * non-2xx responses into typed {@link OpenRouterError}s.
  */
@@ -19,10 +19,10 @@ import {
 } from "./retry.js";
 
 /**
- * Base URL for OpenRouter v1. All namespace classes form their endpoint URL
- * by appending a path (e.g. `/chat/completions`).
+ * The API root. Each namespace passes a path that includes the version
+ * (`/v1/…`) or the alpha channel (`/alpha/…`).
  */
-const BASE_URL = "https://openrouter.ai/api/v1";
+const BASE_URL = "https://openrouter.ai/api";
 
 /**
  * Constructor options for {@link Transport}. Mirrors the transport-only
@@ -159,7 +159,7 @@ export class Transport {
    * non-2xx, throws {@link OpenRouterError} with parsed body, metadata, and
    * `Retry-After` ms.
    *
-   * @param path Path under `BASE_URL` (e.g. `/chat/completions`).
+   * @param path Path under the API root, version included (e.g. `/v1/chat/completions`).
    * @param init `{ method, body }`; headers come from
    *   `buildHeaders(extraHeaders)`.
    * @param opts Per-call cancel/retry options.
