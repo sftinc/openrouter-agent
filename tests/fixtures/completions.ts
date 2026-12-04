@@ -1,4 +1,4 @@
-import type { CompletionsResponse, CompletionChunk, ToolCallDelta } from "../../src/openrouter/index.js";
+import type { CompletionChunk, ToolCallDelta } from "../../src/openrouter/index.js";
 import type { ToolCall, Usage } from "../../src/types/index.js";
 
 const DEFAULT_USAGE: Usage = {
@@ -8,74 +8,9 @@ const DEFAULT_USAGE: Usage = {
 };
 
 /**
- * Build a minimal valid `CompletionsResponse` for tests. Override any field
+ * Build a minimal list of `CompletionChunk`s for tests. Override any field
  * via `partial`. Defaults: id=`"gen-1"`, model=`"anthropic/claude-haiku-4.5"`,
- * single choice with `finish_reason: "stop"`, empty assistant content,
- * usage = 10/5/15.
- */
-export function mockCompletionsResponse(
-  partial: {
-    id?: string;
-    model?: string;
-    content?: string | null;
-    tool_calls?: ToolCall[];
-    finish_reason?: string;
-    usage?: Usage;
-  } = {}
-): CompletionsResponse {
-  return {
-    id: partial.id ?? "gen-1",
-    object: "chat.completion",
-    created: 1704067200,
-    model: partial.model ?? "anthropic/claude-haiku-4.5",
-    choices: [
-      {
-        finish_reason: partial.finish_reason ?? "stop",
-        native_finish_reason: partial.finish_reason ?? "stop",
-        message: {
-          role: "assistant",
-          content: partial.content ?? null,
-          tool_calls: partial.tool_calls,
-        },
-      },
-    ],
-    usage: partial.usage ?? DEFAULT_USAGE,
-  };
-}
-
-/** Sugar for a plain text completion. */
-export function mockTextResponse(
-  text: string,
-  id = "gen-1",
-  usage?: Usage
-): CompletionsResponse {
-  return mockCompletionsResponse({ id, content: text, finish_reason: "stop", usage });
-}
-
-/** Sugar for an assistant turn that issues a single tool call. */
-export function mockToolCallResponse(
-  toolName: string,
-  args: Record<string, unknown>,
-  opts: { id?: string; callId?: string; usage?: Usage } = {}
-): CompletionsResponse {
-  return mockCompletionsResponse({
-    id: opts.id ?? "gen-1",
-    content: null,
-    finish_reason: "tool_calls",
-    usage: opts.usage,
-    tool_calls: [
-      {
-        id: opts.callId ?? "call-1",
-        type: "function",
-        function: { name: toolName, arguments: JSON.stringify(args) },
-      },
-    ],
-  });
-}
-
-/**
- * Build a minimal list of `CompletionChunk`s for tests. Mirrors
- * `mockCompletionsResponse` but in streaming shape.
+ * `finish_reason: "stop"`, usage = 10/5/15.
  */
 export function mockCompletionChunks(
   partial: {
@@ -149,18 +84,41 @@ export function mockChunkStream(
 
 /**
  * Encode a `CompletionChunk[]` as an SSE `Response`, the wire shape
- * `OpenRouterClient.completeStream` parses. Terminates the stream with
- * `data: [DONE]`.
+ * `OpenRouterClient.completeStream` parses.
  *
  * @param chunks - the chunks to serialise, in order
+ * @param opts.done - append `data: [DONE]` after the chunks; defaults to `true`
  * @returns a `Response` with `Content-Type: text/event-stream` and status 200
  * @example
  * fetchSpy.mockResolvedValue(sseOfChunks(mockCompletionChunks({ content: "hi" })));
  */
-export function sseOfChunks(chunks: CompletionChunk[]): Response {
-  const body =
-    chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join("") +
-    `data: [DONE]\n\n`;
+export function sseOfChunks(
+  chunks: CompletionChunk[],
+  { done = true }: { done?: boolean } = {}
+): Response {
+  return sseOfLines(
+    ...chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`),
+    ...(done ? [`data: [DONE]\n\n`] : [])
+  );
+}
+
+/**
+ * Build an SSE `Response` from hand-written frames, for malformed or
+ * partial streams. Each string is enqueued as one chunk, exactly as written.
+ *
+ * @param lines - the raw frames, e.g. `"data: [DONE]\n\n"`
+ * @returns a `Response` with `Content-Type: text/event-stream` and status 200
+ * @example
+ * fetchSpy.mockResolvedValue(sseOfLines(`data: {"id":"g"}\n\n`, "data: [DONE]\n\n"));
+ */
+export function sseOfLines(...lines: string[]): Response {
+  const enc = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(ctrl) {
+      for (const l of lines) ctrl.enqueue(enc.encode(l));
+      ctrl.close();
+    },
+  });
   return new Response(body, {
     status: 200,
     headers: { "Content-Type": "text/event-stream" },

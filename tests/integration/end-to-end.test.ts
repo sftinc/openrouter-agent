@@ -16,7 +16,6 @@ function completionWithToolCall(id: string, name: string, args: Record<string, u
           function: { name, arguments: JSON.stringify(args) },
         },
       ],
-      // No explicit usage → DEFAULT_USAGE (10/5/15) — matches original mockToolCallResponse behaviour.
     })
   );
 }

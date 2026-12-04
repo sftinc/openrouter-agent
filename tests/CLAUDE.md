@@ -8,7 +8,7 @@ The Vitest suite. Folders mirror `src/`, plus `fixtures/` and `integration/`. No
 
 ## Faking OpenRouter
 
-`fixtures/completions.ts` builds responses and chunks (`mockTextResponse`, `mockToolCallResponse`, `mockCompletionChunks`, `mockChunkStream`) and real SSE `Response` objects (`sseOfChunks`, `mockOkSse`). Pick the lowest seam that covers what you're testing:
+`fixtures/completions.ts` builds chunks (`mockCompletionChunks`, `mockChunkStream`) and real SSE `Response` objects (`sseOfChunks`, `mockOkSse`, and `sseOfLines` for hand-written or malformed frames). Pick the lowest seam that covers what you're testing:
 
 - **Stub `fetch`:** `vi.spyOn(globalThis, "fetch")` returning `sseOfChunks(...)`, restored in `afterEach`. Used for the client and for end-to-end runs. Set `process.env.OPENROUTER_API_KEY` to a dummy value, since `Transport` throws without one.
 - **Give an agent a stub client:** pass it as `openrouter` in `AgentConfig` (cast with `as unknown as OpenRouterClient`). Don't patch private fields. The stub needs `chat.completeStream`, `embeddings` and `audio`.

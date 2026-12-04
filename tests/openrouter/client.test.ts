@@ -1,28 +1,7 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { OpenRouterClient, OpenRouterError } from "../../src/openrouter/client.js";
 import { resolveRetryConfig, createRetryBudget } from "../../src/openrouter/retry.js";
-
-function sseResponse(body: string, status = 200): Response {
-  const encoder = new TextEncoder();
-  const stream = new ReadableStream<Uint8Array>({
-    start(ctrl) {
-      ctrl.enqueue(encoder.encode(body));
-      ctrl.close();
-    },
-  });
-  return new Response(stream, {
-    status,
-    headers: { "Content-Type": "text/event-stream" },
-  });
-}
-
-function okSse(): Response {
-  const body =
-    `data: {"id":"gen-abc","object":"chat.completion.chunk","created":1704067200,"model":"anthropic/claude-haiku-4.5","choices":[{"index":0,"finish_reason":"stop","native_finish_reason":"stop","delta":{"role":"assistant","content":"hello"}}]}\n\n` +
-    `data: {"id":"gen-abc","object":"chat.completion.chunk","created":1704067200,"model":"anthropic/claude-haiku-4.5","choices":[],"usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7}}\n\n` +
-    `data: [DONE]\n\n`;
-  return sseResponse(body);
-}
+import { mockOkSse, sseOfLines } from "../fixtures/completions.js";
 
 async function collectChunks<T>(it: AsyncIterable<T>): Promise<T[]> {
   const out: T[] = [];
@@ -42,7 +21,7 @@ describe("OpenRouterClient", () => {
   });
 
   test("POSTs to /chat/completions with Bearer auth and JSON body", async () => {
-    fetchSpy.mockResolvedValue(okSse());
+    fetchSpy.mockResolvedValue(mockOkSse("hello", "gen-abc"));
 
     const client = new OpenRouterClient({ apiKey: "sk-test" });
     const response = await client.chat.complete({
@@ -64,7 +43,7 @@ describe("OpenRouterClient", () => {
   });
 
   test("includes optional HTTP-Referer and X-OpenRouter-Title headers", async () => {
-    fetchSpy.mockResolvedValue(okSse());
+    fetchSpy.mockResolvedValue(mockOkSse("hello", "gen-abc"));
 
     const client = new OpenRouterClient({
       apiKey: "sk-test",
@@ -84,7 +63,7 @@ describe("OpenRouterClient", () => {
 
   test("completeStream includes the same auth + attribution headers as complete", async () => {
     const body = `data: [DONE]\n\n`;
-    fetchSpy.mockResolvedValue(sseResponse(body));
+    fetchSpy.mockResolvedValue(sseOfLines(body));
 
     const client = new OpenRouterClient({
       apiKey: "sk-test",
@@ -126,7 +105,7 @@ describe("OpenRouterClient", () => {
   });
 
   test("uses process.env.OPENROUTER_API_KEY when apiKey is omitted", async () => {
-    fetchSpy.mockResolvedValue(okSse());
+    fetchSpy.mockResolvedValue(mockOkSse("hello", "gen-abc"));
     const prev = process.env.OPENROUTER_API_KEY;
     process.env.OPENROUTER_API_KEY = "sk-from-env";
     try {
@@ -162,7 +141,7 @@ describe("OpenRouterClient", () => {
       `data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"finish_reason":"stop","native_finish_reason":"stop","delta":{"content":" world"}}]}\n\n` +
       `data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[],"usage":{"prompt_tokens":1,"completion_tokens":2,"total_tokens":3}}\n\n` +
       `data: [DONE]\n\n`;
-    fetchSpy.mockResolvedValue(sseResponse(body));
+    fetchSpy.mockResolvedValue(sseOfLines(body));
 
     const client = new OpenRouterClient({ apiKey: "sk-test" });
     const chunks = await collectChunks(
@@ -235,26 +214,6 @@ describe("OpenRouterClient.completeStream — connection-level retry", () => {
   beforeEach(() => { originalFetch = global.fetch; });
   afterEach(() => { global.fetch = originalFetch; });
 
-  function sseBody(...lines: string[]): ReadableStream<Uint8Array> {
-    const enc = new TextEncoder();
-    return new ReadableStream({
-      start(ctrl) {
-        for (const l of lines) ctrl.enqueue(enc.encode(l));
-        ctrl.close();
-      },
-    });
-  }
-
-  function okSseResponse(): Response {
-    return new Response(
-      sseBody(
-        `data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"finish_reason":"stop","native_finish_reason":"stop","delta":{"content":"hi"}}]}\n\n`,
-        `data: [DONE]\n\n`,
-      ),
-      { status: 200, headers: { "content-type": "text/event-stream" } }
-    );
-  }
-
   test("retries on 503 and succeeds on second attempt", async () => {
     const calls: number[] = [];
     global.fetch = vi.fn(async () => {
@@ -262,7 +221,7 @@ describe("OpenRouterClient.completeStream — connection-level retry", () => {
       if (calls.length === 1) {
         return new Response(JSON.stringify({ error: { message: "upstream down" } }), { status: 503 });
       }
-      return okSseResponse();
+      return mockOkSse("hi", "gen-1");
     }) as unknown as typeof fetch;
 
     const client = new OpenRouterClient({ apiKey: "test" });
@@ -319,11 +278,8 @@ describe("OpenRouterClient.completeStream — connection-level retry", () => {
 
   test("suppresses StreamTruncatedError when a terminal finish_reason was seen", async () => {
     global.fetch = vi.fn(async () =>
-      new Response(
-        sseBody(
-          `data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"finish_reason":"stop","native_finish_reason":"stop","delta":{"content":"hi"}}]}\n\n`,
-        ),
-        { status: 200, headers: { "content-type": "text/event-stream" } }
+      sseOfLines(
+        `data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"finish_reason":"stop","native_finish_reason":"stop","delta":{"content":"hi"}}]}\n\n`,
       )
     ) as unknown as typeof fetch;
 
@@ -338,11 +294,8 @@ describe("OpenRouterClient.completeStream — connection-level retry", () => {
   test("propagates StreamTruncatedError when no terminal finish_reason was seen", async () => {
     const { StreamTruncatedError } = await import("../../src/openrouter/errors.js");
     global.fetch = vi.fn(async () =>
-      new Response(
-        sseBody(
-          `data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"finish_reason":null,"native_finish_reason":null,"delta":{"content":"par"}}]}\n\n`,
-        ),
-        { status: 200, headers: { "content-type": "text/event-stream" } }
+      sseOfLines(
+        `data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"finish_reason":null,"native_finish_reason":null,"delta":{"content":"par"}}]}\n\n`,
       )
     ) as unknown as typeof fetch;
 
@@ -364,26 +317,6 @@ describe("OpenRouterClient.complete — connection-level retry", () => {
   beforeEach(() => { originalFetch = global.fetch; });
   afterEach(() => { global.fetch = originalFetch; });
 
-  function sseBody(...lines: string[]): ReadableStream<Uint8Array> {
-    const enc = new TextEncoder();
-    return new ReadableStream({
-      start(ctrl) {
-        for (const l of lines) ctrl.enqueue(enc.encode(l));
-        ctrl.close();
-      },
-    });
-  }
-
-  function okSseResponse(): Response {
-    return new Response(
-      sseBody(
-        `data: {"id":"gen-abc","object":"chat.completion.chunk","created":1704067200,"model":"anthropic/claude-haiku-4.5","choices":[{"index":0,"finish_reason":"stop","native_finish_reason":"stop","delta":{"role":"assistant","content":"hello"}}]}\n\n`,
-        `data: [DONE]\n\n`,
-      ),
-      { status: 200, headers: { "content-type": "text/event-stream" } }
-    );
-  }
-
   test("retries 503 once and resolves on the second 200", async () => {
     let calls = 0;
     global.fetch = vi.fn(async () => {
@@ -393,7 +326,7 @@ describe("OpenRouterClient.complete — connection-level retry", () => {
           status: 503,
         });
       }
-      return okSseResponse();
+      return mockOkSse("hello", "gen-abc");
     }) as unknown as typeof fetch;
 
     const client = new OpenRouterClient({
@@ -428,7 +361,7 @@ describe("OpenRouterClient.complete — connection-level retry", () => {
   });
 
   test("accepts a bare AbortSignal as the second argument (back-compat)", async () => {
-    global.fetch = vi.fn(async () => okSseResponse()) as unknown as typeof fetch;
+    global.fetch = vi.fn(async () => mockOkSse("hello", "gen-abc")) as unknown as typeof fetch;
     const client = new OpenRouterClient({ apiKey: "sk-test" });
     const ac = new AbortController();
     const res = await client.chat.complete(
@@ -445,7 +378,7 @@ describe("OpenRouterClient.complete — connection-level retry", () => {
       if (calls < 4) {
         return new Response(JSON.stringify({ error: { message: "down" } }), { status: 503 });
       }
-      return okSseResponse();
+      return mockOkSse("hello", "gen-abc");
     }) as unknown as typeof fetch;
 
     const client = new OpenRouterClient({

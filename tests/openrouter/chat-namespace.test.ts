@@ -2,17 +2,7 @@ import { describe, expect, test, vi, beforeEach, afterEach } from "vitest";
 import { Transport } from "../../src/openrouter/transport.js";
 import { ChatNamespace } from "../../src/openrouter/chat.js";
 import { IdleTimeoutError, OpenRouterError, type CompletionChunk } from "../../src/openrouter/index.js";
-
-function sseStream(chunks: CompletionChunk[], { done = true } = {}): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder();
-  return new ReadableStream({
-    start(controller) {
-      for (const c of chunks) controller.enqueue(encoder.encode(`data: ${JSON.stringify(c)}\n\n`));
-      if (done) controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-      controller.close();
-    },
-  });
-}
+import { sseOfChunks } from "../fixtures/completions.js";
 
 describe("ChatNamespace.complete (drainer)", () => {
   beforeEach(() => {
@@ -27,7 +17,7 @@ describe("ChatNamespace.complete (drainer)", () => {
     const chunks: CompletionChunk[] = [
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "a/b", choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: "stop", native_finish_reason: "stop" }] } as any,
     ];
-    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream(chunks), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    (globalThis.fetch as any).mockResolvedValueOnce(sseOfChunks(chunks));
     const chat = new ChatNamespace(new Transport({ apiKey: "sk-test" }), { model: "a/b", temperature: 0.2 });
     await chat.complete({ messages: [{ role: "user", content: "hi" }], model: undefined });
     const body = JSON.parse((globalThis.fetch as any).mock.calls[0][1].body);
@@ -35,9 +25,9 @@ describe("ChatNamespace.complete (drainer)", () => {
   });
 
   test("sends every request field it is given, unchanged", async () => {
-    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream([
+    (globalThis.fetch as any).mockResolvedValueOnce(sseOfChunks([
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop", native_finish_reason: "stop" }] } as any,
-    ]), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    ]));
     const extra = {
       reasoning: { effort: "max" },
       tool_choice: "required",
@@ -64,7 +54,7 @@ describe("ChatNamespace.complete (drainer)", () => {
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-5.4", choices: [{ index: 0, delta: { content: "lo" }, finish_reason: null, native_finish_reason: null }] } as any,
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-5.4", choices: [{ index: 0, delta: {}, finish_reason: "stop", native_finish_reason: "stop" }], usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 } } as any,
     ];
-    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream(chunks), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    (globalThis.fetch as any).mockResolvedValueOnce(sseOfChunks(chunks));
 
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport);
@@ -81,7 +71,7 @@ describe("ChatNamespace.complete (drainer)", () => {
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-5.4", choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: "\"hi\"}" } }] }, finish_reason: null, native_finish_reason: null }] } as any,
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-5.4", choices: [{ index: 0, delta: {}, finish_reason: "tool_calls", native_finish_reason: "tool_calls" }] } as any,
     ];
-    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream(chunks), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    (globalThis.fetch as any).mockResolvedValueOnce(sseOfChunks(chunks));
 
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport);
@@ -98,7 +88,7 @@ describe("ChatNamespace.complete (drainer)", () => {
     const chunks: CompletionChunk[] = [
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: "stop", native_finish_reason: "stop" }] } as any,
     ];
-    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream(chunks), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    (globalThis.fetch as any).mockResolvedValueOnce(sseOfChunks(chunks));
 
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport);
@@ -113,7 +103,7 @@ describe("ChatNamespace.complete (drainer)", () => {
     const chunks: CompletionChunk[] = [
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: "stop", native_finish_reason: "stop" }] } as any,
     ];
-    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream(chunks), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    (globalThis.fetch as any).mockResolvedValueOnce(sseOfChunks(chunks));
 
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport, { model: "anthropic/claude-haiku-4.5", temperature: 0.2 });
@@ -129,7 +119,7 @@ describe("ChatNamespace.complete (drainer)", () => {
     const chunks: CompletionChunk[] = [
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: "stop", native_finish_reason: "stop" }] } as any,
     ];
-    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream(chunks), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    (globalThis.fetch as any).mockResolvedValueOnce(sseOfChunks(chunks));
 
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport, { model: "anthropic/claude-haiku-4.5", temperature: 0.2 });
@@ -147,7 +137,7 @@ describe("ChatNamespace.complete (drainer)", () => {
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { content: "", annotations: [{ type: "url_citation", url_citation: { url: "https://b.example", title: "B", start_index: 0, end_index: 0 } }] }, finish_reason: null, native_finish_reason: null }] } as any,
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: {}, finish_reason: "stop", native_finish_reason: "stop" }] } as any,
     ];
-    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream(chunks), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    (globalThis.fetch as any).mockResolvedValueOnce(sseOfChunks(chunks));
 
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport);
@@ -168,7 +158,7 @@ describe("ChatNamespace.complete (drainer)", () => {
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [], error: { code: 500, message: "Server tool request failed", metadata: { error_type: "server" } } } as any,
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: {}, finish_reason: "error", native_finish_reason: "error", error: { code: 502, message: "upstream gone" } }] } as any,
     ];
-    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream(chunks), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    (globalThis.fetch as any).mockResolvedValueOnce(sseOfChunks(chunks));
 
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport);
@@ -186,7 +176,7 @@ describe("ChatNamespace.complete (drainer)", () => {
     const chunks: CompletionChunk[] = [
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: "stop", native_finish_reason: "stop" }] } as any,
     ];
-    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream(chunks), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    (globalThis.fetch as any).mockResolvedValueOnce(sseOfChunks(chunks));
 
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport);
@@ -197,9 +187,9 @@ describe("ChatNamespace.complete (drainer)", () => {
     expect(body.stream).toBe(true);
   });
   test("a user message with a file part reaches the body unchanged", async () => {
-    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream([
+    (globalThis.fetch as any).mockResolvedValueOnce(sseOfChunks([
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop", native_finish_reason: "stop" }] } as any,
-    ]), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    ]));
     const content = [
       { type: "text", text: "summarize" },
       { type: "file", file: { filename: "a.pdf", file_data: "data:application/pdf;base64,QUJD" } },
@@ -220,7 +210,7 @@ describe.each([true, false])("complete() with a mid-stream error ([DONE] sent: %
   });
 
   const run = async (chunks: CompletionChunk[]) => {
-    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream(chunks, { done }), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    (globalThis.fetch as any).mockResolvedValueOnce(sseOfChunks(chunks, { done }));
     return new ChatNamespace(new Transport({ apiKey: "sk-test" })).complete({ messages: [{ role: "user", content: "hi" }] });
   };
 
@@ -256,7 +246,7 @@ describe("ChatNamespace.completeStream", () => {
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { role: "assistant", content: "a" }, finish_reason: null, native_finish_reason: null }] } as any,
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { content: "b" }, finish_reason: "stop", native_finish_reason: "stop" }] } as any,
     ];
-    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream(chunks), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    (globalThis.fetch as any).mockResolvedValueOnce(sseOfChunks(chunks));
 
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport);
@@ -278,9 +268,9 @@ describe("ChatNamespace session_id", () => {
     vi.restoreAllMocks();
   });
 
-  const ok = () => new Response(sseStream([
+  const ok = () => sseOfChunks([
     { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop", native_finish_reason: "stop" }] } as any,
-  ]), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+  ]);
 
   test("sends opts.sessionId as session_id", async () => {
     (globalThis.fetch as any).mockResolvedValueOnce(ok());
