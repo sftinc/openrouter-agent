@@ -1,5 +1,7 @@
 The Vitest suite. Folders mirror `src/`, plus `fixtures/` and `integration/`. No test touches the network or needs a real API key.
 
+`tests/setup.ts` replaces `fetch` with a guard that records each call and fails the test in an `afterEach`, even when the code under test catches the error. Stub `fetch` in every test that sends a request.
+
 - **Import `describe`, `test`, `expect` and `vi` from `vitest`.** Globals are off.
 - **Import the code under test with a `.js` extension**, from `../../src/<folder>/index.js` or the file itself.
 - **Tests are typechecked** by `npm run typecheck` (`tests/tsconfig.json`), with the same options as `src/`. Build fixtures complete; `tests/fixtures/events.ts` has `makeResult`, `agentStart` and `agentEnd`.

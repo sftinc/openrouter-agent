@@ -204,9 +204,10 @@ describe('Agent', () => {
 
 	test('lock releases after a failed run', async () => {
 		fetchSpy.mockRejectedValueOnce(new Error('network boom'))
-		const agent = new Agent({ name: 'a', description: 'd' })
+		const agent = new Agent({ name: 'a', description: 'd', retry: { maxAttempts: 1 } })
 		const first = await agent.run('one', { sessionId: 's1' })
 		expect(first.stopReason).toBe('error')
+		expect(fetchSpy).toHaveBeenCalledTimes(1)
 
 		// After the error, the lock should be free again.
 		fetchSpy.mockResolvedValueOnce(mockOkSse('recovered'))
