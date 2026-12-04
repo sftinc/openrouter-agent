@@ -25,7 +25,8 @@ import type { EventDisplay } from "../agent/index.js";
  * Optional hooks that produce per-phase {@link EventDisplay} fragments for
  * a tool. The agent loop calls the relevant hook when emitting a
  * `tool:start` or `tool:end` (its success or error variant) event and
- * merges the returned partial onto a base display object.
+ * merges the returned partial onto a base display object. `start` also
+ * feeds the `tool:approval` event.
  *
  * A hook's return value is merged with the display-level `title` default. If
  * the hook omits `title`, the default is used. If neither supplies a title,
@@ -50,9 +51,11 @@ export interface ToolDisplayHooks<Args> {
    */
   title?: string | ((args: Args) => string);
   /**
-   * Hook invoked once just before `execute()` runs. Receives the validated
-   * arguments. Return a partial {@link EventDisplay} — fields are merged
-   * onto the loop's base display object for the `tool:start` event.
+   * Hook invoked once per call, after validation and before any approval
+   * check. Receives the validated arguments. Return a partial
+   * {@link EventDisplay} — fields are merged onto the loop's base display
+   * object. The same result goes on the `tool:approval` event (and the
+   * request the run's `approve` receives) and on `tool:start`.
    *
    * @param args The validated input arguments for the call.
    * @returns A partial display fragment merged into the emitted event.
@@ -73,8 +76,9 @@ export interface ToolDisplayHooks<Args> {
     metadata?: Record<string, unknown>,
   ) => Partial<EventDisplay>;
   /**
-   * Hook invoked when `execute()` throws or returns `{ error: string }`.
-   * Receives the args, the error string, and any tool-supplied metadata.
+   * Hook invoked when `execute()` throws or returns `{ error: string }`, and
+   * when the call ends in an error without running (an approval denial, or a
+   * cancel before `execute`). Receives the args, the error string, and any tool-supplied metadata.
    *
    * @param args The validated input arguments for the call.
    * @param error The error string (the thrown error's message, or the
@@ -143,6 +147,36 @@ export interface ToolConfig<Args> {
    * lifecycle events emitted around this tool.
    */
   display?: ToolDisplayHooks<Args>;
+  /**
+   * Whether a call must be approved before it runs. Default `undefined`:
+   * never asks. `true` asks for every call; a function decides per call.
+   *
+   * The loop checks it after the arguments pass validation, with the
+   * validated arguments (defaults applied), so the arguments approved are the
+   * ones that run. A function's result is read with `Boolean(...)`, so any
+   * truthy value asks. A function that throws or rejects fails the call with
+   * `needsApproval failed: <message>` without running it or asking.
+   *
+   * The call is put to the run's `approve` option. It is fail-closed: with
+   * no `approve` on the run, the call is declined without being asked. An
+   * `Agent` used as a tool cannot require approval itself; its own tools
+   * are asked through the parent run's `approve`.
+   *
+   * @example
+   * ```ts
+   * import { z } from "zod";
+   * import { Tool } from "@sftinc/openrouter-agent";
+   *
+   * const deleteFile = new Tool({
+   *   name: "delete_file",
+   *   description: "Delete a file.",
+   *   inputSchema: z.object({ path: z.string() }),
+   *   needsApproval: ({ path }) => path.startsWith("/etc"),
+   *   execute: async ({ path }) => `deleted ${path}`,
+   * });
+   * ```
+   */
+  needsApproval?: boolean | ((args: Args) => boolean | Promise<boolean>);
 }
 
 /**
@@ -191,6 +225,12 @@ export class Tool<Args = unknown> {
    */
   readonly display?: ToolDisplayHooks<Args>;
   /**
+   * Whether a call must be approved before it runs, as given — see
+   * {@link ToolConfig.needsApproval}. `undefined` (the default) never asks.
+   * The agent loop reads it; `Tool` itself never does.
+   */
+  readonly needsApproval?: boolean | ((args: Args) => boolean | Promise<boolean>);
+  /**
    * The user-supplied implementation. Held privately and invoked through
    * {@link Tool.execute} so the public surface stays narrow and stable.
    */
@@ -233,6 +273,7 @@ export class Tool<Args = unknown> {
     this.inputSchema = config.inputSchema;
     this.executeFn = config.execute;
     this.display = config.display;
+    this.needsApproval = config.needsApproval;
     this.functionTool = {
       type: "function",
       function: {

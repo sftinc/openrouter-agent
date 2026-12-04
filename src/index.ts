@@ -20,9 +20,9 @@
  * - **Agent layer** — {@link Agent}, its config/options ({@link AgentConfig},
  *   {@link AgentRunOptions}), the event vocabulary
  *   ({@link AgentEvent}, {@link AgentDisplayHooks}, {@link EventDisplay},
- *   {@link EventEmit}, {@link defaultDisplay}), and the event-consumer
- *   helpers ({@link consumeAgentEvents}, {@link AgentEventHandlers},
- *   {@link displayOf}).
+ *   {@link EventEmit}, {@link ToolApprovalRequest}, {@link defaultDisplay}),
+ *   and the event-consumer helpers ({@link consumeAgentEvents},
+ *   {@link AgentEventHandlers}, {@link displayOf}).
  * - **Sessions** — the {@link SessionStore} interface, the bundled
  *   {@link InMemorySessionStore}, and the {@link SessionBusyError} thrown
  *   *synchronously* from `Agent.run()` when a second concurrent run is started
@@ -218,7 +218,8 @@ export { Tool } from "./tool/index.js";
  * Re-exports the type-level shapes used when defining or consuming tools:
  *
  * - {@link ToolConfig} — constructor argument for `new Tool(...)`
- *   (`name`, `description`, `inputSchema`, `execute`, optional `display`).
+ *   (`name`, `description`, `inputSchema`, `execute`, optional `display`
+ *   and `needsApproval`).
  * - {@link ToolDisplayHooks} — optional UI metadata bundle
  *   (`title`, `start`, `success`, `error`) attached to tool
  *   events so consumers can render structured tool cards.
@@ -272,7 +273,7 @@ export { INNER_RESULT_KEY } from "./types/index.js";
  *   `display` / `asTool` / `retry` / `cache`).
  * - {@link AgentRunOptions} — second argument to `agent.run`
  *   (`sessionId`, `system`, `signal`, `maxTurns`, per-run `client`
- *   overrides, `retry`, `context`, internal `parentRunId`).
+ *   overrides, `retry`, `context`, `approve`, internal `parentRunId`).
  * - {@link AgentRun} — the handle returned from `agent.run`; satisfies both
  *   `PromiseLike<Result>` and `AsyncIterable<AgentEvent>`.
  */
@@ -371,7 +372,8 @@ export type { HandleAgentRunOptions, HandleAgentRunNodeOptions } from "./helpers
  *   {@link AgentConfig} that decorate `agent:start` and `agent:end` events.
  * - {@link AgentEvent} — discriminated union of the run's events
  *   (`agent:start`, `message:delta`, `message:preamble`, `message`, `retry`,
- *   `tool:start`, `tool:end` success/error, `error`, `agent:end`), plus
+ *   `tool:approval`, `tool:start`, `tool:end` success/error, `error`,
+ *   `agent:end`), plus
  *   `tool:progress`, which the loop never emits and a tool may emit through
  *   `deps.emit`. Every event carries a `runId` and nested subagent events
  *   carry a `parentRunId`.
@@ -380,8 +382,18 @@ export type { HandleAgentRunOptions, HandleAgentRunNodeOptions } from "./helpers
  * - {@link EventEmit} — the `(event: AgentEvent) => void` callback shape used
  *   internally to push events into the stream (also exposed to tools via
  *   `deps.emit`).
+ * - {@link ToolApprovalRequest} — a tool call waiting for approval
+ *   (`runId`, `toolUseId`, `toolName`, the validated `input`, `display`):
+ *   what the run's `approve` option receives and what a `tool:approval`
+ *   event carries.
  */
-export type { AgentDisplayHooks, AgentEvent, EventDisplay, EventEmit } from "./agent/index.js";
+export type {
+  AgentDisplayHooks,
+  AgentEvent,
+  EventDisplay,
+  EventEmit,
+  ToolApprovalRequest,
+} from "./agent/index.js";
 /**
  * Conversation primitives and run result.
  *

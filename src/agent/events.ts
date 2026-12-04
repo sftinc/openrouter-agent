@@ -2,7 +2,8 @@
  * Event vocabulary for the agent module.
  *
  * Defines the {@link AgentEvent} discriminated union streamed by
- * {@link runLoop}, the {@link AgentDisplayHooks} consumed by `Agent` to
+ * {@link runLoop}, the {@link ToolApprovalRequest} a `tool:approval` event
+ * carries, the {@link AgentDisplayHooks} consumed by `Agent` to
  * decorate events with human-readable titles, the {@link EventDisplay} shape
  * those hooks resolve to, the {@link EventEmit} callback type used to push
  * events into the stream, and a {@link defaultDisplay} fallback for
@@ -91,11 +92,35 @@ export interface AgentDisplayHooks {
 }
 
 /**
+ * A tool call waiting for approval: what the run's `approve` receives, and
+ * the payload of the `tool:approval` event.
+ *
+ * Built after the arguments pass validation, for a tool whose
+ * `needsApproval` asks for this call.
+ */
+export interface ToolApprovalRequest {
+  /** Run id of the run that made the call. For a sub-agent's tool, the sub-agent's run. */
+  runId: string;
+  /** The call's id; its `tool:start` and `tool:end` carry the same one. */
+  toolUseId: string;
+  /** Name of the tool as registered on the agent. */
+  toolName: string;
+  /** The validated arguments (defaults applied), the ones that will run if approved. */
+  input: unknown;
+  /** What the tool's `display.start` hook gives, the same as `tool:start` carries. */
+  display?: EventDisplay;
+}
+
+/**
  * The discriminated-union stream emitted by `runLoop` and consumed by
  * `Agent.run()` and display hooks. Discriminate on `event.type`.
  *
  * **Lifecycle order** (per run):
- *   `agent:start` → ((`retry*` | `message:delta*` + (`message:preamble` | `message`)) | `tool:start` + `tool:progress*` + `tool:end`)* → (`error`)? → `agent:end`
+ *   `agent:start` → ((`retry*` | `message:delta*` + (`message:preamble` | `message`)) | `tool:approval`? + `tool:start` + `tool:progress*` + `tool:end`)* → (`error`)? → `agent:end`
+ *
+ * Per tool call: `tool:approval`? → `tool:start` → `tool:progress*` →
+ * `tool:end`. A turn's calls run at the same time by default, so their
+ * events interleave; match them by `toolUseId`.
  *
  * **Events:**
  * - `agent:start` — fires once, immediately after the runId is assigned,
@@ -107,15 +132,21 @@ export interface AgentDisplayHooks {
  *   `message` / `message:preamble` event's `tool_calls`).
  * - `message:preamble` — fires once per turn whose assembled assistant
  *   message has `tool_calls`. Same payload shape as `message`. Followed by
- *   the corresponding `tool:start` / `tool:end` pairs. Semantically: the
- *   model narrating its plan before invoking tools — not a user-facing
- *   reply.
+ *   the corresponding `tool:approval?` / `tool:start` / `tool:end` groups.
+ *   Semantically: the model narrating its plan before invoking tools — not a
+ *   user-facing reply.
  * - `message` — fires at most once per run, on the turn whose assembled
  *   assistant message has no `tool_calls` (the final answer). Does NOT fire
  *   for user or tool-role messages.
+ * - `tool:approval` — fires when a call to a tool with `needsApproval` is
+ *   put to the run's `approve`, after validation and before `tool:start`.
+ *   Not emitted when the tool needs no approval for the call, or when the
+ *   run has no `approve` (the call is then declined). It only informs: the
+ *   answer comes from `approve`.
  * - `tool:start` — fires when a tool invocation begins. `input` is the
  *   parsed JSON args. `{}` on a parse failure, and the call then ends with
- *   a tool error without running.
+ *   a tool error without running. A call whose approval was declined,
+ *   failed or cancelled still gets `tool:start`, then an error `tool:end`.
  * - `tool:progress` — only fires if a tool emits one manually via
  *   `deps.emit`, filling `toolUseId` and `startedAt` from `deps.toolUseId`
  *   and `deps.startedAt`. The loop itself never emits this.
@@ -193,6 +224,10 @@ export type AgentEvent =
       /** Reserved for future per-message display rendering; currently unused by the loop. */
       display?: EventDisplay;
     }
+  | ({
+      /** Discriminator: a call is waiting for the run's `approve` to answer. */
+      type: "tool:approval";
+    } & ToolApprovalRequest)
   | {
       /** Discriminator: a tool invocation has started. */
       type: "tool:start";
@@ -338,6 +373,8 @@ export function defaultDisplay(event: AgentEvent): EventDisplay {
       return { title: "Message" };
     case "message:preamble":
       return { title: "Preamble" };
+    case "tool:approval":
+      return { title: `Waiting for approval to run ${event.toolName}` };
     case "tool:start":
       return { title: `Running ${event.toolName}` };
     case "tool:progress":

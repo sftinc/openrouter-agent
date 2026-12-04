@@ -5,7 +5,7 @@
  * {@link AgentRun} handle returned from `Agent.run()`, the lower-level
  * {@link runLoop} driver and its config/options shapes, and the event
  * vocabulary ({@link AgentEvent}, {@link AgentDisplayHooks},
- * {@link EventDisplay}, {@link EventEmit}).
+ * {@link EventDisplay}, {@link EventEmit}, {@link ToolApprovalRequest}).
  *
  * Consumer-facing helpers (`displayOf`, `consumeAgentEvents`) live in
  * `src/helpers/`. `defaultDisplay` is defined in `src/agent/events.ts`,
@@ -21,5 +21,11 @@ export { AgentRun } from "./AgentRun.js";
 export { runLoop } from "./loop.js";
 export type { RunLoopConfig, RunLoopOptions } from "./loop.js";
 export { defaultDisplay } from "./events.js";
-export type { AgentDisplayHooks, AgentEvent, EventDisplay, EventEmit } from "./events.js";
+export type {
+  AgentDisplayHooks,
+  AgentEvent,
+  EventDisplay,
+  EventEmit,
+  ToolApprovalRequest,
+} from "./events.js";
 export type { CacheConfig, CacheControlInput } from "./applyCacheControl.js";

@@ -40,7 +40,13 @@ import type { ToolCall } from "../types/index.js";
 import { Tool } from "../tool/index.js";
 import type { ToolDeps, ToolResult } from "../tool/index.js";
 import type { SessionStore } from "../session/index.js";
-import type { AgentDisplayHooks, AgentEvent, EventDisplay, EventEmit } from "./events.js";
+import type {
+  AgentDisplayHooks,
+  AgentEvent,
+  EventDisplay,
+  EventEmit,
+  ToolApprovalRequest,
+} from "./events.js";
 import {
   generateId,
   mergeNumericRecords,
@@ -235,7 +241,57 @@ export interface RunLoopOptions {
    * LLM. Must be a plain object when set.
    */
   context?: Record<string, unknown>;
+  /**
+   * Answers approval requests for this run's tool calls. Called for each
+   * call to a tool whose `needsApproval` asks, after the arguments pass
+   * validation and the `tool:approval` event is emitted, with the
+   * {@link ToolApprovalRequest} and the run's signal.
+   *
+   * Only resolving to exactly `true` runs the call. Anything else declines
+   * it, so it fails closed: `false` or any other value gives the tool error
+   * `the user declined this tool call`; a throw or a rejection gives
+   * `approval failed: <message>`. With no `approve`, a call that needs
+   * approval is declined with `this tool needs approval and no approver is
+   * configured`, without a `tool:approval` event. A declined call does not
+   * end the run; the model sees the error and goes on.
+   *
+   * The wait is raced against {@link RunLoopOptions.signal}: an abort while
+   * it is pending cancels the call (tool error `cancelled`) and ends the
+   * run, and an answer that comes after the abort is ignored. In a parallel
+   * batch several approvals may be pending at once, and a call waiting for
+   * one does not hold back its siblings. Sub-agents ask through the same
+   * `approve`, with their own `runId` in the request.
+   *
+   * @example
+   * ```ts
+   * import { Agent } from "@sftinc/openrouter-agent";
+   *
+   * declare const agent: Agent;
+   * declare function confirm(question: string): Promise<boolean>;
+   *
+   * const result = await agent.run("Tidy up /tmp.", {
+   *   approve: async (request) => confirm(`Run ${request.toolName}?`),
+   * });
+   * ```
+   */
+  approve?: (request: ToolApprovalRequest, signal?: AbortSignal) => Promise<boolean>;
 }
+
+/**
+ * The `approve` of the run that built each {@link ToolDeps}, so a sub-agent
+ * can ask through its parent run's approver. {@link runLoop} sets it for
+ * every deps object it builds when the run has an `approve`; `Agent`'s
+ * sub-agent `execute` reads it and passes it to its nested run. It is not a
+ * `ToolDeps` field, so tools never see it.
+ *
+ * @example
+ * ```ts
+ * import { approvers } from "./loop.js";
+ *
+ * const approve = approvers.get(deps);
+ * ```
+ */
+export const approvers = new WeakMap<ToolDeps, NonNullable<RunLoopOptions["approve"]>>();
 
 /**
  * Generate a fresh run id with the `run-` prefix.
@@ -443,7 +499,18 @@ function pickAgentEndHook(
  * Extracted from runLoop's main loop so the per-turn flow stays readable.
  *
  * Side effects: emits exactly one `tool:start` and one `tool:end` event on
- * `emit`. Logs the result with `console.log` when `OPENROUTER_DEBUG` is set.
+ * `emit`, preceded by one `tool:approval` when the call is put to `approve`.
+ * Logs the result with `console.log` when `OPENROUTER_DEBUG` is set.
+ *
+ * Approval: for a registered tool with valid arguments and a
+ * `needsApproval`, the check runs after validation and before `startedAt` is
+ * taken. A predicate gets the validated arguments and its result is read
+ * with `Boolean`; then, if it asks, `approve` is called and only exactly
+ * `true` runs the call. Both waits are raced against `signal`. A denial
+ * (declined, no approver, approver or predicate threw, abort) skips
+ * `execute`: the call still gets `tool:start`, then an error `tool:end` with
+ * `elapsedMs` `0`. A tool with no `needsApproval` reaches `tool:start`
+ * without awaiting anything.
  *
  * Cancellation: if `deps.signal` has fired by the time `tool:start` has been
  * emitted, `execute` is not called and the call ends with the tool error
@@ -462,6 +529,10 @@ function pickAgentEndHook(
  *   `deps.startedAt` matches it.
  * @param runId The current run id, copied onto emitted events.
  * @param emit The event sink for the run.
+ * @param signal The run's abort signal; the approval waits are raced
+ *   against it. `undefined` when the run has none.
+ * @param approve The run's {@link RunLoopOptions.approve}. `undefined`
+ *   declines every call that needs approval.
  * @returns An object with two fields:
  *   - `message`: the `role: "tool"` {@link Message} to append to the
  *     conversation for the model to consume on the next turn.
@@ -476,6 +547,8 @@ async function executeToolCall(
   buildDeps: (startedAt: number) => ToolDeps,
   runId: string,
   emit: EventEmit,
+  signal: AbortSignal | undefined,
+  approve: RunLoopOptions["approve"],
 ): Promise<{ message: Message; metadata?: Record<string, unknown> }> {
   const toolUseId = toolCall.id;
   const toolName = toolCall.function.name;
@@ -504,6 +577,58 @@ async function executeToolCall(
   const hookDisplay = (
     pick: (d: NonNullable<Tool["display"]>) => Partial<EventDisplay> | undefined,
   ) => (argError ? undefined : resolveDisplay(tool?.display, validated, pick));
+  // Computed once, for tool:approval, the request and tool:start.
+  const startDisplay = hookDisplay((d) => d.start?.(validated));
+
+  // Why an approval check stopped the call. Kept apart from argError, so the
+  // display hooks still run for a denied call. Only a tool that needs
+  // approval awaits here: for any other, tool:start stays synchronous.
+  let denial: string | undefined;
+  const check = tool && !argError ? tool.needsApproval : undefined;
+  if (check) {
+    let needs = true;
+    if (typeof check === "function") {
+      try {
+        needs = Boolean(
+          await raceAbort(
+            Promise.resolve().then(() => check(validated)),
+            signal,
+          ),
+        );
+      } catch (e) {
+        denial = signal?.aborted
+          ? "cancelled"
+          : `needsApproval failed: ${e instanceof Error ? e.message : String(e)}`;
+      }
+    }
+    if (!denial && needs) {
+      if (!approve) {
+        denial = "this tool needs approval and no approver is configured";
+      } else {
+        const request: ToolApprovalRequest = {
+          runId,
+          toolUseId,
+          toolName,
+          input: validated,
+          display: startDisplay,
+        };
+        emit({ type: "tool:approval", ...request });
+        try {
+          const answer = await raceAbort(
+            Promise.resolve().then(() => approve(request, signal)),
+            signal,
+          );
+          if (answer !== true) denial = "the user declined this tool call";
+        } catch (e) {
+          denial = signal?.aborted
+            ? "cancelled"
+            : `approval failed: ${e instanceof Error ? e.message : String(e)}`;
+        }
+      }
+    }
+    // An answer that came with or after an abort is ignored.
+    if (!denial && signal?.aborted) denial = "cancelled";
+  }
 
   const toolStartedAt = Date.now();
   const deps = buildDeps(toolStartedAt);
@@ -515,7 +640,7 @@ async function executeToolCall(
     toolName,
     input: parsedArgs,
     startedAt: toolStartedAt,
-    display: hookDisplay((d) => d.start?.(validated)),
+    display: startDisplay,
   });
 
   let result: ToolResult;
@@ -526,6 +651,7 @@ async function executeToolCall(
   } else {
     try {
       if (argError) throw new Error(argError);
+      if (denial) throw new Error(denial);
       // A `tool:start` handler may have aborted the run.
       if (deps.signal?.aborted) throw new Error("cancelled");
       const work = tool.execute(validated, deps);
@@ -559,7 +685,8 @@ async function executeToolCall(
   // One-key variant (`error` or `content`), spread right after `toolName` and reused by the display closure.
   const outcome = "error" in result ? { error: result.error } : { content: result.content };
   const { metadata } = result;
-  const toolEndedAt = Date.now();
+  // A denied call never ran, so it took no time.
+  const toolEndedAt = denial ? toolStartedAt : Date.now();
   // `outcome` sits right after `toolName`: the NDJSON wire output shows the key order.
   emit({
     type: "tool:end",
@@ -833,152 +960,158 @@ export async function runLoop(
   // every sibling sees the same snapshot, without the in-flight tool_use.
   let inflightAssistantIdx = -1;
 
-  const buildToolDeps = (toolCallId: string, toolName: string, startedAt: number): ToolDeps => ({
-    toolUseId: toolCallId,
-    startedAt,
-    chat: async (msgs, opts) => {
-      const chunks: CompletionChunk[] = [];
-      let res: CompletionsResponse;
-      try {
-        for await (const chunk of config.openrouter.createStream(
-          {
-            ...overrides,
-            ...withoutUndefined(opts?.client),
-            messages: msgs,
-            tools: opts?.tools,
-          },
-          { signal, sessionId: sessionKey },
-        )) {
-          chunks.push(chunk);
+  const buildToolDeps = (toolCallId: string, toolName: string, startedAt: number): ToolDeps => {
+    const deps: ToolDeps = {
+      toolUseId: toolCallId,
+      startedAt,
+      chat: async (msgs, opts) => {
+        const chunks: CompletionChunk[] = [];
+        let res: CompletionsResponse;
+        try {
+          for await (const chunk of config.openrouter.createStream(
+            {
+              ...overrides,
+              ...withoutUndefined(opts?.client),
+              messages: msgs,
+              tools: opts?.tools,
+            },
+            { signal, sessionId: sessionKey },
+          )) {
+            chunks.push(chunk);
+          }
+        } finally {
+          // Record any usage chunk we received before a stream error / abort —
+          // tokens are billed regardless of how the stream terminated.
+          res = assembleCompletionsResponse(chunks);
+          if (res.usage) {
+            record({
+              source: "tool",
+              runId,
+              parentRunId,
+              generationId: res.id || undefined,
+              toolUseId: toolCallId,
+              toolName,
+              usage: res.usage,
+            });
+          }
         }
-      } finally {
-        // Record any usage chunk we received before a stream error / abort —
-        // tokens are billed regardless of how the stream terminated.
-        res = assembleCompletionsResponse(chunks);
-        if (res.usage) {
+        const streamError = completionsResponseError(res);
+        if (streamError) throw streamError;
+        const m = res.choices[0]?.message;
+        return {
+          content: m?.content ?? null,
+          usage: res.usage ?? zeroUsage(),
+          tool_calls: m?.tool_calls && withToolCallIds(m.tool_calls),
+          annotations: m?.annotations,
+        };
+      },
+      embed: async (request) => {
+        const response = await config.openrouter.embed(request, signal);
+        // Defensive: a malformed provider response without `usage` should not
+        // break the tool. Skip the entry and return the response intact.
+        if (response.usage) {
+          // Embeddings produce no completion tokens; surface as 0 so the
+          // sum-of-entries invariant on Result.usage holds field-by-field.
+          const u: Usage = {
+            prompt_tokens: response.usage.prompt_tokens,
+            completion_tokens: 0,
+            total_tokens: response.usage.total_tokens,
+            cost: response.usage.cost,
+            prompt_tokens_details: response.usage.prompt_tokens_details,
+          };
           record({
-            source: "tool",
+            source: "embed",
             runId,
             parentRunId,
-            generationId: res.id || undefined,
+            generationId: response.id || undefined,
             toolUseId: toolCallId,
             toolName,
-            usage: res.usage,
+            embeddingModel: response.model,
+            usage: u,
           });
         }
-      }
-      const streamError = completionsResponseError(res);
-      if (streamError) throw streamError;
-      const m = res.choices[0]?.message;
-      return {
-        content: m?.content ?? null,
-        usage: res.usage ?? zeroUsage(),
-        tool_calls: m?.tool_calls && withToolCallIds(m.tool_calls),
-        annotations: m?.annotations,
-      };
-    },
-    embed: async (request) => {
-      const response = await config.openrouter.embed(request, signal);
-      // Defensive: a malformed provider response without `usage` should not
-      // break the tool. Skip the entry and return the response intact.
-      if (response.usage) {
-        // Embeddings produce no completion tokens; surface as 0 so the
-        // sum-of-entries invariant on Result.usage holds field-by-field.
-        const u: Usage = {
-          prompt_tokens: response.usage.prompt_tokens,
-          completion_tokens: 0,
-          total_tokens: response.usage.total_tokens,
-          cost: response.usage.cost,
-          prompt_tokens_details: response.usage.prompt_tokens_details,
-        };
-        record({
-          source: "embed",
-          runId,
-          parentRunId,
-          generationId: response.id || undefined,
-          toolUseId: toolCallId,
-          toolName,
-          embeddingModel: response.model,
-          usage: u,
-        });
-      }
-      return response;
-    },
-    transcribe: async (request) => {
-      const response = await config.openrouter.transcribe(request, signal);
-      if (response.usage) {
-        const u: Usage = {
-          prompt_tokens: response.usage.input_tokens,
-          completion_tokens: response.usage.output_tokens,
-          total_tokens: response.usage.total_tokens,
-          cost: response.usage.cost,
-        };
-        record({
-          source: "transcribe",
-          runId,
-          parentRunId,
-          toolUseId: toolCallId,
-          toolName,
-          transcriptionModel: request.model,
-          usage: u,
-        });
-      }
-      return response;
-    },
-    decide: async (request) => {
-      const response = await config.openrouter.decide(request, signal);
-      // Defensive, as in `embed`: no usage, no entry.
-      if (response.usage) {
-        const { cost, cost_details, is_byok, input_tokens_details } = response.usage;
-        const prompt_tokens = response.usage.input_tokens ?? 0;
-        const completion_tokens = response.usage.output_tokens ?? 0;
-        const u: Usage = {
-          prompt_tokens,
-          completion_tokens,
-          total_tokens: prompt_tokens + completion_tokens,
-          cost,
-          cost_details,
-          is_byok,
-        };
-        if (input_tokens_details) {
-          u.prompt_tokens_details = { cached_tokens: input_tokens_details.cached_tokens };
+        return response;
+      },
+      transcribe: async (request) => {
+        const response = await config.openrouter.transcribe(request, signal);
+        if (response.usage) {
+          const u: Usage = {
+            prompt_tokens: response.usage.input_tokens,
+            completion_tokens: response.usage.output_tokens,
+            total_tokens: response.usage.total_tokens,
+            cost: response.usage.cost,
+          };
+          record({
+            source: "transcribe",
+            runId,
+            parentRunId,
+            toolUseId: toolCallId,
+            toolName,
+            transcriptionModel: request.model,
+            usage: u,
+          });
         }
-        record({
-          source: "decide",
-          runId,
-          parentRunId,
-          generationId: response.id || undefined,
-          toolUseId: toolCallId,
-          toolName,
-          decisionModel: response.model,
-          usage: u,
-        });
-      }
-      return response;
-    },
-    emit: (event) => {
-      if (!ended) emit(event);
-    },
-    signal,
-    runId,
-    parentRunId,
-    getMessages: () => {
-      // Strip the in-flight assistant tool_use. The batch's tool messages are
-      // appended only once every sibling has finished, so cutting at
-      // inflightAssistantIdx gives every sibling the same snapshot.
-      if (inflightAssistantIdx >= 0) {
-        return messages.slice(0, inflightAssistantIdx);
-      }
-      return messages.slice();
-    },
-    context: options.context,
-    openrouter: config.openrouterClient,
-  });
+        return response;
+      },
+      decide: async (request) => {
+        const response = await config.openrouter.decide(request, signal);
+        // Defensive, as in `embed`: no usage, no entry.
+        if (response.usage) {
+          const { cost, cost_details, is_byok, input_tokens_details } = response.usage;
+          const prompt_tokens = response.usage.input_tokens ?? 0;
+          const completion_tokens = response.usage.output_tokens ?? 0;
+          const u: Usage = {
+            prompt_tokens,
+            completion_tokens,
+            total_tokens: prompt_tokens + completion_tokens,
+            cost,
+            cost_details,
+            is_byok,
+          };
+          if (input_tokens_details) {
+            u.prompt_tokens_details = { cached_tokens: input_tokens_details.cached_tokens };
+          }
+          record({
+            source: "decide",
+            runId,
+            parentRunId,
+            generationId: response.id || undefined,
+            toolUseId: toolCallId,
+            toolName,
+            decisionModel: response.model,
+            usage: u,
+          });
+        }
+        return response;
+      },
+      emit: (event) => {
+        if (!ended) emit(event);
+      },
+      signal,
+      runId,
+      parentRunId,
+      getMessages: () => {
+        // Strip the in-flight assistant tool_use. The batch's tool messages are
+        // appended only once every sibling has finished, so cutting at
+        // inflightAssistantIdx gives every sibling the same snapshot.
+        if (inflightAssistantIdx >= 0) {
+          return messages.slice(0, inflightAssistantIdx);
+        }
+        return messages.slice();
+      },
+      context: options.context,
+      openrouter: config.openrouterClient,
+    };
+    // A sub-agent reads it to ask through this run's approver.
+    if (options.approve) approvers.set(deps, options.approve);
+    return deps;
+  };
 
   // Runs one call of a batch and returns its tool message. A call that starts
   // after an abort is skipped (no tool:start or tool:end) but still gets a
   // result, so the history stays valid. Up to tool:start this runs
-  // synchronously, so an abort from a tool:start handler skips the next call.
+  // synchronously (unless the tool needs approval), so an abort from a
+  // tool:start handler skips the next call.
   const runCall = async (toolCall: ToolCall): Promise<Message> => {
     if (signal?.aborted) return buildToolErrorMessage(toolCall.id, "cancelled");
     const { message, metadata } = await executeToolCall(
@@ -987,6 +1120,8 @@ export async function runLoop(
       (startedAt) => buildToolDeps(toolCall.id, toolCall.function.name, startedAt),
       runId,
       emit,
+      signal,
+      options.approve,
     );
 
     // Subagent rollup: if the tool wraps an Agent, the inner Result is

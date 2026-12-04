@@ -38,6 +38,13 @@ export interface AgentEventHandlers {
   ) => void | Promise<void>;
   /** Called for each streamed text delta from the assistant. */
   onMessageDelta?: (e: Extract<AgentEvent, { type: "message:delta" }>) => void | Promise<void>;
+  /**
+   * Called when a call to a tool with `needsApproval` is waiting for the
+   * run's `approve`, before its `onToolStart`. It only informs: the answer
+   * comes from the `approve` run option, not from this handler, and the run
+   * does not wait for it.
+   */
+  onToolApproval?: (e: Extract<AgentEvent, { type: "tool:approval" }>) => void | Promise<void>;
   /** Called once when a tool invocation begins. */
   onToolStart?: (e: Extract<AgentEvent, { type: "tool:start" }>) => void | Promise<void>;
   /** Called when a tool emits a manual progress signal via `deps.emit`. */
@@ -104,6 +111,9 @@ export async function consumeAgentEvents(
         break;
       case "message:delta":
         if (handlers.onMessageDelta) await handlers.onMessageDelta(event);
+        break;
+      case "tool:approval":
+        if (handlers.onToolApproval) await handlers.onToolApproval(event);
         break;
       case "tool:start":
         if (handlers.onToolStart) await handlers.onToolStart(event);

@@ -16,6 +16,7 @@ The public surface is intentionally narrow. There is one canonical entrypoint â€
 - [Streaming events](#streaming-events)
 - [Reliability and retries](#reliability-and-retries)
 - [Subagents](#subagents)
+- [Tool approval](#tool-approval)
 - [Serving over HTTP](#serving-over-http)
 - [Architecture](#architecture)
 - [API reference](#api-reference)
@@ -143,7 +144,7 @@ try {
 }
 ```
 
-For the full event vocabulary (`agent:start`, `message`, `message:delta`, `message:preamble`, `tool:start`, `tool:progress`, `tool:end` success/error, `retry`, `error`, `agent:end`), see [docs/api/agent.md](./docs/api/agent.md).
+For the full event vocabulary (`agent:start`, `message`, `message:delta`, `message:preamble`, `tool:approval`, `tool:start`, `tool:progress`, `tool:end` success/error, `retry`, `error`, `agent:end`), see [docs/api/agent.md](./docs/api/agent.md).
 
 A tool can emit `tool:progress` through `deps.emit`, using `deps.toolUseId` and `deps.startedAt` to match its `tool:start`.
 
@@ -219,6 +220,41 @@ const orchestrator = new Agent({
 ```
 
 Events emitted from inside a subagent carry a `parentRunId` linking them back to the outer run. The outer `agent:end` event resolves only when the outer `runId` finishes; subagent `agent:end` events do not terminate the parent stream.
+
+## Tool approval
+
+Mark a tool with `needsApproval` and pass `approve` to the run. The loop asks before the tool runs, after its arguments pass validation, and emits a `tool:approval` event while it waits:
+
+```ts
+import { createInterface } from "node:readline/promises";
+import { z } from "zod";
+import { Agent, Tool } from "@sftinc/openrouter-agent";
+
+const deleteFile = new Tool({
+  name: "delete_file",
+  description: "Delete a file from disk.",
+  inputSchema: z.object({ path: z.string() }),
+  needsApproval: true, // or a function of the validated arguments
+  execute: async ({ path }) => `deleted ${path}`,
+});
+
+const files = new Agent({ name: "files", description: "Manage files.", tools: [deleteFile] });
+
+const rl = createInterface({ input: process.stdin, output: process.stdout });
+let queue: Promise<unknown> = Promise.resolve(); // one question at a time
+const result = await files.run("Delete ./cache.json", {
+  approve: (request, signal) => {
+    const question = `Run ${request.toolName} ${JSON.stringify(request.input)}? (y/n) `;
+    const answer = queue.then(() => rl.question(question, { signal }));
+    queue = answer.catch(() => {});
+    return answer.then((a) => a.trim() === "y");
+  },
+});
+rl.close();
+console.log(result.content);
+```
+
+It fails closed: only `approve` resolving to `true` runs the call, and a run without `approve` declines every call that needs approval. A declined call ends with a tool error the model sees, and the run goes on. `approve` can be called again before an earlier call has been answered, since a turn's tool calls run in parallel, so several approvals can be pending at once; the sample above queues its prompts for that reason. A subagent's tools are asked through the same `approve` as the run that called it.
 
 ## Serving over HTTP
 

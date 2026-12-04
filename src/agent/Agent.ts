@@ -22,7 +22,7 @@ import type { SessionStore } from "../session/index.js";
 import { InMemorySessionStore, SessionBusyError } from "../session/index.js";
 import { withoutUndefined } from "../lib/index.js";
 import type { AgentDisplayHooks } from "./events.js";
-import { runLoop, subagents, type RunLoopConfig, type RunLoopOptions } from "./loop.js";
+import { approvers, runLoop, subagents, type RunLoopConfig, type RunLoopOptions } from "./loop.js";
 import { AgentRun } from "./AgentRun.js";
 import type { CacheConfig } from "./applyCacheControl.js";
 
@@ -117,10 +117,11 @@ export interface AgentConfig<Input> {
   /**
    * Whether the tool calls the model makes in one turn run at the same time.
    * Defaults to `true`: every call of the turn starts together, so the
-   * events of concurrent calls (`tool:start`, `tool:progress`, `tool:end`,
-   * a sub-agent's events) interleave; match them by `toolUseId`. Set `false`
-   * to run them one at a time, in the model's order, for tools that share
-   * state. Either way the tool messages are appended in the model's order.
+   * events of concurrent calls (`tool:approval`, `tool:start`,
+   * `tool:progress`, `tool:end`, a sub-agent's events) interleave; match them
+   * by `toolUseId`. Set `false` to run them one at a time, in the model's
+   * order, for tools that share state. Either way the tool messages are
+   * appended in the model's order.
    *
    * This differs from `client: { parallel_tool_calls: false }`, which is
    * sent to the model and stops it batching calls at all. `parallelTools:
@@ -262,6 +263,11 @@ export interface AgentConfig<Input> {
  * (or this object's `system`) receives it as its argument, which lets
  * subagent system prompts render against caller-supplied data such as the
  * user's timezone. See {@link RunLoopOptions.context}.
+ *
+ * The `approve` field (also from {@link RunLoopOptions}) answers approval
+ * requests for calls to tools with `needsApproval`, this agent's and its
+ * subagents'. Only resolving `true` runs a call; without it every such call
+ * is declined. See {@link RunLoopOptions.approve}.
  */
 export type AgentRunOptions = Omit<RunLoopOptions, "parentRunId"> & {
   /**
@@ -452,7 +458,13 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
           const result = await runLoop(
             this.buildConfig(client),
             inputStr,
-            { signal: deps.signal, parentRunId: deps.runId, context: deps.context },
+            // `approve` is the calling run's, so this agent's tools are asked through it.
+            {
+              signal: deps.signal,
+              parentRunId: deps.runId,
+              context: deps.context,
+              approve: approvers.get(deps),
+            },
             // `message*` events address the parent loop, not the end user, so they are not forwarded.
             (ev) => {
               if (!ev.type.startsWith("message")) deps.emit?.(ev);

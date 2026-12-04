@@ -24,6 +24,18 @@ describe("defaultDisplay", () => {
     expect(defaultDisplay(ev).title).toBe("Running web_search");
   });
 
+  test("tool:approval names the tool", () => {
+    expect(
+      defaultDisplay({
+        type: "tool:approval",
+        runId: "r",
+        toolUseId: "c1",
+        toolName: "rm",
+        input: {},
+      }),
+    ).toEqual({ title: "Waiting for approval to run rm" });
+  });
+
   test("tool:end shows success or failure with elapsed", () => {
     const ok: AgentEvent = {
       type: "tool:end",

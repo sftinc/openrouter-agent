@@ -55,6 +55,17 @@ describe("Tool", () => {
     expect(tool.description).toBe("Echoes the input");
   });
 
+  test("keeps needsApproval as given", () => {
+    const base = {
+      name: "rm",
+      description: "d",
+      inputSchema: z.object({}),
+      execute: async () => "",
+    };
+    expect(new Tool({ ...base, needsApproval: true }).needsApproval).toBe(true);
+    expect(new Tool(base).needsApproval).toBeUndefined();
+  });
+
   test("execute returns string or ToolResult from handler", async () => {
     const tool = new Tool({
       name: "echo",

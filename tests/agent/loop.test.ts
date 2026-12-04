@@ -1,10 +1,10 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { getEventListeners } from "node:events";
 import { z } from "zod";
-import { runLoop, type RunLoopConfig } from "../../src/agent/loop.js";
+import { runLoop, type RunLoopConfig, type RunLoopOptions } from "../../src/agent/loop.js";
 import type { AgentEvent } from "../../src/agent/events.js";
 import { Agent } from "../../src/agent/Agent.js";
-import { Tool } from "../../src/tool/Tool.js";
+import { Tool, type ToolConfig } from "../../src/tool/Tool.js";
 import type { ToolDeps } from "../../src/tool/index.js";
 import { InMemorySessionStore, type SessionStore } from "../../src/session/index.js";
 import {
@@ -3078,5 +3078,321 @@ describe("runLoop — assistant message fields", () => {
       content: "ok",
       reasoning_details: [{ type: "reasoning.text", index: 0, text: "new" }],
     });
+  });
+});
+
+describe("runLoop — tool approval", () => {
+  const gated = (
+    needsApproval: ToolConfig<any>["needsApproval"],
+    execute = vi.fn(async (_a: unknown, _d: ToolDeps) => "ran"),
+    inputSchema: z.ZodType<any> = z.object({}),
+  ) =>
+    new Tool({
+      name: "gated",
+      description: "g",
+      inputSchema,
+      execute,
+      needsApproval,
+      display: { title: "Gated", error: (_a, err) => ({ content: err }) },
+    });
+
+  const toolTypes = (events: AgentEvent[]) =>
+    events.map((e) => e.type).filter((t) => t.startsWith("tool:"));
+  const toolEnds = (events: AgentEvent[]) =>
+    events.filter((e): e is Extract<AgentEvent, { type: "tool:end" }> => e.type === "tool:end");
+  const errorOf = (events: AgentEvent[], toolName = "gated") => {
+    const end = toolEnds(events).find((e) => e.toolName === toolName);
+    return end && "error" in end ? end.error : undefined;
+  };
+  const toolCallIds = (events: AgentEvent[]) =>
+    endOf(events)
+      .messages.filter((m) => m.role === "tool")
+      .map((m) => m.tool_call_id);
+
+  /** Runs one call to `tool` with `args` (id `c1`), then a text turn. */
+  const runGated = async (tool: Tool<any>, options: RunLoopOptions = {}, args = "{}") => {
+    const cfg = mkConfig({ tools: [tool], openrouter: toolCallThenText("gated", args) });
+    const events: AgentEvent[] = [];
+    const result = await runLoop(cfg, "go", options, collect(events));
+    return { events, result };
+  };
+
+  /** A stream whose turn calls `name` once with id `id`. */
+  const callStream = (id: string, name: string, args = "{}") =>
+    mockStream(
+      mockChunks({
+        content: null,
+        finish_reason: "tool_calls",
+        tool_calls: [{ id, type: "function", function: { name, arguments: args } }],
+      }),
+    );
+
+  test("asks the approver and runs the tool when it says yes", async () => {
+    const execute = vi.fn(async (_a: unknown, _d: ToolDeps) => "ran");
+    const approve = vi.fn(async () => true);
+    const { events, result } = await runGated(gated(true, execute), { approve });
+    expect(toolTypes(events)).toEqual(["tool:approval", "tool:start", "tool:end"]);
+    const request = {
+      runId: result.runId,
+      toolUseId: "c1",
+      toolName: "gated",
+      input: {},
+      display: { title: "Gated" },
+    };
+    expect(approve).toHaveBeenCalledTimes(1);
+    expect(approve).toHaveBeenCalledWith(request, undefined);
+    expect(events.find((e) => e.type === "tool:approval")).toEqual({
+      type: "tool:approval",
+      ...request,
+    });
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(result.stopReason).toBe("done");
+  });
+
+  test("a declined call gets tool:start and an error tool:end with elapsedMs 0, and the run goes on", async () => {
+    const execute = vi.fn(async (_a: unknown, _d: ToolDeps) => "ran");
+    const { events, result } = await runGated(gated(true, execute), {
+      approve: async () => false,
+    });
+    expect(toolTypes(events)).toEqual(["tool:approval", "tool:start", "tool:end"]);
+    expect(execute).not.toHaveBeenCalled();
+    const [end] = toolEnds(events);
+    expect(end).toMatchObject({
+      error: "the user declined this tool call",
+      elapsedMs: 0,
+      display: { title: "Gated", content: "the user declined this tool call" },
+    });
+    expect(end!.startedAt).toBe(end!.endedAt);
+    expect(toolContents(events)).toEqual(["Error: the user declined this tool call"]);
+    expect(result.stopReason).toBe("done");
+  });
+
+  test("with no approver the call is declined without a tool:approval event", async () => {
+    const execute = vi.fn(async (_a: unknown, _d: ToolDeps) => "ran");
+    const { events } = await runGated(gated(true, execute));
+    expect(toolTypes(events)).toEqual(["tool:start", "tool:end"]);
+    expect(errorOf(events)).toBe("this tool needs approval and no approver is configured");
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  test("an approver that throws declines the call with its message", async () => {
+    const { events } = await runGated(gated(true), {
+      approve: async () => {
+        throw new Error("ui gone");
+      },
+    });
+    expect(errorOf(events)).toBe("approval failed: ui gone");
+  });
+
+  test("an approver that throws synchronously declines the call and the run goes on", async () => {
+    const approve = (() => {
+      throw new Error("boom");
+    }) as any;
+    const { events, result } = await runGated(gated(true), { approve });
+    expect(errorOf(events)).toBe("approval failed: boom");
+    expect(result.stopReason).toBe("done");
+  });
+
+  test.each(["yes", 1, undefined])(
+    "an approver that resolves a non-boolean declines the call (%s)",
+    async (value) => {
+      const execute = vi.fn(async (_a: unknown, _d: ToolDeps) => "ran");
+      const { events } = await runGated(gated(true, execute), {
+        approve: (async () => value) as any,
+      });
+      expect(errorOf(events)).toBe("the user declined this tool call");
+      expect(execute).not.toHaveBeenCalled();
+    },
+  );
+
+  test("a predicate decides per call, gets the validated arguments, and the approved arguments are the ones that run", async () => {
+    const schema = z.object({ n: z.number().default(3) });
+    const execute = vi.fn(async (_a: unknown, _d: ToolDeps) => "ran");
+    const needsApproval = vi.fn(({ n }: { n: number }) => n > 2);
+    const approve = vi.fn(async () => true);
+    await runGated(gated(needsApproval, execute, schema), { approve });
+    expect(needsApproval).toHaveBeenCalledWith({ n: 3 });
+    expect((approve.mock.calls[0] as unknown[])[0]).toMatchObject({ input: { n: 3 } });
+    expect(execute.mock.calls[0]![0]).toEqual({ n: 3 });
+
+    const execute2 = vi.fn(async (_a: unknown, _d: ToolDeps) => "ran");
+    const approve2 = vi.fn(async () => true);
+    await runGated(
+      gated(() => false, execute2, schema),
+      { approve: approve2 },
+    );
+    expect(approve2).not.toHaveBeenCalled();
+    expect(execute2).toHaveBeenCalledTimes(1);
+  });
+
+  test("a predicate that returns a truthy non-boolean asks for approval", async () => {
+    const approve = vi.fn(async () => true);
+    await runGated(gated((() => "yes") as any), { approve });
+    expect(approve).toHaveBeenCalledTimes(1);
+  });
+
+  test("a predicate that throws fails the call without asking", async () => {
+    const execute = vi.fn(async (_a: unknown, _d: ToolDeps) => "ran");
+    const approve = vi.fn(async () => true);
+    const needsApproval = () => {
+      throw new Error("bad");
+    };
+    const { events } = await runGated(gated(needsApproval, execute), { approve });
+    expect(toolTypes(events)).not.toContain("tool:approval");
+    expect(approve).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+    expect(errorOf(events)).toBe("needsApproval failed: bad");
+  });
+
+  test("invalid arguments fail as before, without the predicate or the approver", async () => {
+    const needsApproval = vi.fn(() => true);
+    const approve = vi.fn(async () => true);
+    const { events } = await runGated(
+      gated(needsApproval, undefined, z.object({ n: z.number() })),
+      { approve },
+      '{"n":"x"}',
+    );
+    expect(needsApproval).not.toHaveBeenCalled();
+    expect(approve).not.toHaveBeenCalled();
+    expect(errorOf(events)).toBeDefined();
+  });
+
+  test("abort while the approver never answers cancels the call and ends the run", async () => {
+    const ac = new AbortController();
+    const execute = vi.fn(async (_a: unknown, _d: ToolDeps) => "ran");
+    const approve = vi.fn((_r: unknown, _s?: AbortSignal) => new Promise<boolean>(() => {}));
+    const cfg = mkConfig({
+      tools: [gated(true, execute)],
+      openrouter: toolCallThenText("gated", "{}"),
+    });
+    const events: AgentEvent[] = [];
+    const run = runLoop(cfg, "go", { signal: ac.signal, approve }, collect(events));
+    await vi.waitFor(() => expect(approve).toHaveBeenCalled());
+    expect(approve.mock.calls[0]![1]).toBe(ac.signal);
+    ac.abort();
+    const result = await run;
+    expect(toolTypes(events)).toEqual(["tool:approval", "tool:start", "tool:end"]);
+    expect(errorOf(events)).toBe("cancelled");
+    expect(execute).not.toHaveBeenCalled();
+    expect(result.stopReason).toBe("aborted");
+  });
+
+  test("abort while the predicate never settles cancels the call", async () => {
+    const ac = new AbortController();
+    const approve = vi.fn(async () => true);
+    const needsApproval = () => new Promise<boolean>(() => {});
+    const cfg = mkConfig({
+      tools: [gated(needsApproval)],
+      openrouter: toolCallThenText("gated", "{}"),
+    });
+    const events: AgentEvent[] = [];
+    const run = runLoop(cfg, "go", { signal: ac.signal, approve }, collect(events));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(toolTypes(events)).toEqual([]);
+    ac.abort();
+    const result = await run;
+    expect(errorOf(events)).toBe("cancelled");
+    expect(approve).not.toHaveBeenCalled();
+    expect(result.stopReason).toBe("aborted");
+  });
+
+  test("an approval that arrives with an abort does not run the tool", async () => {
+    const ac = new AbortController();
+    const execute = vi.fn(async (_a: unknown, _d: ToolDeps) => "ran");
+    const { events } = await runGated(gated(true, execute), {
+      signal: ac.signal,
+      approve: async () => {
+        ac.abort();
+        return true;
+      },
+    });
+    expect(execute).not.toHaveBeenCalled();
+    expect(errorOf(events)).toBe("cancelled");
+  });
+
+  test("several approvals can be pending at once and resolve independently", async () => {
+    const answers = new Map<string, (ok: boolean) => void>();
+    const approve = vi.fn(
+      (req: { toolUseId: string }) => new Promise<boolean>((r) => answers.set(req.toolUseId, r)),
+    );
+    const cfg = mkConfig({ tools: [gated(true)] });
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() => twoCalls("gated", "gated"));
+    const events: AgentEvent[] = [];
+    const run = runLoop(cfg, "go", { approve }, collect(events));
+    await vi.waitFor(() => expect(answers.size).toBe(2));
+    expect(toolTypes(events)).toEqual(["tool:approval", "tool:approval"]);
+    answers.get("c2")!(true);
+    await vi.waitFor(() => expect(toolEnds(events)).toHaveLength(1));
+    answers.get("c1")!(true);
+    await run;
+    const starts = events.flatMap((e) => (e.type === "tool:start" ? [e.toolUseId] : []));
+    expect(starts).toEqual(["c2", "c1"]);
+    expect(toolCallIds(events)).toEqual(["c1", "c2"]);
+  });
+
+  test("a call waiting for approval does not hold back a sibling that needs none", async () => {
+    let answer!: (ok: boolean) => void;
+    const approve = vi.fn(() => new Promise<boolean>((r) => (answer = r)));
+    const free = vi.fn(async () => "free");
+    const cfg = mkConfig({ tools: [gated(true), namedTool("free", free)] });
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() => twoCalls("gated", "free"));
+    const events: AgentEvent[] = [];
+    const run = runLoop(cfg, "go", { approve }, collect(events));
+    await vi.waitFor(() => expect(toolEnds(events).map((e) => e.toolName)).toEqual(["free"]));
+    expect(free).toHaveBeenCalledTimes(1);
+    expect(approve).toHaveBeenCalledTimes(1);
+    answer(true);
+    await run;
+    expect(toolCallIds(events)).toEqual(["c1", "c2"]);
+    expect(toolContents(events)).toEqual(["ran", "free"]);
+  });
+
+  /** A parent config whose first turn calls `inner`, an `Agent` whose first turn calls `gated`. */
+  const subagentSetup = (innerExecute: (a: unknown, d: ToolDeps) => Promise<string>) => {
+    process.env.OPENROUTER_API_KEY ??= "sk-test";
+    const innerStream = vi
+      .fn()
+      .mockImplementationOnce(() => callStream("in1", "gated"))
+      .mockImplementation(() => mockStream(mockChunks({ content: "inner done" })));
+    const inner = new Agent({
+      name: "inner",
+      description: "inner",
+      tools: [gated(true, vi.fn(innerExecute))],
+      openrouter: { chat: { createStream: innerStream }, embeddings: {}, audio: {} } as any,
+    });
+    const cfg = mkConfig({ tools: [inner] });
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
+      callStream("c1", "inner", '{"input":"hi"}'),
+    );
+    return cfg;
+  };
+
+  test("a sub-agent's tools are asked through the parent run's approver", async () => {
+    const innerExecute = vi.fn(async () => "ran");
+    const cfg = subagentSetup(innerExecute);
+    const approve = vi.fn(async (_r: { toolName: string; runId: string }) => false);
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "go", { approve }, collect(events));
+    const innerStart = events.find((e) => e.type === "agent:start" && e.parentRunId);
+    expect(approve).toHaveBeenCalledTimes(1);
+    expect(approve.mock.calls[0]![0]).toMatchObject({
+      toolName: "gated",
+      runId: innerStart!.runId,
+    });
+    expect(errorOf(events)).toBe("the user declined this tool call");
+    expect(innerExecute).not.toHaveBeenCalled();
+  });
+
+  test("abort while a sub-agent's approval is pending ends both runs", async () => {
+    const ac = new AbortController();
+    const cfg = subagentSetup(async () => "ran");
+    const approve = vi.fn(() => new Promise<boolean>(() => {}));
+    const events: AgentEvent[] = [];
+    const run = runLoop(cfg, "go", { signal: ac.signal, approve }, collect(events));
+    await vi.waitFor(() => expect(approve).toHaveBeenCalled());
+    ac.abort();
+    const result = await run;
+    expect(errorOf(events)).toBe("cancelled");
+    expect(result.stopReason).toBe("aborted");
   });
 });

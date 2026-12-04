@@ -36,18 +36,29 @@ const sampleEvents: AgentEvent[] = [
 describe("consumeAgentEvents", () => {
   test("dispatches each event to its typed handler", async () => {
     const onAgentStart = vi.fn();
+    const onToolApproval = vi.fn();
     const onToolStart = vi.fn();
     const onToolEnd = vi.fn();
     const onAgentEnd = vi.fn();
+    const approval: AgentEvent = {
+      type: "tool:approval",
+      runId: "r1",
+      toolUseId: "t1",
+      toolName: "calc",
+      input: {},
+    };
+    const [start, ...rest] = sampleEvents;
 
-    await consumeAgentEvents(asyncIter(sampleEvents), {
+    await consumeAgentEvents(asyncIter([start!, approval, ...rest]), {
       onAgentStart,
+      onToolApproval,
       onToolStart,
       onToolEnd,
       onAgentEnd,
     });
 
     expect(onAgentStart).toHaveBeenCalledTimes(1);
+    expect(onToolApproval).toHaveBeenCalledWith(approval);
     expect(onToolStart).toHaveBeenCalledTimes(1);
     expect(onToolEnd).toHaveBeenCalledTimes(1);
     expect(onAgentEnd).toHaveBeenCalledTimes(1);
