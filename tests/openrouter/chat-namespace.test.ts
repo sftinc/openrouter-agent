@@ -50,9 +50,9 @@ describe("ChatNamespace.complete (drainer)", () => {
 
   test("concatenates content deltas into a single response", async () => {
     const chunks: CompletionChunk[] = [
-      { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-5.4", choices: [{ index: 0, delta: { role: "assistant", content: "Hel" }, finish_reason: null, native_finish_reason: null }] } as any,
-      { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-5.4", choices: [{ index: 0, delta: { content: "lo" }, finish_reason: null, native_finish_reason: null }] } as any,
-      { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-5.4", choices: [{ index: 0, delta: {}, finish_reason: "stop", native_finish_reason: "stop" }], usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 } } as any,
+      { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-6.1-terra", choices: [{ index: 0, delta: { role: "assistant", content: "Hel" }, finish_reason: null, native_finish_reason: null }] } as any,
+      { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-6.1-terra", choices: [{ index: 0, delta: { content: "lo" }, finish_reason: null, native_finish_reason: null }] } as any,
+      { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-6.1-terra", choices: [{ index: 0, delta: {}, finish_reason: "stop", native_finish_reason: "stop" }], usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 } } as any,
     ];
     (globalThis.fetch as any).mockResolvedValueOnce(sseOfChunks(chunks));
 
@@ -67,9 +67,9 @@ describe("ChatNamespace.complete (drainer)", () => {
 
   test("assembles tool_calls across deltas", async () => {
     const chunks: CompletionChunk[] = [
-      { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-5.4", choices: [{ index: 0, delta: { role: "assistant", tool_calls: [{ index: 0, id: "tc1", type: "function", function: { name: "lookup", arguments: "{\"q\":" } }] }, finish_reason: null, native_finish_reason: null }] } as any,
-      { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-5.4", choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: "\"hi\"}" } }] }, finish_reason: null, native_finish_reason: null }] } as any,
-      { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-5.4", choices: [{ index: 0, delta: {}, finish_reason: "tool_calls", native_finish_reason: "tool_calls" }] } as any,
+      { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-6.1-terra", choices: [{ index: 0, delta: { role: "assistant", tool_calls: [{ index: 0, id: "tc1", type: "function", function: { name: "lookup", arguments: "{\"q\":" } }] }, finish_reason: null, native_finish_reason: null }] } as any,
+      { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-6.1-terra", choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: "\"hi\"}" } }] }, finish_reason: null, native_finish_reason: null }] } as any,
+      { id: "g1", object: "chat.completion.chunk", created: 1, model: "openai/gpt-6.1-terra", choices: [{ index: 0, delta: {}, finish_reason: "tool_calls", native_finish_reason: "tool_calls" }] } as any,
     ];
     (globalThis.fetch as any).mockResolvedValueOnce(sseOfChunks(chunks));
 
@@ -96,7 +96,7 @@ describe("ChatNamespace.complete (drainer)", () => {
 
     const [, init] = (globalThis.fetch as any).mock.calls[0];
     const body = JSON.parse(init.body);
-    expect(body.model).toBe("openai/gpt-5.4");
+    expect(body.model).toBe("openai/gpt-6.1-terra");
   });
 
   test("client defaults override the hardcoded fallback", async () => {

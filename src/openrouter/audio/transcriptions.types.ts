@@ -32,9 +32,9 @@ export interface TranscriptionRequest {
   /** Any other request field; sent to OpenRouter unchanged. */
   [key: string]: unknown;
   /**
-   * Transcription model slug (e.g. `"openai/gpt-4o-mini-transcribe"`).
+   * Transcription model slug (e.g. `"openai/gpt-transcribe"`).
    * Falls back to {@link TranscriptionsDefaults.model}, then to the
-   * package-level default `"openai/gpt-4o-mini-transcribe"`.
+   * package-level default `"openai/gpt-transcribe"`.
    */
   model?: string;
   /**
@@ -140,7 +140,7 @@ export interface TranscriptionResponse {
  * only).
  */
 export interface TranscriptionsDefaults {
-  /** Default transcription model. Falls back to `"openai/gpt-4o-mini-transcribe"`. */
+  /** Default transcription model. Falls back to `"openai/gpt-transcribe"`. */
   model?: string;
   /** Default ISO-639-1 language hint. */
   language?: string;

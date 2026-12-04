@@ -202,11 +202,11 @@ Each namespace exposes a `defaults` getter that returns a fresh shallow copy of 
 const client = new OpenRouterClient({
   chat: { model: "x-ai/grok-4.7", temperature: 0.5 },
   embeddings: { model: "openai/text-embedding-3-small" },
-  audio: { transcriptions: { model: "openai/whisper-1" } },
+  audio: { transcriptions: { model: "openai/whisper-large-v3-turbo" } },
 });
 console.log(client.chat.defaults);                  // { model: "x-ai/grok-4.7", temperature: 0.5 }
 console.log(client.embeddings.defaults);            // { model: "openai/text-embedding-3-small" }
-console.log(client.audio.transcriptions.defaults);  // { model: "openai/whisper-1" }
+console.log(client.audio.transcriptions.defaults);  // { model: "openai/whisper-large-v3-turbo" }
 ```
 
 The agent loop reads `client.chat.defaults` to know which `LLMConfig` fields the client will already supply.
@@ -224,7 +224,7 @@ Drains `chat.completeStream` and assembles a single `CompletionsResponse`. The w
 
 #### Body precedence (lowest → highest)
 
-1. Hardcoded model fallback `"openai/gpt-5.4"` and `options.sessionId` as `session_id`;
+1. Hardcoded model fallback `"openai/gpt-6.1-terra"` and `options.sessionId` as `session_id`;
 2. this namespace's `LLMConfig` defaults (constructor `chat` option);
 3. fields on `request`;
 4. `stream: true` (always forced; never overridable).
@@ -286,7 +286,7 @@ POSTs a chat completion with `stream: true` and yields parsed SSE `CompletionChu
 
 #### Body precedence (lowest → highest)
 
-1. Hardcoded model fallback `"openai/gpt-5.4"` and `options.sessionId` as `session_id`;
+1. Hardcoded model fallback `"openai/gpt-6.1-terra"` and `options.sessionId` as `session_id`;
 2. this namespace's `LLMConfig` defaults (constructor `chat` option);
 3. fields on `request`;
 4. `stream: true` (always forced; never overridable).
@@ -393,12 +393,12 @@ POSTs a transcription request to `${BASE_URL}/audio/transcriptions` and resolves
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `request` | `TranscriptionRequest` | yes | — | The transcription request body. Every field is sent as given. `input_audio` is required (`{ data: <base64>, format }` or `{ url }`). `model`, `language`, `temperature` and `provider` fall back to `TranscriptionsDefaults`; `model` then to `"openai/gpt-4o-mini-transcribe"`. |
+| `request` | `TranscriptionRequest` | yes | — | The transcription request body. Every field is sent as given. `input_audio` is required (`{ data: <base64>, format }` or `{ url }`). `model`, `language`, `temperature` and `provider` fall back to `TranscriptionsDefaults`; `model` then to `"openai/gpt-transcribe"`. |
 | `signalOrOptions` | `AbortSignal \| RequestOptions` | no | `undefined` | Cancellation/options. Bare `AbortSignal` is supported for back-compat. |
 
 #### Model precedence (lowest → highest)
 
-1. Hardcoded fallback `"openai/gpt-4o-mini-transcribe"`;
+1. Hardcoded fallback `"openai/gpt-transcribe"`;
 2. `TranscriptionsDefaults.model` (constructor `audio.transcriptions` option);
 3. `request.model` per call.
 
@@ -427,7 +427,7 @@ import { OpenRouterClient } from "@sftinc/openrouter-agent";
 
 const client = new OpenRouterClient({
   apiKey: process.env.OPENROUTER_API_KEY,
-  audio: { transcriptions: { model: "openai/whisper-1", language: "en" } },
+  audio: { transcriptions: { model: "openai/whisper-large-v3-turbo", language: "en" } },
 });
 
 const audio = await fs.readFile("voice.wav");
@@ -517,9 +517,9 @@ Constructor argument for `OpenRouterClient`. Top-level fields are transport-shar
 | `referer` | `string` | no | `undefined` | Referer URL, sent as the `HTTP-Referer` header for OpenRouter rankings/attribution. |
 | `title` | `string` | no | `undefined` | Human-readable site/app name, sent as the `X-OpenRouter-Title` header. OpenRouter ignores it unless `referer` is also set; the constructor warns on mismatched configurations (including localhost referers without a title). |
 | `retry` | `RetryConfig` | no | built-in defaults | Retry policy shared across all namespaces. See [Retry surface](#retry-surface). |
-| `chat` | `LLMConfig` | no | `{}` | Per-call defaults for `client.chat.complete` / `client.chat.completeStream`. Every `LLMConfig` field (`model`, `temperature`, `max_completion_tokens`, `top_p`, `reasoning`, `response_format`, …) is valid here. Falls back to `"openai/gpt-5.4"` when `model` is omitted at every layer. |
+| `chat` | `LLMConfig` | no | `{}` | Per-call defaults for `client.chat.complete` / `client.chat.completeStream`. Every `LLMConfig` field (`model`, `temperature`, `max_completion_tokens`, `top_p`, `reasoning`, `response_format`, …) is valid here. Falls back to `"openai/gpt-6.1-terra"` when `model` is omitted at every layer. |
 | `embeddings` | `EmbeddingsDefaults` | no | `{}` | Per-call defaults for `client.embeddings.create`. Falls back to `"openai/text-embedding-3-small"` when `model` is omitted at every layer. |
-| `audio` | `{ transcriptions?: TranscriptionsDefaults }` | no | `{}` | Container for audio sub-namespace defaults. `audio.transcriptions` falls back to `"openai/gpt-4o-mini-transcribe"` when `model` is omitted at every layer. |
+| `audio` | `{ transcriptions?: TranscriptionsDefaults }` | no | `{}` | Container for audio sub-namespace defaults. `audio.transcriptions` falls back to `"openai/gpt-transcribe"` when `model` is omitted at every layer. |
 
 ### Example
 
@@ -539,7 +539,7 @@ const options: OpenRouterClientOptions = {
     dimensions: 1536,
   },
   audio: {
-    transcriptions: { model: "openai/whisper-1", language: "en" },
+    transcriptions: { model: "openai/whisper-large-v3-turbo", language: "en" },
   },
 };
 ```
@@ -558,7 +558,7 @@ The canonical "knobs" shape — every wire-body field except `messages` and `too
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `model` | `string` | no | `"openai/gpt-5.4"` | Chat model slug. Falls back through every layer (request → namespace defaults → hardcoded fallback `"openai/gpt-5.4"`). |
+| `model` | `string` | no | `"openai/gpt-6.1-terra"` | Chat model slug. Falls back through every layer (request → namespace defaults → hardcoded fallback `"openai/gpt-6.1-terra"`). |
 | `max_completion_tokens` | `number` | no | provider default | Hard cap on completion tokens, reasoning tokens included. |
 | `temperature` | `number` | no | provider default (typically `1.0`) | Sampling temperature, range `[0, 2]`. Higher = more random. |
 | `top_p` | `number` | no | provider default (typically `1.0`) | Nucleus sampling cutoff, range `(0, 1]`. |
@@ -861,7 +861,7 @@ Body POSTed to `/audio/transcriptions`. Every field is sent unchanged; the inter
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `model` | `string` | no | `TranscriptionsDefaults.model`, then `"openai/gpt-4o-mini-transcribe"` | Transcription model slug. |
+| `model` | `string` | no | `TranscriptionsDefaults.model`, then `"openai/gpt-transcribe"` | Transcription model slug. |
 | `input_audio` | `{ data: string; format: string } \| { url: string; format?: string }` | yes | — | Base64 audio bytes (NOT a data URI) with their format, or a URL. |
 | `language` | `string` | no | `TranscriptionsDefaults.language`, then auto-detected | ISO-639-1 language hint (e.g. `"en"`, `"ja"`). |
 | `temperature` | `number` | no | `TranscriptionsDefaults.temperature`, then provider default | Sampling temperature in `[0, 1]`. |
@@ -882,7 +882,7 @@ import fs from "node:fs/promises";
 
 const audio = await fs.readFile("voice.wav");
 const req: TranscriptionRequest = {
-  model: "openai/gpt-4o-mini-transcribe",
+  model: "openai/gpt-transcribe",
   input_audio: { data: audio.toString("base64"), format: "wav" },
   language: "en",
 };
@@ -940,7 +940,7 @@ Per-namespace defaults applied to every `client.audio.transcriptions.create` req
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `model` | `string` | no | `"openai/gpt-4o-mini-transcribe"` | Default transcription model. |
+| `model` | `string` | no | `"openai/gpt-transcribe"` | Default transcription model. |
 | `language` | `string` | no | auto-detected | Default ISO-639-1 language hint. |
 | `temperature` | `number` | no | provider default | Default sampling temperature. |
 | `provider` | `Record<string, unknown>` | no | none | Default provider routing preferences. Replaced whole by `request.provider`, not merged. |
@@ -951,7 +951,7 @@ Per-namespace defaults applied to every `client.audio.transcriptions.create` req
 const client = new OpenRouterClient({
   audio: {
     transcriptions: {
-      model: "openai/whisper-1",
+      model: "openai/whisper-large-v3-turbo",
       language: "en",
       temperature: 0,
     },

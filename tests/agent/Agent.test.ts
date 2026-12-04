@@ -53,7 +53,7 @@ describe('Agent', () => {
 		const agent = new Agent({ name: 'a', description: 'd' })
 		await agent.run('hi')
 		const body = JSON.parse(fetchSpy.mock.calls[0]![1]!.body as string)
-		expect(body.model).toBe('openai/gpt-5.4')
+		expect(body.model).toBe('openai/gpt-6.1-terra')
 	})
 
 	test('per-run client shallow-merges over constructor client', async () => {

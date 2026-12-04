@@ -68,7 +68,7 @@ export interface LLMConfig {
 	[key: string]: unknown
 	/**
 	 * Model slug (e.g. `"anthropic/claude-haiku-4.5"`). Falls back to the
-	 * chat namespace's hardcoded default `"openai/gpt-5.4"` when omitted at
+	 * chat namespace's hardcoded default `"openai/gpt-6.1-terra"` when omitted at
 	 * every layer.
 	 */
 	model?: string

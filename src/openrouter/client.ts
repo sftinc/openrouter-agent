@@ -158,7 +158,7 @@ export interface EmbeddingsDefaults {
  *   title: "my-app",
  *   chat: { model: "anthropic/claude-haiku-4.5", temperature: 0.2 },
  *   embeddings: { model: "qwen/qwen3-embedding-8b" },
- *   audio: { transcriptions: { model: "openai/whisper-1" } },
+ *   audio: { transcriptions: { model: "openai/whisper-large-v3-turbo" } },
  * });
  * ```
  */

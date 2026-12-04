@@ -123,7 +123,7 @@ export interface ToolDeps {
    *
    * @param request The transcription request. `input_audio` is required;
    *   `model` falls through client default → hardcoded fallback
-   *   (`"openai/gpt-4o-mini-transcribe"`).
+   *   (`"openai/gpt-transcribe"`).
    * @returns The parsed {@link TranscriptionResponse}.
    * @throws Whatever {@link TranscriptionsNamespace.create} throws.
    * @example

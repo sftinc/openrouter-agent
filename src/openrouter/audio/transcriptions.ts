@@ -3,7 +3,7 @@
  * `/audio/transcriptions` endpoint.
  *
  * Field-level resolution for `model`, lowest → highest:
- *   1. Hardcoded fallback `"openai/gpt-4o-mini-transcribe"`.
+ *   1. Hardcoded fallback `"openai/gpt-transcribe"`.
  *   2. {@link TranscriptionsDefaults.model} on the namespace.
  *   3. {@link TranscriptionRequest.model} per call.
  */
@@ -27,7 +27,7 @@ import type {
  *
  * const client = new OpenRouterClient({
  *   apiKey: process.env.OPENROUTER_API_KEY,
- *   audio: { transcriptions: { model: "openai/whisper-1", language: "en" } },
+ *   audio: { transcriptions: { model: "openai/whisper-large-v3-turbo", language: "en" } },
  * });
  * const audio = await fs.readFile("voice.wav");
  * const res = await client.audio.transcriptions.create({
@@ -86,7 +86,7 @@ export class TranscriptionsNamespace {
 				: (signalOrOptions ?? {});
 
 		const model =
-			request.model ?? this.transcriptionsDefaults.model ?? "openai/gpt-4o-mini-transcribe";
+			request.model ?? this.transcriptionsDefaults.model ?? "openai/gpt-transcribe";
 		const language = request.language ?? this.transcriptionsDefaults.language;
 		const temperature = request.temperature ?? this.transcriptionsDefaults.temperature;
 		const provider = request.provider ?? this.transcriptionsDefaults.provider;

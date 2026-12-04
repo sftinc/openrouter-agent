@@ -24,7 +24,7 @@ describe("TranscriptionsNamespace.create", () => {
 		const [url, init] = (globalThis.fetch as any).mock.calls[0];
 		expect(url).toBe("https://openrouter.ai/api/v1/audio/transcriptions");
 		const body = JSON.parse(init.body);
-		expect(body.model).toBe("openai/gpt-4o-mini-transcribe");
+		expect(body.model).toBe("openai/gpt-transcribe");
 		expect(body.input_audio).toEqual({ data: "AAAA", format: "wav" });
 		expect(res.text).toBe("hello");
 		expect(res.usage?.total_tokens).toBe(5);

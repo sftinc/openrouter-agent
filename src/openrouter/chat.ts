@@ -10,7 +10,7 @@
  *   HTTP path; both methods drive the same SSE flow upstream.
  *
  * Field-level resolution per request, lowest → highest priority:
- *   1. Hardcoded model fallback `"openai/gpt-5.4"`.
+ *   1. Hardcoded model fallback `"openai/gpt-6.1-terra"`.
  *   2. Defaults configured on the namespace (constructor arg).
  *   3. Fields supplied on the per-call request.
  *   4. `stream` is forced (`true`) and never overridable.
@@ -121,7 +121,7 @@ export class ChatNamespace {
 				: (signalOrOptions ?? {});
 
 		const body = JSON.stringify({
-			model: "openai/gpt-5.4",
+			model: "openai/gpt-6.1-terra",
 			session_id: opts.sessionId,
 			...withoutUndefined(this.chatDefaults),
 			...withoutUndefined(request),
