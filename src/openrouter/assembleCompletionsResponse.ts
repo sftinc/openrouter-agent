@@ -92,9 +92,9 @@ function mergeReasoningDetail(list: ReasoningDetail[], d: ReasoningDetail): void
  * @returns The assembled {@link CompletionsResponse}, with `object:
  *   "chat.completion"` and choices sorted by index. `usage`, `provider`,
  *   `system_fingerprint` and `error` appear only when a chunk carried them.
- *   The caller must check both `error` and `choices[i].error`; neither throws.
- * @throws Never throws for a well-formed chunk list.
- * @see {@link ChatNamespace.complete}, which drains a stream and calls this.
+ *   Neither `error` nor `choices[i].error` throws; see {@link completionsResponseError}.
+ * @throws Never. Chunks it does not understand are skipped; a provider error is returned on the response, not thrown.
+ * @see `ChatNamespace.complete`, which drains a stream and calls this, and {@link completionsResponseError}, which turns the result's error into an `OpenRouterError`.
  */
 export function assembleCompletionsResponse(chunks: CompletionChunk[]): CompletionsResponse {
 	type ToolAcc = { id?: string; type?: "function"; name?: string; arguments: string };

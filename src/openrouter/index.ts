@@ -40,6 +40,7 @@ export type {
 export { setOpenRouterClient, getOpenRouterClient } from "./default.js";
 export { parseSseStream } from "./sse.js";
 export { assembleCompletionsResponse } from "./assembleCompletionsResponse.js";
+export { completionsResponseError } from "./completionsResponseError.js";
 export { StreamTruncatedError, IdleTimeoutError } from "./errors.js";
 export { defaultIsRetryable, RetryableProviderError } from "./retry.js";
 export type { RetryConfig } from "./retry.js";

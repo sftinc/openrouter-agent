@@ -22,6 +22,7 @@ import { Transport, type RequestOptions } from "./transport.js";
 import { parseSseStream } from "./sse.js";
 import { StreamTruncatedError } from "./errors.js";
 import { assembleCompletionsResponse } from "./assembleCompletionsResponse.js";
+import { completionsResponseError } from "./completionsResponseError.js";
 import type { CompletionChunk, CompletionsRequest, CompletionsResponse, LLMConfig } from "./types.js";
 
 /**
@@ -182,13 +183,13 @@ export class ChatNamespace {
 	 * echo and `openrouter_metadata`; use {@link ChatNamespace.completeStream}
 	 * to read those from the chunks.
 	 *
-	 * A provider error that ends the stream does not throw. The call resolves
-	 * with `error` (top-level) or `choices[i].error` set and whatever output
-	 * arrived in `choices`, so callers must check both. A choice that ends with
-	 * `finish_reason: "error"` and no error object carries
-	 * `{ code: 502, message: "Unknown error from provider" }`.
+	 * A provider error that ends the stream rejects the call with an
+	 * {@link OpenRouterError} (see {@link completionsResponseError}). The partial
+	 * response, with whatever output arrived, is on `err.body`. A choice that ends
+	 * with `finish_reason: "error"` and no error object gets code `502`.
 	 *
-	 * Side effect: with `OPENROUTER_DEBUG` set, logs the assembled response.
+	 * Side effect: with `OPENROUTER_DEBUG` set, logs the assembled response
+	 * (also when it is about to be thrown).
 	 *
 	 * @example
 	 * ```ts
@@ -196,18 +197,21 @@ export class ChatNamespace {
 	 *
 	 * const client = new OpenRouterClient({ apiKey: process.env.OPENROUTER_API_KEY });
 	 * const res = await client.chat.complete({ messages: [{ role: "user", content: "hi" }] });
-	 * if (res.error ?? res.choices[0]?.error) throw new Error("provider error");
 	 * console.log(res.choices[0]?.message.content);
 	 * ```
 	 *
 	 * @param request Required. Completion request; `messages` is required, any
 	 *   other field overrides the namespace defaults.
 	 * @param signalOrOptions Optional. Bare `AbortSignal` or {@link RequestOptions}.
-	 * @returns The assembled response, once the stream has ended.
-	 * @throws {OpenRouterError} On non-2xx (after retries).
+	 * @returns The assembled response, once the stream has ended without a provider error.
+	 * @throws {OpenRouterError} On non-2xx (after retries), or when the provider
+	 *   reports an error mid-stream (top-level or on a choice). `code` is the
+	 *   provider's, or `502` for a bare `finish_reason: "error"`; the partial
+	 *   response is on `err.body`.
 	 * @throws {StreamTruncatedError} If the stream truncates mid-response.
 	 * @throws {IdleTimeoutError} When no chunk arrives within `idleTimeoutMs`.
 	 * @see {@link assembleCompletionsResponse}
+	 * @see {@link completionsResponseError}
 	 */
 	async complete(
 		request: CompletionsRequest,
@@ -226,6 +230,8 @@ export class ChatNamespace {
 			// eslint-disable-next-line no-console
 			console.log("[openrouter] response:", hasToolCalls ? `\x1b[33m${debugBody}\x1b[0m` : debugBody);
 		}
+		const err = completionsResponseError(assembled);
+		if (err) throw err;
 		return assembled;
 	}
 }

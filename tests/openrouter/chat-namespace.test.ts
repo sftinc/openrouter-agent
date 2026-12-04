@@ -1,7 +1,7 @@
 import { describe, expect, test, vi, beforeEach, afterEach } from "vitest";
 import { Transport } from "../../src/openrouter/transport.js";
 import { ChatNamespace } from "../../src/openrouter/chat.js";
-import { IdleTimeoutError, type CompletionChunk } from "../../src/openrouter/index.js";
+import { IdleTimeoutError, OpenRouterError, type CompletionChunk } from "../../src/openrouter/index.js";
 
 function sseStream(chunks: CompletionChunk[], { done = true } = {}): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
@@ -160,7 +160,7 @@ describe("ChatNamespace.complete (drainer)", () => {
     expect(message.annotations?.[1]?.url_citation.url).toBe("https://b.example");
   });
 
-  test("preserves provider, system_fingerprint, top-level error, and per-choice error from chunks", async () => {
+  test("rejects with the top-level error and keeps provider, fingerprint and partial content on err.body", async () => {
     const chunks: CompletionChunk[] = [
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", provider: "OpenAI", system_fingerprint: "fp_42", choices: [{ index: 0, delta: { role: "assistant", content: "hi" }, finish_reason: null, native_finish_reason: null }] } as any,
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [], error: { code: 500, message: "Server tool request failed", metadata: { error_type: "server" } } } as any,
@@ -170,13 +170,14 @@ describe("ChatNamespace.complete (drainer)", () => {
 
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport);
-    const res = await chat.complete({ messages: [{ role: "user", content: "hi" }] });
+    const err = await chat.complete({ messages: [{ role: "user", content: "hi" }] }).catch((e) => e);
 
-    expect(res.provider).toBe("OpenAI");
-    expect(res.system_fingerprint).toBe("fp_42");
-    expect(res.error?.code).toBe(500);
-    expect(res.error?.message).toBe("Server tool request failed");
-    expect(res.choices[0]!.error?.code).toBe(502);
+    expect(err).toBeInstanceOf(OpenRouterError);
+    expect(err).toMatchObject({ code: 500, message: "Server tool request failed", metadata: { error_type: "server" } });
+    expect(err.body.provider).toBe("OpenAI");
+    expect(err.body.system_fingerprint).toBe("fp_42");
+    expect(err.body.choices[0].message.content).toBe("hi");
+    expect(err.body.choices[0].error.code).toBe(502);
   });
 
   test("complete forces stream:true on the wire", async () => {
@@ -192,6 +193,18 @@ describe("ChatNamespace.complete (drainer)", () => {
     const [, init] = (globalThis.fetch as any).mock.calls[0];
     const body = JSON.parse(init.body);
     expect(body.stream).toBe(true);
+  });
+  test("a user message with a file part reaches the body unchanged", async () => {
+    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream([
+      { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop", native_finish_reason: "stop" }] } as any,
+    ]), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    const content = [
+      { type: "text", text: "summarize" },
+      { type: "file", file: { filename: "a.pdf", file_data: "data:application/pdf;base64,QUJD" } },
+    ];
+    await new ChatNamespace(new Transport({ apiKey: "sk-test" })).complete({ messages: [{ role: "user", content: content as any }] });
+    const body = JSON.parse((globalThis.fetch as any).mock.calls[0][1].body);
+    expect(body.messages[0].content).toEqual(content);
   });
 });
 
@@ -209,33 +222,21 @@ describe.each([true, false])("complete() with a mid-stream error ([DONE] sent: %
     return new ChatNamespace(new Transport({ apiKey: "sk-test" })).complete({ messages: [{ role: "user", content: "hi" }] });
   };
 
-  test("an error-only chunk resolves with res.error", async () => {
-    const res = await run([
+  test("an error-only chunk rejects with its code", async () => {
+    const err = await run([
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [], error: { code: 500, message: "Server tool request failed" } } as any,
-    ]);
-    expect(res.error).toEqual({ code: 500, message: "Server tool request failed" });
+    ]).catch((e) => e);
+    expect(err).toBeInstanceOf(OpenRouterError);
+    expect(err).toMatchObject({ code: 500, message: "Server tool request failed" });
   });
 
-  test("a bare finish_reason error resolves with a 502 choice error", async () => {
-    const res = await run([
+  test("a bare finish_reason error rejects with 502 and keeps the partial content", async () => {
+    const err = await run([
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { role: "assistant", content: "par" }, finish_reason: null, native_finish_reason: null }] } as any,
       { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: {}, finish_reason: "error", native_finish_reason: "error" }] } as any,
-    ]);
-    expect(res.choices[0]!.message.content).toBe("par");
-    expect(res.choices[0]!.error).toEqual({ code: 502, message: "Unknown error from provider" });
-  });
-
-  test("a user message with a file part reaches the body unchanged", async () => {
-    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream([
-      { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop", native_finish_reason: "stop" }] } as any,
-    ]), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
-    const content = [
-      { type: "text", text: "summarize" },
-      { type: "file", file: { filename: "a.pdf", file_data: "data:application/pdf;base64,QUJD" } },
-    ];
-    await new ChatNamespace(new Transport({ apiKey: "sk-test" })).complete({ messages: [{ role: "user", content: content as any }] });
-    const body = JSON.parse((globalThis.fetch as any).mock.calls[0][1].body);
-    expect(body.messages[0].content).toEqual(content);
+    ]).catch((e) => e);
+    expect(err).toMatchObject({ code: 502, message: "Unknown error from provider" });
+    expect(err.body.choices[0].message.content).toBe("par");
   });
 });
 

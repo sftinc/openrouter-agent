@@ -228,8 +228,6 @@ Assembled per choice: `message.content`, `message.tool_calls`, `message.reasonin
 
 Not assembled: images, audio, logprobs, the `debug` echo and `openrouter_metadata`. Use `chat.completeStream` to read those from the chunks.
 
-A provider error that ends the stream mid-response does not throw. The promise resolves with `error` (top-level) or `choices[i].error` set and the partial output in `choices`, so callers must check both. A choice that ends with `finish_reason: "error"` and no error object gets `{ code: 502, message: "Unknown error from provider" }`.
-
 #### Throws
 
 `OpenRouterError` on any non-2xx response. Common codes:
@@ -238,6 +236,8 @@ A provider error that ends the stream mid-response does not throw. The promise r
 - `402` — out of credits.
 - `429` — rate limited (check `metadata` for retry hints).
 - `503` — upstream provider unavailable.
+
+`OpenRouterError` also when the provider reports an error mid-stream, either top-level (`error`) or on a choice (`choices[i].error`). `code`, `message` and `metadata` are the provider's, and a choice that ends with `finish_reason: "error"` and no error object gets code `502`. The partial response, with whatever output arrived, is on `err.body`.
 
 `StreamTruncatedError` if the SSE stream truncates mid-response.
 
