@@ -510,7 +510,7 @@ import { eventsToWebResponse } from "@sftinc/openrouter-agent";
 
 export default {
   async fetch(req: Request): Promise<Response> {
-    const { message } = await req.json();
+    const { message } = (await req.json()) as { message: string };
     const abort = new AbortController();
     const stream = agent.run(message, { signal: abort.signal });
     return eventsToWebResponse(stream, { abort });
@@ -686,7 +686,7 @@ import { handleAgentRunWebResponse } from "@sftinc/openrouter-agent";
 
 export default {
   async fetch(req: Request): Promise<Response> {
-    const { message, sessionId } = await req.json();
+    const { message, sessionId } = (await req.json()) as { message: string; sessionId?: string };
     return handleAgentRunWebResponse(agent, message, { sessionId });
   },
 };

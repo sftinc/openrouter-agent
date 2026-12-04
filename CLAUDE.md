@@ -16,6 +16,7 @@ Node.js + TypeScript. An agent wrapper around OpenRouter, published as `@sftinc/
 | `tests/` | Vitest suite and the fake-OpenRouter fixtures |
 | `examples/` | Runnable demos, published with the package |
 | `docs/api/` | User-facing API reference, published with the package |
+| `scripts/` | `check-doc-snippets.mjs`, the doc-sample typecheck run by `npm run typecheck` |
 
 Two `src/` folders have no file of their own:
 
@@ -27,7 +28,7 @@ Only `docs/api/` is tracked under `docs/`; the rest (`docs/openrouter/` included
 ## Commands
 
 - `npm install` — install dependencies
-- `npm run typecheck` — typecheck `src/`, `tests/` and `examples/`
+- `npm run typecheck` — typecheck `src/`, `tests/`, `examples/` and the README and docs/api code samples
 - `npm test` — run the Vitest suite once
 - `npm run test:watch` — watch mode
 - `npm run build` — emit `dist/`

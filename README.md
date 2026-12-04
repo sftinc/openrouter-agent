@@ -347,7 +347,7 @@ All examples expect `OPENROUTER_API_KEY` in a local `.env` file (loaded via `--e
 
 ```bash
 npm install         # install dependencies
-npm run typecheck   # src, tests and examples
+npm run typecheck   # src, tests, examples and doc snippets
 npm test            # run the Vitest suite once
 npm run test:watch  # watch mode
 npm run build       # emit dist/

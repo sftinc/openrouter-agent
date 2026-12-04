@@ -280,18 +280,20 @@ Surface as **HTTP 409 Conflict**. The class JSDoc and the entrypoint re-export c
 ```ts
 import { Agent, SessionBusyError } from "@sftinc/openrouter-agent";
 
-try {
-  const result = await agent.run(input, { sessionId });
-  return reply.send(result);
-} catch (err) {
-  if (err instanceof SessionBusyError) {
-    return reply.code(409).send({
-      error: err.code,        // "SESSION_BUSY"
-      sessionId: err.sessionId,
-      message: err.message,
-    });
+async function handle(): Promise<unknown> {
+  try {
+    const result = await agent.run(input, { sessionId });
+    return reply.send(result);
+  } catch (err) {
+    if (err instanceof SessionBusyError) {
+      return reply.code(409).send({
+        error: err.code,        // "SESSION_BUSY"
+        sessionId: err.sessionId,
+        message: err.message,
+      });
+    }
+    throw err;
   }
-  throw err;
 }
 ```
 
