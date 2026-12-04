@@ -90,7 +90,7 @@ function mockStream(chunks: CompletionChunk[]): AsyncIterable<CompletionChunk> {
 
 function mkConfig(overrides: Partial<RunLoopConfig> = {}): RunLoopConfig {
   const openrouter = {
-    completeStream: vi.fn((_req: unknown, _signal?: AbortSignal) =>
+    createStream: vi.fn((_req: unknown, _signal?: AbortSignal) =>
       mockStream(mockChunks({ content: "hello" })),
     ),
     embed: vi.fn().mockResolvedValue({
@@ -143,8 +143,8 @@ const echoCall = {
 function toolCallThenText(name: string, args: string, text = "done") {
   type Client = RunLoopConfig["openrouter"];
   return {
-    completeStream: vi
-      .fn<Client["completeStream"]>()
+    createStream: vi
+      .fn<Client["createStream"]>()
       .mockImplementationOnce(() =>
         mockStream(
           mockChunks({
@@ -182,7 +182,7 @@ describe("runLoop", () => {
       },
     });
     await runLoop(cfg, "hi", {}, collect([]));
-    expect((cfg.openrouter.completeStream as any).mock.calls[0][0].cache_control).toEqual({
+    expect((cfg.openrouter.createStream as any).mock.calls[0][0].cache_control).toEqual({
       type: "ephemeral",
       ttl: "1h",
     });
@@ -204,7 +204,7 @@ describe("runLoop", () => {
       execute,
     });
     const client = {
-      completeStream: vi
+      createStream: vi
         .fn()
         .mockImplementationOnce(() =>
           mockStream(
@@ -234,7 +234,7 @@ describe("runLoop", () => {
       expect((events.find((e) => e.type === "tool:end") as any).error).toMatch(
         /^arguments were not valid JSON: /,
       );
-      const sent = client.completeStream.mock.calls[1]?.[0].messages;
+      const sent = client.createStream.mock.calls[1]?.[0].messages;
       expect(sent.find((m: any) => m.role === "tool").content).toMatch(
         /^Error: arguments were not valid JSON: /,
       );
@@ -245,7 +245,7 @@ describe("runLoop", () => {
     async function runWith(tool: Tool<any>, args: string) {
       const events: AgentEvent[] = [];
       const client = {
-        completeStream: vi
+        createStream: vi
           .fn()
           .mockImplementationOnce(() =>
             mockStream(
@@ -324,7 +324,7 @@ describe("runLoop", () => {
       execute: async (args) => `ECHO:${args.text}`,
     });
     const client = {
-      completeStream: vi
+      createStream: vi
         .fn()
         .mockImplementationOnce(() =>
           mockStream(
@@ -348,8 +348,8 @@ describe("runLoop", () => {
 
     await runLoop(cfg, "please echo", {}, collect(events));
 
-    expect(client.completeStream).toHaveBeenCalledTimes(2);
-    const second = client.completeStream.mock.calls[1]?.[0];
+    expect(client.createStream).toHaveBeenCalledTimes(2);
+    const second = client.createStream.mock.calls[1]?.[0];
     const toolMsg = (second.messages as any[]).find((m) => m.role === "tool");
     expect(toolMsg.tool_call_id).toBe("call-1");
     expect(toolMsg.content).toBe("ECHO:hi");
@@ -374,7 +374,7 @@ describe("runLoop", () => {
       },
     });
     const client = {
-      completeStream: vi
+      createStream: vi
         .fn()
         .mockImplementationOnce(() =>
           mockStream(
@@ -403,7 +403,7 @@ describe("runLoop", () => {
 
     // Mutating the snapshot must not affect the loop.
     snap.push({ role: "user", content: "MUTATION" });
-    const second = client.completeStream.mock.calls[1]?.[0];
+    const second = client.createStream.mock.calls[1]?.[0];
     expect((second.messages as any[]).some((m) => m.content === "MUTATION")).toBe(false);
   });
 
@@ -419,7 +419,7 @@ describe("runLoop", () => {
       },
     });
     const client = {
-      completeStream: vi
+      createStream: vi
         .fn()
         // Turn 1: assistant calls peek
         .mockImplementationOnce(() =>
@@ -481,7 +481,7 @@ describe("runLoop", () => {
       },
     });
     const client = {
-      completeStream: vi
+      createStream: vi
         .fn()
         // One assistant turn with two parallel tool_calls
         .mockImplementationOnce(() =>
@@ -530,7 +530,7 @@ describe("runLoop", () => {
       },
     });
     const client = {
-      completeStream: vi
+      createStream: vi
         .fn()
         .mockImplementationOnce(() =>
           mockStream(
@@ -555,7 +555,7 @@ describe("runLoop", () => {
     } else {
       throw new Error("expected tool:end with error");
     }
-    const secondCall = client.completeStream.mock.calls[1]?.[0];
+    const secondCall = client.createStream.mock.calls[1]?.[0];
     const toolMsg = (secondCall.messages as any[]).find((m) => m.role === "tool");
     expect(toolMsg.content).toContain("boom");
     expect(endOf(events).stopReason).toBe("done");
@@ -570,7 +570,7 @@ describe("runLoop", () => {
       execute: async () => "ok",
     });
     const client = {
-      completeStream: vi.fn().mockImplementation(() =>
+      createStream: vi.fn().mockImplementation(() =>
         mockStream(
           mockChunks({
             finish_reason: "tool_calls",
@@ -587,7 +587,7 @@ describe("runLoop", () => {
     await runLoop(cfg, "go", {}, collect(events));
 
     expect(endOf(events).stopReason).toBe("max_turns");
-    expect(client.completeStream).toHaveBeenCalledTimes(2);
+    expect(client.createStream).toHaveBeenCalledTimes(2);
   });
 
   test("AbortSignal triggers aborted stopReason between turns", async () => {
@@ -603,7 +603,7 @@ describe("runLoop", () => {
       },
     });
     const client = {
-      completeStream: vi.fn().mockImplementation(() =>
+      createStream: vi.fn().mockImplementation(() =>
         mockStream(
           mockChunks({
             finish_reason: "tool_calls",
@@ -620,7 +620,7 @@ describe("runLoop", () => {
     await runLoop(cfg, "go", { signal: ac.signal }, collect(events));
 
     expect(endOf(events).stopReason).toBe("aborted");
-    expect(client.completeStream).toHaveBeenCalledTimes(1);
+    expect(client.createStream).toHaveBeenCalledTimes(1);
   });
 
   test("sessionId seeds history and persists updated history on exit (no system in store)", async () => {
@@ -648,13 +648,13 @@ describe("runLoop", () => {
       { role: "assistant", content: "earlier reply" },
     ]);
     const client = {
-      completeStream: vi.fn().mockImplementation(() => mockStream(mockChunks({ content: "ok" }))),
+      createStream: vi.fn().mockImplementation(() => mockStream(mockChunks({ content: "ok" }))),
     };
     const cfg = mkConfig({ sessionStore: store, openrouter: client as any });
 
     await runLoop(cfg, "followup", { sessionId: "s1" }, collect([]));
 
-    const req = client.completeStream.mock.calls[0]?.[0];
+    const req = client.createStream.mock.calls[0]?.[0];
     const systems = (req.messages as any[]).filter((m) => m.role === "system");
     expect(systems).toHaveLength(1);
     expect(systems[0].content).toBe("you are helpful");
@@ -667,13 +667,13 @@ describe("runLoop", () => {
       { role: "assistant", content: "prev reply" },
     ]);
     const client = {
-      completeStream: vi.fn().mockImplementation(() => mockStream(mockChunks({ content: "ok" }))),
+      createStream: vi.fn().mockImplementation(() => mockStream(mockChunks({ content: "ok" }))),
     };
     const cfg = mkConfig({ sessionStore: store, openrouter: client as any });
 
     await runLoop(cfg, "hi", { sessionId: "s1", system: "new prompt" }, collect([]));
 
-    const req = client.completeStream.mock.calls[0]?.[0];
+    const req = client.createStream.mock.calls[0]?.[0];
     const sys = (req.messages as any[]).find((m) => m.role === "system");
     expect(sys.content).toBe("new prompt");
 
@@ -685,7 +685,7 @@ describe("runLoop", () => {
   test("infrastructure error from client aborts with stopReason=error", async () => {
     const events: AgentEvent[] = [];
     const client = {
-      completeStream: vi.fn().mockImplementation(() => {
+      createStream: vi.fn().mockImplementation(() => {
         return (async function* () {
           throw Object.assign(new Error("rate limited"), { code: 429 });
           // eslint-disable-next-line no-unreachable
@@ -700,7 +700,7 @@ describe("runLoop", () => {
     const result = endOf(events);
     expect(result.stopReason).toBe("error");
     expect(result.error?.message).toBe("rate limited");
-    expect(client.completeStream).toHaveBeenCalledTimes(1);
+    expect(client.createStream).toHaveBeenCalledTimes(1);
   });
 
   test("Result.content is empty when this run produced no text", async () => {
@@ -711,7 +711,7 @@ describe("runLoop", () => {
       { role: "assistant", content: "earlier reply" },
     ]);
     const client = {
-      completeStream: vi.fn().mockImplementation(() => {
+      createStream: vi.fn().mockImplementation(() => {
         return (async function* () {
           throw Object.assign(new Error("rate limited"), { code: 429 });
           // eslint-disable-next-line no-unreachable
@@ -728,7 +728,7 @@ describe("runLoop", () => {
     await runLoop(cfg, "again", { sessionId: "s1" }, collect(events));
 
     expect(endOf(events)).toMatchObject({ stopReason: "error", content: "" });
-    expect(client.completeStream).toHaveBeenCalledTimes(1);
+    expect(client.createStream).toHaveBeenCalledTimes(1);
   });
 
   test("emits agent:start, message, and agent:end in order", async () => {
@@ -748,7 +748,7 @@ describe("runLoop", () => {
     ];
     await store.set("s1", [...before]);
     const client = {
-      completeStream: vi.fn().mockImplementation(() => {
+      createStream: vi.fn().mockImplementation(() => {
         return (async function* () {
           throw Object.assign(new Error("boom"), { code: 500 });
           // eslint-disable-next-line no-unreachable
@@ -766,7 +766,7 @@ describe("runLoop", () => {
 
     const persisted = await store.get("s1");
     expect(persisted?.messages).toEqual(before);
-    expect(client.completeStream).toHaveBeenCalledTimes(1);
+    expect(client.createStream).toHaveBeenCalledTimes(1);
   });
 
   describe("tool display merging", () => {
@@ -776,7 +776,7 @@ describe("runLoop", () => {
     ): Promise<AgentEvent[]> {
       const events: AgentEvent[] = [];
       const client = {
-        completeStream: vi
+        createStream: vi
           .fn()
           .mockImplementationOnce(() =>
             mockStream(
@@ -901,7 +901,7 @@ describe("runLoop", () => {
     await store.set("s1", [...before]);
     const ctrl = new AbortController();
     const client = {
-      completeStream: vi.fn().mockImplementation(() => {
+      createStream: vi.fn().mockImplementation(() => {
         return (async function* () {
           ctrl.abort();
           throw Object.assign(new Error("aborted"), { name: "AbortError" });
@@ -923,7 +923,7 @@ describe("runLoop", () => {
   test("emits message:delta events as text chunks arrive and assembles final message", async () => {
     const events: AgentEvent[] = [];
     const openrouter = {
-      completeStream: vi.fn(() =>
+      createStream: vi.fn(() =>
         mockStream([
           {
             id: "gen-1",
@@ -1044,7 +1044,7 @@ describe("runLoop", () => {
       },
     ];
     const openrouter = {
-      completeStream: vi
+      createStream: vi
         .fn<(req: any, signal?: AbortSignal) => AsyncIterable<CompletionChunk>>()
         .mockImplementationOnce(() => mockStream(firstTurnChunks))
         .mockImplementationOnce(() => mockStream(mockChunks({ id: "gen-2", content: "done" }))),
@@ -1067,7 +1067,7 @@ describe("runLoop", () => {
 
   test("transport error during stream yields stopReason error", async () => {
     const openrouter = {
-      completeStream: vi.fn(() => {
+      createStream: vi.fn(() => {
         return (async function* () {
           throw new Error("boom");
           // eslint-disable-next-line no-unreachable
@@ -1081,7 +1081,7 @@ describe("runLoop", () => {
     const result = endOf(events);
     expect(result.stopReason).toBe("error");
     expect(result.error?.message).toBe("boom");
-    expect(openrouter.completeStream).toHaveBeenCalledTimes(1);
+    expect(openrouter.createStream).toHaveBeenCalledTimes(1);
   });
 
   test("agent:start and agent:end carry timing fields", async () => {
@@ -1112,7 +1112,7 @@ describe("runLoop", () => {
       execute: async (args) => `ECHO:${args.text}`,
     });
     const client = {
-      completeStream: vi
+      createStream: vi
         .fn()
         .mockImplementationOnce(() =>
           mockStream(
@@ -1158,7 +1158,7 @@ describe("runLoop", () => {
     });
 
     const client = {
-      completeStream: vi
+      createStream: vi
         .fn()
         .mockImplementationOnce(() =>
           mockStream(
@@ -1197,7 +1197,7 @@ describe("runLoop", () => {
       },
     });
     const client = {
-      completeStream: vi
+      createStream: vi
         .fn()
         .mockImplementationOnce(() =>
           mockStream(
@@ -1254,7 +1254,7 @@ describe("runLoop", () => {
     });
 
     const openrouter = {
-      completeStream: vi
+      createStream: vi
         .fn()
         .mockImplementationOnce(() =>
           mockStream(
@@ -1313,7 +1313,7 @@ describe("runLoop", () => {
     });
 
     const openrouter = {
-      completeStream: vi
+      createStream: vi
         .fn()
         .mockImplementationOnce(() =>
           mockStream(
@@ -1356,7 +1356,7 @@ describe("runLoop", () => {
 
   test("cache config rewrites the outgoing request body", async () => {
     const events: AgentEvent[] = [];
-    const completeStream = vi.fn(
+    const createStream = vi.fn(
       (_req: { messages: Message[]; tools: OpenRouterTool[] }, _signal?: AbortSignal) =>
         mockStream(mockChunks({ content: "ok" })),
     );
@@ -1378,7 +1378,7 @@ describe("runLoop", () => {
       ],
       cache: { systemPrompt: true, tools: true },
       openrouter: {
-        completeStream,
+        createStream,
         embed: vi.fn(),
         transcribe: vi.fn(),
       } as any,
@@ -1386,7 +1386,7 @@ describe("runLoop", () => {
 
     await runLoop(cfg, "hi", {}, collect(events));
 
-    const req = completeStream.mock.calls[0]?.[0];
+    const req = createStream.mock.calls[0]?.[0];
     expect(req?.messages[0]).toEqual({
       role: "system",
       content: [
@@ -1406,7 +1406,7 @@ describe("runLoop", () => {
 
   test("no cache config leaves the request body unchanged (regression guard)", async () => {
     const events: AgentEvent[] = [];
-    const completeStream = vi.fn(
+    const createStream = vi.fn(
       (_req: { messages: Message[]; tools: OpenRouterTool[] }, _signal?: AbortSignal) =>
         mockStream(mockChunks({ content: "ok" })),
     );
@@ -1421,7 +1421,7 @@ describe("runLoop", () => {
         }),
       ],
       openrouter: {
-        completeStream,
+        createStream,
         embed: vi.fn(),
         transcribe: vi.fn(),
       } as any,
@@ -1429,7 +1429,7 @@ describe("runLoop", () => {
 
     await runLoop(cfg, "hi", {}, collect(events));
 
-    const req = completeStream.mock.calls[0]?.[0];
+    const req = createStream.mock.calls[0]?.[0];
     expect(req?.messages[0]).toEqual({
       role: "system",
       content: "static system prompt",
@@ -1445,7 +1445,7 @@ describe("runLoop", () => {
       error: expect.stringContaining("nope"),
     });
     expect(endOf(events).stopReason).toBe("done");
-    expect(client.completeStream).toHaveBeenCalledTimes(2);
+    expect(client.createStream).toHaveBeenCalledTimes(2);
   });
 
   test.each([
@@ -1462,7 +1462,7 @@ describe("runLoop", () => {
         { role: "user", content: "hi" },
       ];
       await runLoop(cfg, input, { ...options, sessionId: "s1" }, collect([]));
-      const sent: Message[] = vi.mocked(cfg.openrouter.completeStream).mock.calls[0]![0].messages;
+      const sent: Message[] = vi.mocked(cfg.openrouter.createStream).mock.calls[0]![0].messages;
       expect(sent.filter((m) => m.role === "system")).toEqual([
         { role: "system", content: expected },
       ]);
@@ -1474,7 +1474,7 @@ describe("runLoop", () => {
     const events: AgentEvent[] = [];
     const client = {
       ...toolCallThenText("echo", "{}"),
-      completeStream: vi.fn(() =>
+      createStream: vi.fn(() =>
         mockStream(
           mockChunks({ finish_reason: "tool_calls", content: null, tool_calls: [echoCall] }),
         ),
@@ -1487,7 +1487,7 @@ describe("runLoop", () => {
       collect(events),
     );
     expect(endOf(events).stopReason).toBe("max_turns");
-    expect(client.completeStream).toHaveBeenCalledTimes(1);
+    expect(client.createStream).toHaveBeenCalledTimes(1);
   });
 
   test("deps.transcribe adds a transcribe usage-log entry that flattenUsageLog keeps", async () => {
@@ -1547,7 +1547,7 @@ describe("runLoop", () => {
         collect(events),
       );
       expect(events.find((e) => e.type === "tool:end")).toHaveProperty("error");
-      const sent: Message[] = client.completeStream.mock.calls[1]![0].messages;
+      const sent: Message[] = client.createStream.mock.calls[1]![0].messages;
       expect(sent.find((m) => m.role === "tool")?.content).toMatch(/^Error:/);
       expect(endOf(events).stopReason).toBe("done");
     },
@@ -1557,7 +1557,7 @@ describe("runLoop", () => {
 describe("Usage accumulation — multimodal & cost", () => {
   test("sums audio_tokens and video_tokens across turns", async () => {
     const openrouter = {
-      completeStream: vi
+      createStream: vi
         .fn()
         .mockImplementationOnce(() =>
           mockStream(
@@ -1642,7 +1642,7 @@ describe("Usage accumulation — multimodal & cost", () => {
     ): Promise<AgentEvent[]> {
       const events: AgentEvent[] = [];
       const client = {
-        completeStream: vi.fn(() => mockStream(mockChunks(chunkOpts))),
+        createStream: vi.fn(() => mockStream(mockChunks(chunkOpts))),
       };
       const cfg = mkConfig({ display, openrouter: client as any });
       await runLoop(cfg, "ask", {}, collect(events));
@@ -1728,11 +1728,11 @@ describe("Usage accumulation — multimodal & cost", () => {
 });
 
 describe("runLoop — retry behavior", () => {
-  /** A client stub that streams from `completeStream`; `embed` and `transcribe` are unused `vi.fn()`s. */
+  /** A client stub that streams from `createStream`; `embed` and `transcribe` are unused `vi.fn()`s. */
   function stubClient(
-    completeStream: () => AsyncIterable<CompletionChunk>,
+    createStream: () => AsyncIterable<CompletionChunk>,
   ): RunLoopConfig["openrouter"] {
-    return { completeStream, embed: vi.fn(), transcribe: vi.fn() };
+    return { createStream, embed: vi.fn(), transcribe: vi.fn() };
   }
 
   function buildBaseConfig(overrides: Partial<RunLoopConfig> = {}): RunLoopConfig {
@@ -1746,10 +1746,10 @@ describe("runLoop — retry behavior", () => {
     };
   }
 
-  test("passes the caller's partial retry config to completeStream", async () => {
+  test("passes the caller's partial retry config to createStream", async () => {
     const cfg = mkConfig({ retry: { idleTimeoutMs: 50 } });
     await runLoop(cfg, "hi", {}, () => {});
-    expect((cfg.openrouter.completeStream as any).mock.calls[0][1].retryConfig).toEqual({
+    expect((cfg.openrouter.createStream as any).mock.calls[0][1].retryConfig).toEqual({
       idleTimeoutMs: 50,
     });
   });
@@ -1906,7 +1906,7 @@ describe("runLoop — retry behavior", () => {
     let n = 0;
     const config = buildBaseConfig({
       openrouter: {
-        completeStream: () =>
+        createStream: () =>
           ++n === 1 ? mockStream([errorChunk(code)]) : mockStream(mockChunks({ content: "hi" })),
       } as any,
     });
@@ -1949,14 +1949,14 @@ describe("runLoop — retry behavior", () => {
         function: { name: "ask", arguments: "{}" },
       };
       let n = 0;
-      const completeStream = () => {
+      const createStream = () => {
         n++;
         if (n === 1) return mockStream(mockChunks({ tool_calls: [askCall] }));
         if (n === 2) return mockStream([errorChunk(code)]);
         return mockStream(mockChunks({ content: "done" }));
       };
       await runLoop(
-        mkConfig({ tools: [ask], openrouter: { completeStream } as any }),
+        mkConfig({ tools: [ask], openrouter: { createStream } as any }),
         "go",
         {},
         () => {},
@@ -1989,7 +1989,7 @@ describe("runLoop — retry behavior", () => {
 
   test("a retried attempt's usage is recorded", async () => {
     const cfg = mkConfig();
-    (cfg.openrouter.completeStream as any)
+    (cfg.openrouter.createStream as any)
       .mockImplementationOnce(() =>
         mockStream([
           {
@@ -2054,7 +2054,7 @@ describe("runLoop — function-form systemPrompt", () => {
     });
 
     const client = {
-      completeStream: vi
+      createStream: vi
         .fn()
         .mockImplementationOnce(() =>
           mockStream(
@@ -2091,14 +2091,14 @@ describe("runLoop — function-form systemPrompt", () => {
     expect(calls[0]).toEqual({ timezone: "UTC" });
     expect(calls[1]).toEqual({ timezone: "UTC" });
 
-    const firstReqMessages = client.completeStream.mock.calls[0]?.[0].messages as any[];
+    const firstReqMessages = client.createStream.mock.calls[0]?.[0].messages as any[];
     const sysMsg = firstReqMessages.find((m: any) => m.role === "system");
     expect(sysMsg?.content).toBe("tz=UTC call=1");
   });
 
   test("runLoop's options.system function form wins over config.systemPrompt", async () => {
     const client = {
-      completeStream: vi.fn().mockImplementation(() => mockStream(mockChunks({ content: "ok" }))),
+      createStream: vi.fn().mockImplementation(() => mockStream(mockChunks({ content: "ok" }))),
     };
 
     const cfg = mkConfig({
@@ -2113,14 +2113,14 @@ describe("runLoop — function-form systemPrompt", () => {
       () => {},
     );
 
-    const reqMessages = client.completeStream.mock.calls[0]?.[0].messages as any[];
+    const reqMessages = client.createStream.mock.calls[0]?.[0].messages as any[];
     const sysMsg = reqMessages.find((m: any) => m.role === "system");
     expect(sysMsg?.content).toBe("override for alice");
   });
 
   test("string-form systemPrompt is unchanged even with context supplied", async () => {
     const client = {
-      completeStream: vi.fn().mockImplementation(() => mockStream(mockChunks({ content: "ok" }))),
+      createStream: vi.fn().mockImplementation(() => mockStream(mockChunks({ content: "ok" }))),
     };
 
     const cfg = mkConfig({
@@ -2130,7 +2130,7 @@ describe("runLoop — function-form systemPrompt", () => {
 
     await runLoop(cfg, "hi", { context: { ignored: true } }, () => {});
 
-    const reqMessages = client.completeStream.mock.calls[0]?.[0].messages as any[];
+    const reqMessages = client.createStream.mock.calls[0]?.[0].messages as any[];
     const sysMsg = reqMessages.find((m: any) => m.role === "system");
     expect(sysMsg?.content).toBe("literal prompt — should not be modified");
   });
@@ -2204,7 +2204,7 @@ describe("Result.messages trim", () => {
 
 test("a tool call without an id gets one id everywhere", async () => {
   const cfg = mkConfig({ tools: [echoTool()] });
-  (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+  (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
     mockStream(
       mockChunks({
         content: null,
@@ -2232,7 +2232,7 @@ describe("cut-off turns", () => {
   async function runCutOff(content: string | null, finish_reason: string) {
     const store = new InMemorySessionStore();
     const cfg = mkConfig({ tools: [echoTool()], sessionStore: store });
-    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
       mockStream(mockChunks({ content, finish_reason, tool_calls: [echoCall] })),
     );
     const events: AgentEvent[] = [];
@@ -2262,7 +2262,7 @@ describe("cut-off turns", () => {
   test("(c) a stop turn with tool calls runs the tools", async () => {
     const execute = vi.fn(async () => "ran");
     const cfg = mkConfig({ tools: [echoTool(execute)] });
-    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
       mockStream(mockChunks({ content: null, finish_reason: "stop", tool_calls: [echoCall] })),
     );
     const events: AgentEvent[] = [];
@@ -2288,7 +2288,7 @@ describe("runLoop — session store failure", () => {
     await runLoop(cfg, "hi", { sessionId: "s1" }, collect(events));
     expect(events.map((e) => e.type).slice(-2)).toEqual(["error", "agent:end"]);
     expect(endOf(events)).toMatchObject({ stopReason: "error", error: { message: "db down" } });
-    expect(cfg.openrouter.completeStream).not.toHaveBeenCalled();
+    expect(cfg.openrouter.createStream).not.toHaveBeenCalled();
     expect(set).not.toHaveBeenCalled();
   });
 
@@ -2340,13 +2340,13 @@ describe("runLoop — server tools", () => {
     const execute = vi.fn(async () => "ran");
     const search = { type: "openrouter:web_search" as const, parameters: { max_results: 3 } };
     const cfg = mkConfig({ tools: [echoTool(execute), search], cache: { tools: true } });
-    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
       mockStream(
         mockChunks({ content: null, finish_reason: "tool_calls", tool_calls: [echoCall] }),
       ),
     );
     await runLoop(cfg, "hi", {}, () => {});
-    const tools = (cfg.openrouter.completeStream as any).mock.calls[0][0].tools;
+    const tools = (cfg.openrouter.createStream as any).mock.calls[0][0].tools;
     expect(tools).toHaveLength(2);
     expect(tools[0]).toMatchObject({
       type: "function",
@@ -2373,7 +2373,7 @@ describe("runLoop — unserializable tool results", () => {
   };
   const run = async (value: unknown) => {
     const cfg = mkConfig({ tools: [toolReturning(value)] });
-    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
       mockStream(mockChunks({ content: null, finish_reason: "tool_calls", tool_calls: [bigCall] })),
     );
     const events: AgentEvent[] = [];
@@ -2440,7 +2440,7 @@ describe("abort during a tool batch", () => {
     });
     const second = vi.fn(async () => "never");
     const cfg = mkConfig({ tools: [namedTool("slow", slow), namedTool("second", second)] });
-    (cfg.openrouter.completeStream as any)
+    (cfg.openrouter.createStream as any)
       .mockImplementationOnce(() => twoCalls("slow", "second"))
       .mockImplementationOnce(() =>
         (async function* () {
@@ -2477,9 +2477,7 @@ describe("abort during a tool batch", () => {
     const cfg = mkConfig({
       tools: [namedTool("first", firstExecute), namedTool("second", secondExecute)],
     });
-    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
-      twoCalls("first", "second"),
-    );
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() => twoCalls("first", "second"));
     const events: AgentEvent[] = [];
     await runLoop(cfg, "go", { signal: ac.signal }, (e) => {
       events.push(e);
@@ -2503,7 +2501,7 @@ describe("abort during a tool batch", () => {
       return "ok";
     });
     const cfg = mkConfig({ maxTurns: 1, sessionStore: store, tools: [echoTool(execute)] });
-    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
       mockStream(
         mockChunks({ content: null, finish_reason: "tool_calls", tool_calls: [echoCall] }),
       ),
@@ -2524,7 +2522,7 @@ describe("abort during a tool batch", () => {
       throw new Error("late failure");
     };
     const cfg = mkConfig({ tools: [echoTool(execute as any)] });
-    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
       mockStream(
         mockChunks({ content: null, finish_reason: "tool_calls", tool_calls: [echoCall] }),
       ),
@@ -2540,7 +2538,7 @@ describe("abort during a tool batch", () => {
   test("(e) a tool that finishes leaves no abort listener on the run's signal", async () => {
     const ac = new AbortController();
     const cfg = mkConfig({ tools: [echoTool()] });
-    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
       mockStream(
         mockChunks({ content: null, finish_reason: "tool_calls", tool_calls: [echoCall] }),
       ),
@@ -2569,7 +2567,7 @@ describe("abort during a tool batch", () => {
       tools: [wait],
       openrouter: {
         chat: {
-          completeStream: () =>
+          createStream: () =>
             mockStream(
               mockChunks({
                 content: null,
@@ -2584,7 +2582,7 @@ describe("abort during a tool batch", () => {
       } as any,
     });
     const cfg = mkConfig({ tools: [inner] });
-    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
       mockStream(
         mockChunks({
           content: null,
@@ -2618,7 +2616,7 @@ describe("abort during a tool batch", () => {
   test("(b) a run-level client field set to undefined keeps the agent's value", async () => {
     const cfg = mkConfig();
     await runLoop(cfg, "hi", { client: { model: undefined } }, () => {});
-    expect((cfg.openrouter.completeStream as any).mock.calls[0][0].model).toBe(
+    expect((cfg.openrouter.createStream as any).mock.calls[0][0].model).toBe(
       "anthropic/claude-haiku-4.5",
     );
   });
@@ -2641,7 +2639,7 @@ describe("runLoop — usage sums", () => {
       deferred_tools_details: { turns: 1, prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 },
     };
     const cfg = mkConfig({ tools: [echoTool()] });
-    (cfg.openrouter.completeStream as any)
+    (cfg.openrouter.createStream as any)
       .mockImplementationOnce(() => mockStream(usageChunks(u, true)))
       .mockImplementationOnce(() => mockStream(usageChunks(u)));
     const events: AgentEvent[] = [];
@@ -2675,7 +2673,7 @@ describe("runLoop — usage sums", () => {
       data: [],
       usage: { prompt_tokens: 4 },
     });
-    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
       mockStream(usageChunks(undefined, true)),
     );
     const events: AgentEvent[] = [];
@@ -2687,7 +2685,7 @@ describe("runLoop — usage sums", () => {
   test("two calls costing 0 give cost: 0", async () => {
     const u = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2, cost: 0 };
     const cfg = mkConfig({ tools: [echoTool()] });
-    (cfg.openrouter.completeStream as any)
+    (cfg.openrouter.createStream as any)
       .mockImplementationOnce(() => mockStream(usageChunks(u, true)))
       .mockImplementationOnce(() => mockStream(usageChunks(u)));
     const events: AgentEvent[] = [];
@@ -2705,7 +2703,7 @@ describe("runLoop — usage sums", () => {
       is_byok: true,
     };
     const cfg = mkConfig({ tools: [echoTool()] });
-    (cfg.openrouter.completeStream as any)
+    (cfg.openrouter.createStream as any)
       .mockImplementationOnce(() => mockStream(usageChunks(u, true)))
       .mockImplementationOnce(() => mockStream(usageChunks(u)));
     const events: AgentEvent[] = [];
@@ -2732,7 +2730,7 @@ describe("runLoop — assistant message fields", () => {
   test("replays merged reasoning on the next request and saves it", async () => {
     const store = new InMemorySessionStore();
     const cfg = mkConfig({ tools: [echoTool()], sessionStore: store });
-    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
       mockStream([
         deltaChunk({
           reasoning: "think",
@@ -2748,7 +2746,7 @@ describe("runLoop — assistant message fields", () => {
       reasoning: "think",
       reasoning_details: [{ type: "reasoning.text", index: 0, text: "think", signature: "sig" }],
     };
-    const sent = (cfg.openrouter.completeStream as any).mock.calls[1][0].messages.find(
+    const sent = (cfg.openrouter.createStream as any).mock.calls[1][0].messages.find(
       (m: any) => m.role === "assistant",
     );
     expect(sent).toMatchObject(expected);
@@ -2760,7 +2758,7 @@ describe("runLoop — assistant message fields", () => {
 
   test("keeps a refusal on the last message of a content_filter turn", async () => {
     const cfg = mkConfig();
-    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
       mockStream([
         deltaChunk({ refusal: "I can't " }),
         deltaChunk({ refusal: "help." }, "content_filter"),
@@ -2781,7 +2779,7 @@ describe("runLoop — assistant message fields", () => {
       url_citation: { url: "https://a.example", title: "A", start_index: 0, end_index: 0 },
     };
     const cfg = mkConfig();
-    (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
       mockStream([
         deltaChunk({ content: "see A", annotations: [a] }),
         deltaChunk({ annotations: [a] }, "stop"),
@@ -2809,7 +2807,7 @@ describe("runLoop — assistant message fields", () => {
       },
     });
     const cfg = mkConfig({ tools: [ask] });
-    (cfg.openrouter.completeStream as any)
+    (cfg.openrouter.createStream as any)
       .mockImplementationOnce(() =>
         mockStream(
           mockChunks({ content: null, finish_reason: "tool_calls", tool_calls: [echoCall] }),
@@ -2836,7 +2834,7 @@ describe("runLoop — assistant message fields", () => {
 
   test("a retried attempt keeps only the successful attempt's reasoning", async () => {
     const cfg = mkConfig();
-    (cfg.openrouter.completeStream as any)
+    (cfg.openrouter.createStream as any)
       .mockImplementationOnce(() =>
         mockStream([
           deltaChunk({ reasoning_details: [{ type: "reasoning.text", index: 0, text: "old" }] }),

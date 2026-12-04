@@ -1,5 +1,5 @@
 /**
- * Stream client — a one-shot `OpenRouterClient.chat.completeStream` call
+ * Stream client — a one-shot `OpenRouterClient.chat.createStream` call
  * (no `Agent` loop). Demonstrates the raw streaming client surface,
  * printing content deltas to stdout as they arrive.
  *
@@ -30,7 +30,7 @@ const client = new OpenRouterClient({
 
 console.log("--- response ---");
 let model: string | undefined;
-for await (const chunk of client.chat.completeStream({
+for await (const chunk of client.chat.createStream({
   messages: [{ role: "user", content: prompt }],
 })) {
   model ??= chunk.model;

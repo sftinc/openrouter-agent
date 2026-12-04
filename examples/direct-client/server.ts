@@ -1,5 +1,5 @@
 /**
- * Direct client — a one-shot `OpenRouterClient.chat.complete` call (no
+ * Direct client — a one-shot `OpenRouterClient.chat.create` call (no
  * `Agent` loop). Demonstrates the raw client surface with a plain text
  * generation request (no tools).
  *
@@ -28,7 +28,7 @@ const client = new OpenRouterClient({
   },
 });
 
-const response = await client.chat.complete({
+const response = await client.chat.create({
   messages: [{ role: "user", content: prompt }],
 });
 

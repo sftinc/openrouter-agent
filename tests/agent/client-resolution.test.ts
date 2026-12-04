@@ -7,7 +7,7 @@ const load = async () => {
 };
 const fake = (mod: any, text = "ok") => {
   const c = new mod.OpenRouterClient({ apiKey: "k", retry: { initialDelayMs: 0, maxDelayMs: 0 } });
-  vi.spyOn(c.chat, "completeStream").mockImplementation(() =>
+  vi.spyOn(c.chat, "createStream").mockImplementation(() =>
     mockChunkStream(mockCompletionChunks({ content: text })),
   );
   return c;
@@ -51,7 +51,7 @@ describe("client resolution", () => {
   test("the client's retry policy reaches the run", async () => {
     const m = await load();
     const c = new m.OpenRouterClient({ apiKey: "k", retry: { maxAttempts: 1 } });
-    const spy = vi.spyOn(c.chat, "completeStream").mockImplementation(() =>
+    const spy = vi.spyOn(c.chat, "createStream").mockImplementation(() =>
       mockChunkStream([
         {
           id: "g",
@@ -71,7 +71,7 @@ describe("client resolution", () => {
   test("a run retry field set to undefined keeps the client's value", async () => {
     const m = await load();
     const c = new m.OpenRouterClient({ apiKey: "k", retry: { maxAttempts: 1 } });
-    const spy = vi.spyOn(c.chat, "completeStream").mockImplementation(() =>
+    const spy = vi.spyOn(c.chat, "createStream").mockImplementation(() =>
       mockChunkStream([
         {
           id: "g",
@@ -94,7 +94,7 @@ describe("client resolution", () => {
     m.setOpenRouterClient(fake(m, "registry"));
     const tenant = new m.OpenRouterClient({ apiKey: "k" });
     let n = 0;
-    const spy = vi.spyOn(tenant.chat, "completeStream").mockImplementation(() =>
+    const spy = vi.spyOn(tenant.chat, "createStream").mockImplementation(() =>
       mockChunkStream(
         ++n === 1
           ? mockCompletionChunks({
@@ -122,7 +122,7 @@ describe("client resolution", () => {
     const own = fake(m, "own answer");
     const tenant = new m.OpenRouterClient({ apiKey: "k" });
     let n = 0;
-    vi.spyOn(tenant.chat, "completeStream").mockImplementation(() =>
+    vi.spyOn(tenant.chat, "createStream").mockImplementation(() =>
       mockChunkStream(
         ++n === 1
           ? mockCompletionChunks({
@@ -142,7 +142,7 @@ describe("client resolution", () => {
     await new m.Agent({ name: "outer", description: "o", tools: [inner] }).run("go", {
       openrouter: tenant,
     });
-    expect(own.chat.completeStream).toHaveBeenCalledTimes(1);
+    expect(own.chat.createStream).toHaveBeenCalledTimes(1);
     expect(n).toBe(2);
   });
 });

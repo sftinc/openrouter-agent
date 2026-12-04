@@ -907,7 +907,7 @@ describe("Agent — retry config plumbing", () => {
     let observedConfig: unknown;
     const stubClient = {
       chat: {
-        completeStream: (_req: unknown, opts: unknown) => {
+        createStream: (_req: unknown, opts: unknown) => {
           observedConfig = opts;
           return (async function* () {
             yield {
@@ -950,7 +950,7 @@ describe("Agent — retry config plumbing", () => {
     let observedConfig: any;
     const stubClient = {
       chat: {
-        completeStream: (_req: unknown, opts: unknown) => {
+        createStream: (_req: unknown, opts: unknown) => {
           observedConfig = opts;
           return (async function* () {
             yield {
@@ -1361,7 +1361,7 @@ describe("Agent — session lock across agents", () => {
   function agentWith(sessionStore: InMemorySessionStore, gate?: Promise<void>, fail = false) {
     const openrouter = {
       chat: {
-        completeStream: () =>
+        createStream: () =>
           (async function* () {
             if (gate) await gate;
             if (fail) throw new OpenRouterError({ code: 400, message: "bad" });

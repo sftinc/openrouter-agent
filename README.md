@@ -287,14 +287,14 @@ Concretely, an `Agent`:
 
 The full API reference lives in [`docs/api/`](./docs/api/index.md). Every public export, parameter, field, default, and error is documented.
 
-| Page                                          | Covers                                                                                                                                                                                         |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Agent Layer](./docs/api/agent.md)            | `Agent`, `AgentConfig`, `AgentRunOptions`, `AgentRun`, every `AgentEvent` variant, loop semantics                                                                                              |
-| [Tool Layer](./docs/api/tool.md)              | `Tool`, `ToolConfig`, `ToolDeps`, `ToolResult`, `ToolDisplayHooks`, result coercion, validation                                                                                                |
-| [OpenRouter Client](./docs/api/openrouter.md) | `OpenRouterClient` (`chat.complete`, `chat.completeStream`, `embeddings.create`, `audio.transcriptions.create`), `setOpenRouterClient`, `OpenRouterError`, `LLMConfig`, request/response types |
-| [Session Layer](./docs/api/session.md)        | `SessionStore`, `InMemorySessionStore`, `SessionBusyError`, custom-store sketches                                                                                                              |
-| [Conversation Types](./docs/api/types.md)     | `Message`, `ContentPart`, `ToolCall`, `Usage`, `Result`, all `stopReason` values                                                                                                               |
-| [Event Helpers](./docs/api/helpers.md)        | Display, consumption, NDJSON codec, Node/Web HTTP adapters and handlers                                                                                                                        |
+| Page                                          | Covers                                                                                                                                                                                     |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Agent Layer](./docs/api/agent.md)            | `Agent`, `AgentConfig`, `AgentRunOptions`, `AgentRun`, every `AgentEvent` variant, loop semantics                                                                                          |
+| [Tool Layer](./docs/api/tool.md)              | `Tool`, `ToolConfig`, `ToolDeps`, `ToolResult`, `ToolDisplayHooks`, result coercion, validation                                                                                            |
+| [OpenRouter Client](./docs/api/openrouter.md) | `OpenRouterClient` (`chat.create`, `chat.createStream`, `embeddings.create`, `audio.transcriptions.create`), `setOpenRouterClient`, `OpenRouterError`, `LLMConfig`, request/response types |
+| [Session Layer](./docs/api/session.md)        | `SessionStore`, `InMemorySessionStore`, `SessionBusyError`, custom-store sketches                                                                                                          |
+| [Conversation Types](./docs/api/types.md)     | `Message`, `ContentPart`, `ToolCall`, `Usage`, `Result`, all `stopReason` values                                                                                                           |
+| [Event Helpers](./docs/api/helpers.md)        | Display, consumption, NDJSON codec, Node/Web HTTP adapters and handlers                                                                                                                    |
 
 Start at [`docs/api/index.md`](./docs/api/index.md) for the navigation index and recommended reading order.
 
@@ -314,13 +314,13 @@ Runnable examples ship in `examples/`:
   npm run demo:sub-agent
   ```
 
-- `examples/direct-client/` — one `OpenRouterClient.chat.complete` call (no `Agent` loop), a plain text generation.
+- `examples/direct-client/` — one `OpenRouterClient.chat.create` call (no `Agent` loop), a plain text generation.
 
   ```bash
   npm run demo:direct-client -- "your prompt"
   ```
 
-- `examples/stream-client/` — one `chat.completeStream` call that prints content deltas as they arrive.
+- `examples/stream-client/` — one `chat.createStream` call that prints content deltas as they arrive.
 
   ```bash
   npm run demo:stream-client -- "your prompt"

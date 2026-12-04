@@ -366,7 +366,7 @@ export interface ErrorResponse {
 
 /**
  * Full non-streaming response from `/chat/completions`. Returned by
- * {@link ChatNamespace.complete}.
+ * {@link ChatNamespace.create}.
  */
 export interface CompletionsResponse {
   /** Server-assigned generation id. Use to look up the generation in OpenRouter logs. */
@@ -386,7 +386,7 @@ export interface CompletionsResponse {
   /**
    * Upstream provider that served the response (e.g. `"OpenAI"`,
    * `"Anthropic"`). Surfaced verbatim by OpenRouter on streaming chunks
-   * and preserved here when assembled by {@link ChatNamespace.complete}.
+   * and preserved here when assembled by {@link ChatNamespace.create}.
    */
   provider?: string;
   /**
@@ -410,7 +410,7 @@ export interface CompletionsRequest extends LLMConfig {
   tools?: OpenRouterTool[];
   /**
    * Whether to stream via SSE. The client always streams:
-   * `chat.completeStream` and `chat.complete` both send `true`. Leave it
+   * `chat.createStream` and `chat.create` both send `true`. Leave it
    * unset.
    */
   stream?: boolean;

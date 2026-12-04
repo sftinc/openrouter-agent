@@ -44,7 +44,7 @@ export interface ParseSseStreamOptions {
  * The reader's lock is always released in a `finally`, regardless of how
  * iteration ended (return, throw, or `[DONE]`). Callers that abandon the
  * iterator early (e.g. via `AbortSignal`) should additionally cancel the
- * underlying body to free network resources — {@link ChatNamespace.completeStream}
+ * underlying body to free network resources — {@link ChatNamespace.createStream}
  * already does this.
  *
  * @param body A `ReadableStream<Uint8Array>` such as `fetch().body`.

@@ -67,7 +67,7 @@ export interface OpenRouterClientOptions {
  * const client = new OpenRouterClient({
  *   apiKey: process.env.OPENROUTER_API_KEY,
  * });
- * const res = await client.chat.complete({
+ * const res = await client.chat.create({
  *   messages: [{ role: "user", content: "hi" }],
  * });
  * ```

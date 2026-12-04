@@ -603,7 +603,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
       maxTurns: this.maxTurns,
       sessionStore: this.sessionStore,
       openrouter: {
-        completeStream: (req, opts) => client.chat.completeStream(req, opts),
+        createStream: (req, opts) => client.chat.createStream(req, opts),
         embed: (req, signal) => client.embeddings.create(req, signal),
         transcribe: (req, signal) => client.audio.transcriptions.create(req, signal),
       },

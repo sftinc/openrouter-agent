@@ -54,8 +54,8 @@ The `OpenRouterClient` surface is now organized into per-endpoint namespaces. Th
 
 | Before                                                                | After                                                                                              |
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `client.complete(...)`                                                | `client.chat.complete(...)`                                                                        |
-| `client.completeStream(...)`                                          | `client.chat.completeStream(...)`                                                                  |
+| `client.complete(...)`                                                | `client.chat.create(...)`                                                                          |
+| `client.completeStream(...)`                                          | `client.chat.createStream(...)`                                                                    |
 | `client.embed(...)`                                                   | `client.embeddings.create(...)`                                                                    |
 | _(new)_                                                               | `client.audio.transcriptions.create(...)`                                                          |
 | `new OpenRouterClient({ model, temperature, max_completion_tokens })` | `new OpenRouterClient({ chat: { model, temperature, max_completion_tokens } })`                    |
@@ -122,7 +122,7 @@ See also: `OpenRouterClient`, `OpenRouterClientOptions`, `Agent`.
 
 Root HTTP client for OpenRouter. A thin shell around a shared `Transport` plus three namespace classes:
 
-- `client.chat` — `ChatNamespace` for `/chat/completions` (`complete`, `completeStream`).
+- `client.chat` — `ChatNamespace` for `/chat/completions` (`create`, `createStream`).
 - `client.embeddings` — `EmbeddingsNamespace` for `/embeddings` (`create`).
 - `client.audio.transcriptions` — `TranscriptionsNamespace` for `/audio/transcriptions` (`create`).
 
@@ -143,12 +143,12 @@ class OpenRouterClient {
 class ChatNamespace {
   get defaults(): LLMConfig;
 
-  complete(
+  create(
     request: CompletionsRequest,
     signalOrOptions?: AbortSignal | RequestOptions,
   ): Promise<CompletionsResponse>;
 
-  completeStream(
+  createStream(
     request: CompletionsRequest,
     signalOrOptions?: AbortSignal | RequestOptions,
   ): AsyncGenerator<CompletionChunk, void, void>;
@@ -201,7 +201,7 @@ The constructor also emits `console.warn` advisories when:
 
 - `Error("OPENROUTER_API_KEY is not set. Pass apiKey to the OpenRouterClient or set the env var.")` — thrown by the constructor when no key is available.
 - `OpenRouterError` — thrown by every namespace method on any non-2xx HTTP response.
-- `StreamTruncatedError` / `IdleTimeoutError` — thrown by `chat.complete` and `chat.completeStream` when an SSE stream truncates or stalls.
+- `StreamTruncatedError` / `IdleTimeoutError` — thrown by `chat.create` and `chat.createStream` when an SSE stream truncates or stalls.
 
 ### Namespace defaults
 
@@ -220,9 +220,9 @@ console.log(client.audio.transcriptions.defaults); // { model: "vendor/model" }
 
 The agent loop reads `client.chat.defaults` to know which `LLMConfig` fields the client will already supply.
 
-### Method: `chat.complete`
+### Method: `chat.create`
 
-Drains `chat.completeStream` and assembles a single `CompletionsResponse`. The wire path is always streaming — both `complete` and `completeStream` POST `stream: true` upstream — but `complete` resolves once the stream is fully drained.
+Drains `chat.createStream` and assembles a single `CompletionsResponse`. The wire path is always streaming — both `create` and `createStream` POST `stream: true` upstream — but `create` resolves once the stream is fully drained.
 
 #### Parameters
 
@@ -244,7 +244,7 @@ Drains `chat.completeStream` and assembles a single `CompletionsResponse`. The w
 
 Assembled per choice: `message.content`, `message.tool_calls`, `message.reasoning` and `message.refusal` (deltas joined), `message.reasoning_details` (fragments of one `reasoning.text`, `reasoning.summary` or `reasoning.encrypted` entry merged by `type` and `index`; other entries kept whole), `message.annotations` (every chunk's, in order), `finish_reason`, `native_finish_reason` and `error`. Assembled once per response: `usage`, `provider`, `system_fingerprint` and the top-level `error`. A field that never arrived is left out.
 
-Not assembled: images, audio, logprobs, the `debug` echo and `openrouter_metadata`. Use `chat.completeStream` to read those from the chunks.
+Not assembled: images, audio, logprobs, the `debug` echo and `openrouter_metadata`. Use `chat.createStream` to read those from the chunks.
 
 #### Throws
 
@@ -261,11 +261,11 @@ Not assembled: images, audio, logprobs, the `debug` echo and `openrouter_metadat
 
 #### Side effects
 
-- One log line to stdout with the `[openrouter:stream] response:` prefix when `process.env.OPENROUTER_DEBUG` is set, written by `chat.completeStream` (yellow when it has tool calls), also when a provider error then makes the call throw.
+- One log line to stdout with the `[openrouter:stream] response:` prefix when `process.env.OPENROUTER_DEBUG` is set, written by `chat.createStream` (yellow when it has tool calls), also when a provider error then makes the call throw.
 
 #### Retry behavior
 
-Same connection-level retry semantics as `chat.completeStream` (they share a code path). Retryable HTTP statuses (`408`, `429`, `500`, `502`, `503`, `504`, `524`, `529`) and `fetch` rejections are retried with exponential-jittered backoff under the same `RetryConfig` and shared `RetryBudget`.
+Same connection-level retry semantics as `chat.createStream` (they share a code path). Retryable HTTP statuses (`408`, `429`, `500`, `502`, `503`, `504`, `524`, `529`) and `fetch` rejections are retried with exponential-jittered backoff under the same `RetryConfig` and shared `RetryBudget`.
 
 #### Example
 
@@ -276,13 +276,13 @@ const client = new OpenRouterClient({
   chat: { temperature: 0.2 },
 });
 
-const res = await client.chat.complete({
+const res = await client.chat.create({
   messages: [{ role: "user", content: "Say hi." }],
 });
 console.log(res.choices[0]?.message.content);
 ```
 
-### Method: `chat.completeStream`
+### Method: `chat.createStream`
 
 POSTs a chat completion with `stream: true` and yields parsed SSE `CompletionChunk` values as they arrive. One chunk near the end carries `usage`; its `choices` may be non-empty, so read `usage` from whichever chunk has it.
 
@@ -314,9 +314,9 @@ POSTs a chat completion with `stream: true` and yields parsed SSE `CompletionChu
 
 #### Retry behavior
 
-When called via `Agent.run`, `chat.completeStream` participates in a per-turn `RetryBudget` for **connection-level** failures: `fetch` rejections (DNS, ECONNRESET, ECONNREFUSED, ETIMEDOUT, TLS) and retryable response statuses (`408`, `429`, `500`, `502`, `503`, `504`, `524`, `529`). Each retry honors `Retry-After` (capped at the configured `maxDelayMs`) and uses exponential backoff with full jitter. Stream-level failures (`StreamTruncatedError`, `IdleTimeoutError`, mid-stream provider errors) are retried by the loop layer, not by `chat.completeStream` — see [agent.md `Retry behavior`](./agent.md#retry-behavior). The same budget is shared across both layers; budgets do **not** compound.
+When called via `Agent.run`, `chat.createStream` participates in a per-turn `RetryBudget` for **connection-level** failures: `fetch` rejections (DNS, ECONNRESET, ECONNREFUSED, ETIMEDOUT, TLS) and retryable response statuses (`408`, `429`, `500`, `502`, `503`, `504`, `524`, `529`). Each retry honors `Retry-After` (capped at the configured `maxDelayMs`) and uses exponential backoff with full jitter. Stream-level failures (`StreamTruncatedError`, `IdleTimeoutError`, mid-stream provider errors) are retried by the loop layer, not by `chat.createStream` — see [agent.md `Retry behavior`](./agent.md#retry-behavior). The same budget is shared across both layers; budgets do **not** compound.
 
-Direct callers of `chat.completeStream` (without `Agent`) get connection-level retries with the default `RetryConfig`. To opt out, construct the client with `{ retry: { maxAttempts: 1 } }`.
+Direct callers of `chat.createStream` (without `Agent`) get connection-level retries with the default `RetryConfig`. To opt out, construct the client with `{ retry: { maxAttempts: 1 } }`.
 
 #### Side effects
 
@@ -329,7 +329,7 @@ import { OpenRouterClient } from "@sftinc/openrouter-agent";
 
 const client = new OpenRouterClient();
 
-for await (const chunk of client.chat.completeStream({
+for await (const chunk of client.chat.createStream({
   messages: [{ role: "user", content: "Stream this." }],
 })) {
   process.stdout.write(chunk.choices[0]?.delta?.content ?? "");
@@ -370,7 +370,7 @@ POSTs a non-streaming embeddings request to `https://openrouter.ai/api/v1/embedd
 
 #### Retry behavior
 
-Same connection-level retry semantics as `chat.complete` / `chat.completeStream`. The 2xx JSON parse stays outside the retry loop so a successful embedding is never re-charged.
+Same connection-level retry semantics as `chat.create` / `chat.createStream`. The 2xx JSON parse stays outside the retry loop so a successful embedding is never re-charged.
 
 #### Example
 
@@ -498,7 +498,7 @@ Source: `src/openrouter/errors.ts`. The `retryAfterMs` field is parsed from the 
 import { OpenRouterError } from "@sftinc/openrouter-agent";
 
 try {
-  await client.chat.complete({ messages });
+  await client.chat.create({ messages });
 } catch (err) {
   if (err instanceof OpenRouterError) {
     if (err.code === 429) console.warn("rate limited", err.metadata);
@@ -517,15 +517,15 @@ Constructor argument for `OpenRouterClient`. Top-level fields are transport-shar
 
 ### Fields
 
-| Field        | Type                                          | Required | Default                          | Description                                                                                                                                                                                                                                                                                    |
-| ------------ | --------------------------------------------- | -------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apiKey`     | `string`                                      | no       | `process.env.OPENROUTER_API_KEY` | OpenRouter API key. The `Transport` constructor throws if neither this nor the env var is set.                                                                                                                                                                                                 |
-| `referer`    | `string`                                      | no       | `undefined`                      | Referer URL, sent as the `HTTP-Referer` header for OpenRouter rankings/attribution.                                                                                                                                                                                                            |
-| `title`      | `string`                                      | no       | `undefined`                      | Human-readable site/app name, sent as the `X-OpenRouter-Title` header. OpenRouter ignores it unless `referer` is also set; the constructor warns on mismatched configurations (including localhost referers without a title).                                                                  |
-| `retry`      | `RetryConfig`                                 | no       | built-in defaults                | Retry policy shared across all namespaces. See [Retry surface](#retry-surface).                                                                                                                                                                                                                |
-| `chat`       | `LLMConfig`                                   | no       | `{}`                             | Per-call defaults for `client.chat.complete` / `client.chat.completeStream`. Every `LLMConfig` field (`model`, `temperature`, `max_completion_tokens`, `top_p`, `reasoning`, `response_format`, …) is valid here. Falls back to the default chat model when `model` is omitted at every layer. |
-| `embeddings` | `EmbeddingsDefaults`                          | no       | `{}`                             | Per-call defaults for `client.embeddings.create`. Falls back to the default embeddings model when `model` is omitted at every layer.                                                                                                                                                           |
-| `audio`      | `{ transcriptions?: TranscriptionsDefaults }` | no       | `{}`                             | Container for audio sub-namespace defaults. `audio.transcriptions` falls back to the default transcription model when `model` is omitted at every layer.                                                                                                                                       |
+| Field        | Type                                          | Required | Default                          | Description                                                                                                                                                                                                                                                                                |
+| ------------ | --------------------------------------------- | -------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apiKey`     | `string`                                      | no       | `process.env.OPENROUTER_API_KEY` | OpenRouter API key. The `Transport` constructor throws if neither this nor the env var is set.                                                                                                                                                                                             |
+| `referer`    | `string`                                      | no       | `undefined`                      | Referer URL, sent as the `HTTP-Referer` header for OpenRouter rankings/attribution.                                                                                                                                                                                                        |
+| `title`      | `string`                                      | no       | `undefined`                      | Human-readable site/app name, sent as the `X-OpenRouter-Title` header. OpenRouter ignores it unless `referer` is also set; the constructor warns on mismatched configurations (including localhost referers without a title).                                                              |
+| `retry`      | `RetryConfig`                                 | no       | built-in defaults                | Retry policy shared across all namespaces. See [Retry surface](#retry-surface).                                                                                                                                                                                                            |
+| `chat`       | `LLMConfig`                                   | no       | `{}`                             | Per-call defaults for `client.chat.create` / `client.chat.createStream`. Every `LLMConfig` field (`model`, `temperature`, `max_completion_tokens`, `top_p`, `reasoning`, `response_format`, …) is valid here. Falls back to the default chat model when `model` is omitted at every layer. |
+| `embeddings` | `EmbeddingsDefaults`                          | no       | `{}`                             | Per-call defaults for `client.embeddings.create`. Falls back to the default embeddings model when `model` is omitted at every layer.                                                                                                                                                       |
+| `audio`      | `{ transcriptions?: TranscriptionsDefaults }` | no       | `{}`                             | Container for audio sub-namespace defaults. `audio.transcriptions` falls back to the default transcription model when `model` is omitted at every layer.                                                                                                                                   |
 
 ### Example
 
@@ -558,11 +558,11 @@ See also: `LLMConfig`, `EmbeddingsDefaults`, `TranscriptionsDefaults`, `OpenRout
 
 A call that names no model, at any layer, uses one of these. Each is a `string` constant exported from the package root. It is the default now and may change in a minor release; pin a model in the client's defaults when you need a stable one.
 
-| Constant                      | Id                              | Used by                                | Source                     |
-| ----------------------------- | ------------------------------- | -------------------------------------- | -------------------------- |
-| `DEFAULT_CHAT_MODEL`          | `openai/gpt-6.1-terra`          | `chat.complete`, `chat.completeStream` | `src/openrouter/models.ts` |
-| `DEFAULT_EMBEDDINGS_MODEL`    | `openai/text-embedding-3-small` | `embeddings.create`                    | `src/openrouter/models.ts` |
-| `DEFAULT_TRANSCRIPTION_MODEL` | `openai/gpt-transcribe`         | `audio.transcriptions.create`          | `src/openrouter/models.ts` |
+| Constant                      | Id                              | Used by                            | Source                     |
+| ----------------------------- | ------------------------------- | ---------------------------------- | -------------------------- |
+| `DEFAULT_CHAT_MODEL`          | `openai/gpt-6.1-terra`          | `chat.create`, `chat.createStream` | `src/openrouter/models.ts` |
+| `DEFAULT_EMBEDDINGS_MODEL`    | `openai/text-embedding-3-small` | `embeddings.create`                | `src/openrouter/models.ts` |
+| `DEFAULT_TRANSCRIPTION_MODEL` | `openai/gpt-transcribe`         | `audio.transcriptions.create`      | `src/openrouter/models.ts` |
 
 To change a default, edit `src/openrouter/models.ts`, edit this table, and update the test fixtures that name the old id (the failing tests list them).
 
@@ -712,12 +712,12 @@ Body POSTed to `/chat/completions`. Extends `LLMConfig` with the two fields the 
 
 ### Fields
 
-| Field                   | Type               | Required | Default                  | Description                                                                                                                                                                                                                          |
-| ----------------------- | ------------------ | -------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `messages`              | `Message[]`        | yes      | —                        | Full conversation history including the current turn.                                                                                                                                                                                |
-| `tools`                 | `OpenRouterTool[]` | no       | none                     | Tools available to the model on this turn.                                                                                                                                                                                           |
-| `stream`                | `boolean`          | no       | client-method-controlled | Whether to stream via SSE. Both `client.chat.complete` and `client.chat.completeStream` hardcode `stream: true` upstream; `complete` simply drains the stream and returns one assembled response. Callers normally leave this unset. |
-| …all `LLMConfig` fields | see `LLMConfig`    | no       | —                        | Per-call overrides for any LLM knob.                                                                                                                                                                                                 |
+| Field                   | Type               | Required | Default                  | Description                                                                                                                                                                                                                    |
+| ----------------------- | ------------------ | -------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `messages`              | `Message[]`        | yes      | —                        | Full conversation history including the current turn.                                                                                                                                                                          |
+| `tools`                 | `OpenRouterTool[]` | no       | none                     | Tools available to the model on this turn.                                                                                                                                                                                     |
+| `stream`                | `boolean`          | no       | client-method-controlled | Whether to stream via SSE. Both `client.chat.create` and `client.chat.createStream` hardcode `stream: true` upstream; `create` simply drains the stream and returns one assembled response. Callers normally leave this unset. |
+| …all `LLMConfig` fields | see `LLMConfig`    | no       | —                        | Per-call overrides for any LLM knob.                                                                                                                                                                                           |
 
 ### Example
 
@@ -732,13 +732,13 @@ const req: CompletionsRequest = {
 };
 ```
 
-See also: `LLMConfig`, `Message`, `OpenRouterTool`, `OpenRouterClient` (`chat.complete`).
+See also: `LLMConfig`, `Message`, `OpenRouterTool`, `OpenRouterClient` (`chat.create`).
 
 ---
 
 ## `CompletionsResponse`
 
-Full non-streaming response from `/chat/completions`. Returned by `client.chat.complete`. Source: `src/openrouter/types.ts`.
+Full non-streaming response from `/chat/completions`. Returned by `client.chat.create`. Source: `src/openrouter/types.ts`.
 
 ### Fields
 
@@ -772,7 +772,7 @@ Full non-streaming response from `/chat/completions`. Returned by `client.chat.c
 ### Example
 
 ```ts
-const res: CompletionsResponse = await client.chat.complete({ messages });
+const res: CompletionsResponse = await client.chat.create({ messages });
 const text = res.choices[0]?.message.content ?? "";
 const usage = res.usage; // { prompt_tokens, completion_tokens, total_tokens, ... }
 ```
@@ -1049,7 +1049,7 @@ Incremental tool-call piece from a streaming response. `index` identifies which 
 
 ```ts
 const acc = new Map<number, { id?: string; name?: string; args: string }>();
-for await (const chunk of client.chat.completeStream({ messages, tools })) {
+for await (const chunk of client.chat.createStream({ messages, tools })) {
   for (const sc of chunk.choices) {
     for (const td of sc.delta.tool_calls ?? []) {
       const cur = acc.get(td.index) ?? { args: "" };
@@ -1104,7 +1104,7 @@ The retry surface lives in `src/openrouter/retry.ts` and `src/openrouter/errors.
 
 Knobs governing retry behavior. Surfaced on:
 
-- `OpenRouterClientOptions.retry` — applied to every namespace method (`chat.complete`, `chat.completeStream`, `embeddings.create`, `audio.transcriptions.create`).
+- `OpenRouterClientOptions.retry` — applied to every namespace method (`chat.create`, `chat.createStream`, `embeddings.create`, `audio.transcriptions.create`).
 - `AgentConfig.retry` — applied to every run started by an Agent.
 - `AgentRunOptions.retry` — per-run shallow-merge override.
 
@@ -1156,7 +1156,7 @@ Note: `finish_reason: "content_filter"` is treated as a clean terminal state (`s
 
 ### `StreamTruncatedError`
 
-Thrown by `src/openrouter/sse.ts` (`parseSseStream`) when the response body ends without the `[DONE]` sentinel, without a terminal `finish_reason` and without a top-level `error` chunk. `chat.completeStream` (`src/openrouter/chat.ts`) cancels the response body in a `finally` when iteration ends, which frees the socket.
+Thrown by `src/openrouter/sse.ts` (`parseSseStream`) when the response body ends without the `[DONE]` sentinel, without a terminal `finish_reason` and without a top-level `error` chunk. `chat.createStream` (`src/openrouter/chat.ts`) cancels the response body in a `finally` when iteration ends, which frees the socket.
 
 ```ts
 class StreamTruncatedError extends Error {
@@ -1175,7 +1175,7 @@ class StreamTruncatedError extends Error {
 
 ### `IdleTimeoutError`
 
-Thrown by `src/openrouter/sse.ts` (`parseSseStream`) when no chunk arrives within `RetryConfig.idleTimeoutMs`. `chat.completeStream` (`src/openrouter/chat.ts`) cancels the response body in a `finally` when iteration ends, which frees the socket.
+Thrown by `src/openrouter/sse.ts` (`parseSseStream`) when no chunk arrives within `RetryConfig.idleTimeoutMs`. `chat.createStream` (`src/openrouter/chat.ts`) cancels the response body in a `finally` when iteration ends, which frees the socket.
 
 ```ts
 class IdleTimeoutError extends Error {
@@ -1224,14 +1224,14 @@ import type { RetryBudget } from "@sftinc/openrouter-agent";
 // One budget shared by two calls: together they get at most two retries.
 const budget: RetryBudget = { remaining: 2, total: 3 };
 
-await client.chat.complete({ messages }, { retryBudget: budget });
-await client.chat.complete({ messages }, { retryBudget: budget });
+await client.chat.create({ messages }, { retryBudget: budget });
+await client.chat.create({ messages }, { retryBudget: budget });
 console.log(budget.remaining);
 ```
 
 ### `RequestOptions`
 
-Options accepted as the second argument to every namespace method (`chat.complete`, `chat.completeStream`, `embeddings.create`, `audio.transcriptions.create`). Each method also accepts a bare `AbortSignal` for back-compat.
+Options accepted as the second argument to every namespace method (`chat.create`, `chat.createStream`, `embeddings.create`, `audio.transcriptions.create`). Each method also accepts a bare `AbortSignal` for back-compat.
 
 ```ts
 export interface RequestOptions {
@@ -1283,18 +1283,18 @@ See also: `OpenRouterError`, [agent.md `Retry behavior`](./agent.md#retry-behavi
 
 The following symbols live in `src/openrouter/` but are **not** re-exported from the package root (`@sftinc/openrouter-agent`). They are part of the folder's surface for internal use and may change without a major version bump.
 
-| Symbol                               | Where                                           | Status                                                                               | Notes                                                                                                                                                                                                                                                                                                                                        |
-| ------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `getOpenRouterClient`                | `src/openrouter/default.ts`                     | Folder-exported, **not** package-exported                                            | Internal accessor `Agent` calls when a run starts without its own client, to read the project-singleton client (returns `undefined` if none registered). External consumers should not rely on it.                                                                                                                                           |
-| `parseSseStream`                     | `src/openrouter/sse.ts`                         | Folder-exported, **not** package-exported                                            | Low-level SSE parser used by `client.chat.completeStream`. Yields the JSON-parsed payload of each non-empty `data:` frame; terminates on the `[DONE]` sentinel. Exported from the folder so callers that want to consume an OpenRouter SSE stream directly can do so without going through the client.                                       |
-| `assembleCompletionsResponse`        | `src/openrouter/assembleCompletionsResponse.ts` | Folder-exported, **not** package-exported                                            | `assembleCompletionsResponse(chunks: CompletionChunk[]): CompletionsResponse`. Pure: folds one stream's chunks into a `CompletionsResponse`, the way `client.chat.complete` does (see its Returns for what is assembled).                                                                                                                    |
-| `completionsResponseError`           | `src/openrouter/completionsResponseError.ts`    | Folder-exported, **not** package-exported                                            | `completionsResponseError(res: CompletionsResponse): OpenRouterError \| undefined`. Pure: builds the `OpenRouterError` for a response that ended on a provider error (a bare `finish_reason: "error"` gets code 502), with the partial response on `err.body`; `undefined` otherwise. `client.chat.complete` and the agent loop both use it. |
-| `withRetry`                          | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `withRetry<T>(fn: (attempt: number) => Promise<T>, options: WithRetryOptions): Promise<T>`. Runs `fn` under a shared retry budget and `RetryConfig` with exponential-jittered backoff. The agent loop uses it to retry a stream until its first content delta.                                                                               |
-| `createRetryBudget`                  | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `createRetryBudget(cfg: Required<RetryConfig>): RetryBudget`. Builds the per-turn budget (`remaining: maxAttempts - 1`, `total: maxAttempts`) that the transport and the loop draw from. The `RetryBudget` type it returns is a root export.                                                                                                 |
-| `resolveRetryConfig`                 | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `resolveRetryConfig(cfg: RetryConfig \| undefined): Required<RetryConfig>`. Pure: fills every unset field from the defaults and returns a fresh object.                                                                                                                                                                                      |
-| `toRequestOptions`                   | `src/openrouter/transport.ts`                   | Exported from `transport.ts` only, **not** from the folder index or the package root | `toRequestOptions(signalOrOptions?: AbortSignal \| RequestOptions): RequestOptions`. Normalises the second argument of `chat.completeStream`, `embeddings.create` and `audio.transcriptions.create`: a bare `AbortSignal` gives `{ signal }`, an options object is returned as given (same reference), `undefined` gives `{}`.               |
-| `BASE_URL`                           | `src/openrouter/transport.ts`                   | **Not exported**                                                                     | The API root, `"https://openrouter.ai/api"`. `Transport.fetchWithRetry` prefixes every request path with it; each namespace passes a versioned (`/v1/…`) or alpha (`/alpha/…`) path.                                                                                                                                                         |
-| `projectClient`                      | `src/openrouter/default.ts`                     | **Not exported**                                                                     | Module-scope singleton holder. Mutated by `setOpenRouterClient`, read by `getOpenRouterClient`.                                                                                                                                                                                                                                              |
-| `findFrameSeparator` / `extractData` | `src/openrouter/sse.ts`                         | **Not exported**                                                                     | Helpers used by `parseSseStream`.                                                                                                                                                                                                                                                                                                            |
+| Symbol                               | Where                                           | Status                                                                               | Notes                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `getOpenRouterClient`                | `src/openrouter/default.ts`                     | Folder-exported, **not** package-exported                                            | Internal accessor `Agent` calls when a run starts without its own client, to read the project-singleton client (returns `undefined` if none registered). External consumers should not rely on it.                                                                                                                                         |
+| `parseSseStream`                     | `src/openrouter/sse.ts`                         | Folder-exported, **not** package-exported                                            | Low-level SSE parser used by `client.chat.createStream`. Yields the JSON-parsed payload of each non-empty `data:` frame; terminates on the `[DONE]` sentinel. Exported from the folder so callers that want to consume an OpenRouter SSE stream directly can do so without going through the client.                                       |
+| `assembleCompletionsResponse`        | `src/openrouter/assembleCompletionsResponse.ts` | Folder-exported, **not** package-exported                                            | `assembleCompletionsResponse(chunks: CompletionChunk[]): CompletionsResponse`. Pure: folds one stream's chunks into a `CompletionsResponse`, the way `client.chat.create` does (see its Returns for what is assembled).                                                                                                                    |
+| `completionsResponseError`           | `src/openrouter/completionsResponseError.ts`    | Folder-exported, **not** package-exported                                            | `completionsResponseError(res: CompletionsResponse): OpenRouterError \| undefined`. Pure: builds the `OpenRouterError` for a response that ended on a provider error (a bare `finish_reason: "error"` gets code 502), with the partial response on `err.body`; `undefined` otherwise. `client.chat.create` and the agent loop both use it. |
+| `withRetry`                          | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `withRetry<T>(fn: (attempt: number) => Promise<T>, options: WithRetryOptions): Promise<T>`. Runs `fn` under a shared retry budget and `RetryConfig` with exponential-jittered backoff. The agent loop uses it to retry a stream until its first content delta.                                                                             |
+| `createRetryBudget`                  | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `createRetryBudget(cfg: Required<RetryConfig>): RetryBudget`. Builds the per-turn budget (`remaining: maxAttempts - 1`, `total: maxAttempts`) that the transport and the loop draw from. The `RetryBudget` type it returns is a root export.                                                                                               |
+| `resolveRetryConfig`                 | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `resolveRetryConfig(cfg: RetryConfig \| undefined): Required<RetryConfig>`. Pure: fills every unset field from the defaults and returns a fresh object.                                                                                                                                                                                    |
+| `toRequestOptions`                   | `src/openrouter/transport.ts`                   | Exported from `transport.ts` only, **not** from the folder index or the package root | `toRequestOptions(signalOrOptions?: AbortSignal \| RequestOptions): RequestOptions`. Normalises the second argument of `chat.createStream`, `embeddings.create` and `audio.transcriptions.create`: a bare `AbortSignal` gives `{ signal }`, an options object is returned as given (same reference), `undefined` gives `{}`.               |
+| `BASE_URL`                           | `src/openrouter/transport.ts`                   | **Not exported**                                                                     | The API root, `"https://openrouter.ai/api"`. `Transport.fetchWithRetry` prefixes every request path with it; each namespace passes a versioned (`/v1/…`) or alpha (`/alpha/…`) path.                                                                                                                                                       |
+| `projectClient`                      | `src/openrouter/default.ts`                     | **Not exported**                                                                     | Module-scope singleton holder. Mutated by `setOpenRouterClient`, read by `getOpenRouterClient`.                                                                                                                                                                                                                                            |
+| `findFrameSeparator` / `extractData` | `src/openrouter/sse.ts`                         | **Not exported**                                                                     | Helpers used by `parseSseStream`.                                                                                                                                                                                                                                                                                                          |
 
 > **Note on type re-exports:** the wire-shape types `CompletionChunk`, `StreamingChoice`, `ToolCallDelta`, `NonStreamingChoice`, `ErrorResponse`, `FunctionTool` and `RetryBudget` are root exports. The three `Annotation` variants (`UrlCitationAnnotation`, `FileAnnotation`, `WebSearchCitationAnnotation`) stay folder-internal: the package's `exports` map blocks deep imports, so narrow `Annotation` on `type` instead.

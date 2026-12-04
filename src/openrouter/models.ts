@@ -6,7 +6,7 @@
  */
 
 /**
- * The model `chat.complete` and `chat.completeStream` send when neither the
+ * The model `chat.create` and `chat.createStream` send when neither the
  * request nor the client's chat defaults name one.
  *
  * This is the default now. It may change in a minor release, so pin a model

@@ -46,7 +46,7 @@ Run a single test by name: `npm test -- -t "tool handler throws"`
 - **One entry point.** `src/index.ts` is the whole public API (`exports` in `package.json` exposes nothing else). A folder's `index.ts` may export more than the root does; those extras are internal to the repo.
 - **ESM with `NodeNext`.** Relative imports carry a `.js` extension.
 - **Dependency direction:** `types` ← `openrouter`, `session`, `tool` ← `agent` ← `helpers`. `tool` imports only types from `agent`; `helpers` imports types plus `defaultDisplay` from `agent`. `lib` imports only `types`; `openrouter` and `agent` import `lib`; and `src/` has no runtime import cycle.
-- **Main flow:** `Agent.run()` takes a per-session lock and returns an `AgentRun`. The loop loads history from the `SessionStore`, streams a completion through `OpenRouterClient.chat.completeStream`, validates and runs any tool calls, and repeats until a stop reason. It writes the session back only after a clean stop.
+- **Main flow:** `Agent.run()` takes a per-session lock and returns an `AgentRun`. The loop loads history from the `SessionStore`, streams a completion through `OpenRouterClient.chat.createStream`, validates and runs any tool calls, and repeats until a stop reason. It writes the session back only after a clean stop.
 - **Retry spans two folders.** `src/openrouter` retries the connection; `src/agent/loop.ts` retries the stream until the first content delta. They share one budget per turn.
 - **Subagents:** `Agent extends Tool`, so an agent goes in another agent's `tools`. Its events carry `parentRunId`.
 - **Environment:** `OPENROUTER_API_KEY` (required unless `apiKey` is passed) and `OPENROUTER_DEBUG` (logs responses, error responses and tool results; never vectors or audio).

@@ -1,6 +1,6 @@
 /**
  * @file Turns the provider error in an assembled response into a thrown
- * {@link OpenRouterError}. Used by `ChatNamespace.complete` and, through the
+ * {@link OpenRouterError}. Used by `ChatNamespace.create` and, through the
  * folder index, by the agent loop, so every drained stream reports errors the same way.
  */
 

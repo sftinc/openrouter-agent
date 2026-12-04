@@ -4,7 +4,7 @@
  * {@link CacheConfig}. Pure functions only — no side effects, no IO.
  *
  * The run loop calls {@link applyCacheControl} once per LLM request,
- * immediately before {@link RunLoopConfig.openrouter.completeStream}.
+ * immediately before {@link RunLoopConfig.openrouter.createStream}.
  * Public `Message` and `OpenRouterTool` types stay narrow; this module's
  * output is a widened wire-only shape produced by a local cast at the
  * transform boundary.

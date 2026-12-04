@@ -8,7 +8,7 @@ import {
 } from "../../src/openrouter/index.js";
 import { sseOfChunks } from "../fixtures/completions.js";
 
-describe("ChatNamespace.complete (drainer)", () => {
+describe("ChatNamespace.create (drainer)", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn());
   });
@@ -39,7 +39,7 @@ describe("ChatNamespace.complete (drainer)", () => {
       model: "a/b",
       temperature: 0.2,
     });
-    await chat.complete({ messages: [{ role: "user", content: "hi" }], model: undefined });
+    await chat.create({ messages: [{ role: "user", content: "hi" }], model: undefined });
     const body = JSON.parse((globalThis.fetch as any).mock.calls[0][1].body);
     expect(body).toMatchObject({ model: "a/b", temperature: 0.2 });
   });
@@ -71,7 +71,7 @@ describe("ChatNamespace.complete (drainer)", () => {
       stop_server_tools_when: { example: true },
       cache_control: { type: "ephemeral" },
     };
-    await new ChatNamespace(new Transport({ apiKey: "sk-test" })).complete({
+    await new ChatNamespace(new Transport({ apiKey: "sk-test" })).create({
       messages: [{ role: "user", content: "hi" }],
       ...extra,
     } as any);
@@ -88,7 +88,7 @@ describe("ChatNamespace.complete (drainer)", () => {
     );
     const chat = new ChatNamespace(new Transport({ apiKey: "sk-test" }));
     await expect(
-      chat.complete(
+      chat.create(
         { messages: [{ role: "user", content: "hi" }] },
         { retryConfig: { idleTimeoutMs: 20 } },
       ),
@@ -133,7 +133,7 @@ describe("ChatNamespace.complete (drainer)", () => {
 
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport);
-    const res = await chat.complete({ messages: [{ role: "user", content: "hi" }] });
+    const res = await chat.create({ messages: [{ role: "user", content: "hi" }] });
 
     expect(res.choices[0]!.message.content).toBe("Hello");
     expect(res.choices[0]!.finish_reason).toBe("stop");
@@ -194,7 +194,7 @@ describe("ChatNamespace.complete (drainer)", () => {
 
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport);
-    const res = await chat.complete({ messages: [{ role: "user", content: "hi" }] });
+    const res = await chat.create({ messages: [{ role: "user", content: "hi" }] });
     const tc = res.choices[0]!.message.tool_calls!;
     expect(tc).toHaveLength(1);
     expect(tc[0]!.id).toBe("tc1");
@@ -224,7 +224,7 @@ describe("ChatNamespace.complete (drainer)", () => {
 
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport);
-    await chat.complete({ messages: [{ role: "user", content: "hi" }] });
+    await chat.create({ messages: [{ role: "user", content: "hi" }] });
 
     const [, init] = (globalThis.fetch as any).mock.calls[0];
     const body = JSON.parse(init.body);
@@ -255,7 +255,7 @@ describe("ChatNamespace.complete (drainer)", () => {
       model: "anthropic/claude-haiku-4.5",
       temperature: 0.2,
     });
-    await chat.complete({ messages: [{ role: "user", content: "hi" }] });
+    await chat.create({ messages: [{ role: "user", content: "hi" }] });
 
     const [, init] = (globalThis.fetch as any).mock.calls[0];
     const body = JSON.parse(init.body);
@@ -287,7 +287,7 @@ describe("ChatNamespace.complete (drainer)", () => {
       model: "anthropic/claude-haiku-4.5",
       temperature: 0.2,
     });
-    await chat.complete({
+    await chat.create({
       messages: [{ role: "user", content: "hi" }],
       model: "openai/gpt-4o",
       temperature: 0.9,
@@ -368,7 +368,7 @@ describe("ChatNamespace.complete (drainer)", () => {
 
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport);
-    const res = await chat.complete({ messages: [{ role: "user", content: "hi" }] });
+    const res = await chat.create({ messages: [{ role: "user", content: "hi" }] });
 
     const message = res.choices[0]!.message;
     expect(message.content).toBeNull();
@@ -429,9 +429,7 @@ describe("ChatNamespace.complete (drainer)", () => {
 
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport);
-    const err = await chat
-      .complete({ messages: [{ role: "user", content: "hi" }] })
-      .catch((e) => e);
+    const err = await chat.create({ messages: [{ role: "user", content: "hi" }] }).catch((e) => e);
 
     expect(err).toBeInstanceOf(OpenRouterError);
     expect(err).toMatchObject({
@@ -445,7 +443,7 @@ describe("ChatNamespace.complete (drainer)", () => {
     expect(err.body.choices[0].error.code).toBe(502);
   });
 
-  test("complete forces stream:true on the wire", async () => {
+  test("create forces stream:true on the wire", async () => {
     const chunks: CompletionChunk[] = [
       {
         id: "g1",
@@ -466,7 +464,7 @@ describe("ChatNamespace.complete (drainer)", () => {
 
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport);
-    await chat.complete({ messages: [{ role: "user", content: "hi" }] });
+    await chat.create({ messages: [{ role: "user", content: "hi" }] });
 
     const [, init] = (globalThis.fetch as any).mock.calls[0];
     const body = JSON.parse(init.body);
@@ -495,7 +493,7 @@ describe("ChatNamespace.complete (drainer)", () => {
       { type: "text", text: "summarize" },
       { type: "file", file: { filename: "a.pdf", file_data: "data:application/pdf;base64,QUJD" } },
     ];
-    await new ChatNamespace(new Transport({ apiKey: "sk-test" })).complete({
+    await new ChatNamespace(new Transport({ apiKey: "sk-test" })).create({
       messages: [{ role: "user", content: content as any }],
     });
     const body = JSON.parse((globalThis.fetch as any).mock.calls[0][1].body);
@@ -503,7 +501,7 @@ describe("ChatNamespace.complete (drainer)", () => {
   });
 });
 
-describe.each([true, false])("complete() with a mid-stream error ([DONE] sent: %s)", (done) => {
+describe.each([true, false])("create() with a mid-stream error ([DONE] sent: %s)", (done) => {
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn());
   });
@@ -514,7 +512,7 @@ describe.each([true, false])("complete() with a mid-stream error ([DONE] sent: %
 
   const run = async (chunks: CompletionChunk[]) => {
     (globalThis.fetch as any).mockResolvedValueOnce(sseOfChunks(chunks, { done }));
-    return new ChatNamespace(new Transport({ apiKey: "sk-test" })).complete({
+    return new ChatNamespace(new Transport({ apiKey: "sk-test" })).create({
       messages: [{ role: "user", content: "hi" }],
     });
   };
@@ -563,7 +561,7 @@ describe.each([true, false])("complete() with a mid-stream error ([DONE] sent: %
   });
 });
 
-describe("ChatNamespace.completeStream", () => {
+describe("ChatNamespace.createStream", () => {
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn());
   });
@@ -608,7 +606,7 @@ describe("ChatNamespace.completeStream", () => {
     const transport = new Transport({ apiKey: "sk-test" });
     const chat = new ChatNamespace(transport);
     const out: string[] = [];
-    for await (const c of chat.completeStream({ messages: [{ role: "user", content: "hi" }] })) {
+    for await (const c of chat.createStream({ messages: [{ role: "user", content: "hi" }] })) {
       const sc = (c.choices as any[])[0];
       if (typeof sc?.delta?.content === "string") out.push(sc.delta.content);
     }
@@ -645,7 +643,7 @@ describe("ChatNamespace session_id", () => {
 
   test("sends opts.sessionId as session_id", async () => {
     (globalThis.fetch as any).mockResolvedValueOnce(ok());
-    await new ChatNamespace(new Transport({ apiKey: "sk-test" })).complete(
+    await new ChatNamespace(new Transport({ apiKey: "sk-test" })).create(
       { messages: [] },
       { sessionId: "abc" },
     );
@@ -655,8 +653,8 @@ describe("ChatNamespace session_id", () => {
   test("a chat default beats opts.sessionId, and the request beats both", async () => {
     (globalThis.fetch as any).mockResolvedValueOnce(ok()).mockResolvedValueOnce(ok());
     const chat = new ChatNamespace(new Transport({ apiKey: "sk-test" }), { session_id: "x" });
-    await chat.complete({ messages: [] }, { sessionId: "abc" });
-    await chat.complete({ messages: [], session_id: "y" }, { sessionId: "abc" });
+    await chat.create({ messages: [] }, { sessionId: "abc" });
+    await chat.create({ messages: [], session_id: "y" }, { sessionId: "abc" });
     const ids = (globalThis.fetch as any).mock.calls.map(
       (c: any) => JSON.parse(c[1].body).session_id,
     );

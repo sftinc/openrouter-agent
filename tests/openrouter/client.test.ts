@@ -20,11 +20,19 @@ describe("OpenRouterClient", () => {
     fetchSpy.mockRestore();
   });
 
+  test("chat exposes create and createStream and no complete or completeStream", () => {
+    const chat = new OpenRouterClient({ apiKey: "sk-test" }).chat;
+    expect(typeof chat.create).toBe("function");
+    expect(typeof chat.createStream).toBe("function");
+    expect("complete" in chat).toBe(false);
+    expect("completeStream" in chat).toBe(false);
+  });
+
   test("POSTs to /chat/completions with Bearer auth and JSON body", async () => {
     fetchSpy.mockResolvedValue(mockOkSse("hello", "gen-abc"));
 
     const client = new OpenRouterClient({ apiKey: "sk-test" });
-    const response = await client.chat.complete({
+    const response = await client.chat.create({
       model: "anthropic/claude-haiku-4.5",
       messages: [{ role: "user", content: "hi" }],
     });
@@ -50,7 +58,7 @@ describe("OpenRouterClient", () => {
       referer: "https://example.com",
       title: "My App",
     });
-    await client.chat.complete({
+    await client.chat.create({
       model: "anthropic/claude-haiku-4.5",
       messages: [{ role: "user", content: "hi" }],
     });
@@ -61,7 +69,7 @@ describe("OpenRouterClient", () => {
     expect(headers["X-OpenRouter-Title"]).toBe("My App");
   });
 
-  test("completeStream includes the same auth + attribution headers as complete", async () => {
+  test("createStream includes the same auth + attribution headers as create", async () => {
     const body = `data: [DONE]\n\n`;
     fetchSpy.mockResolvedValue(sseOfLines(body));
 
@@ -71,7 +79,7 @@ describe("OpenRouterClient", () => {
       title: "My App",
     });
     await collectChunks(
-      client.chat.completeStream({
+      client.chat.createStream({
         model: "m",
         messages: [{ role: "user", content: "hi" }],
       }),
@@ -95,7 +103,7 @@ describe("OpenRouterClient", () => {
 
     const client = new OpenRouterClient({ apiKey: "sk-bad" });
     await expect(
-      client.chat.complete({
+      client.chat.create({
         model: "anthropic/claude-haiku-4.5",
         messages: [{ role: "user", content: "hi" }],
       }),
@@ -110,7 +118,7 @@ describe("OpenRouterClient", () => {
     process.env.OPENROUTER_API_KEY = "sk-from-env";
     try {
       const client = new OpenRouterClient({});
-      await client.chat.complete({
+      await client.chat.create({
         model: "anthropic/claude-haiku-4.5",
         messages: [{ role: "user", content: "hi" }],
       });
@@ -133,7 +141,7 @@ describe("OpenRouterClient", () => {
     }
   });
 
-  test("completeStream POSTs with stream:true and yields parsed chunks", async () => {
+  test("createStream POSTs with stream:true and yields parsed chunks", async () => {
     const body =
       `data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"finish_reason":null,"native_finish_reason":null,"delta":{"content":"Hello"}}]}\n\n` +
       `data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"finish_reason":"stop","native_finish_reason":"stop","delta":{"content":" world"}}]}\n\n` +
@@ -143,7 +151,7 @@ describe("OpenRouterClient", () => {
 
     const client = new OpenRouterClient({ apiKey: "sk-test" });
     const chunks = await collectChunks(
-      client.chat.completeStream({
+      client.chat.createStream({
         model: "m",
         messages: [{ role: "user", content: "hi" }],
       }),
@@ -158,7 +166,7 @@ describe("OpenRouterClient", () => {
     expect(sent.stream).toBe(true);
   });
 
-  test("completeStream throws OpenRouterError on non-2xx", async () => {
+  test("createStream throws OpenRouterError on non-2xx", async () => {
     fetchSpy.mockResolvedValue(
       new Response(JSON.stringify({ error: { message: "rate limited" } }), {
         status: 429,
@@ -170,7 +178,7 @@ describe("OpenRouterClient", () => {
     });
     await expect(
       collectChunks(
-        client.chat.completeStream({
+        client.chat.createStream({
           model: "m",
           messages: [{ role: "user", content: "hi" }],
         }),
@@ -178,7 +186,7 @@ describe("OpenRouterClient", () => {
     ).rejects.toSatisfy((e: unknown) => e instanceof OpenRouterError && e.code === 429);
   });
 
-  test("completeStream propagates abort via AbortSignal", async () => {
+  test("createStream propagates abort via AbortSignal", async () => {
     fetchSpy.mockImplementation(async (_url: string | URL | Request, init?: RequestInit) => {
       const signal = init?.signal;
       const body = new ReadableStream<Uint8Array>({
@@ -197,7 +205,7 @@ describe("OpenRouterClient", () => {
     });
     const ac = new AbortController();
     const it = new OpenRouterClient({ apiKey: "sk-test" }).chat
-      .completeStream({ model: "m", messages: [{ role: "user", content: "hi" }] }, ac.signal)
+      .createStream({ model: "m", messages: [{ role: "user", content: "hi" }] }, ac.signal)
       [Symbol.asyncIterator]();
     expect((await it.next()).done).toBe(false);
     ac.abort();
@@ -217,7 +225,7 @@ describe("OpenRouterClient", () => {
   });
 });
 
-describe("OpenRouterClient.completeStream — connection-level retry", () => {
+describe("client.chat.createStream — connection-level retry", () => {
   let originalFetch: typeof fetch;
   beforeEach(() => {
     originalFetch = global.fetch;
@@ -242,7 +250,7 @@ describe("OpenRouterClient.completeStream — connection-level retry", () => {
     const config = resolveRetryConfig({ initialDelayMs: 0, maxDelayMs: 0 });
     const budget = createRetryBudget(config);
     const chunks: unknown[] = [];
-    for await (const c of client.chat.completeStream(
+    for await (const c of client.chat.createStream(
       { messages: [{ role: "user", content: "hi" }] },
       { retryBudget: budget, retryConfig: config },
     )) {
@@ -260,7 +268,7 @@ describe("OpenRouterClient.completeStream — connection-level retry", () => {
     const client = new OpenRouterClient({ apiKey: "test" });
     const config = resolveRetryConfig({ initialDelayMs: 0, maxDelayMs: 0 });
     const budget = createRetryBudget(config);
-    const iter = client.chat.completeStream(
+    const iter = client.chat.createStream(
       { messages: [{ role: "user", content: "hi" }] },
       { retryBudget: budget, retryConfig: config },
     );
@@ -280,7 +288,7 @@ describe("OpenRouterClient.completeStream — connection-level retry", () => {
     const client = new OpenRouterClient({ apiKey: "test" });
     const config = resolveRetryConfig({ maxAttempts: 1 });
     const budget = createRetryBudget(config);
-    const iter = client.chat.completeStream(
+    const iter = client.chat.createStream(
       { messages: [{ role: "user", content: "hi" }] },
       { retryBudget: budget, retryConfig: config },
     );
@@ -300,7 +308,7 @@ describe("OpenRouterClient.completeStream — connection-level retry", () => {
 
     const client = new OpenRouterClient({ apiKey: "test" });
     const chunks: unknown[] = [];
-    for await (const c of client.chat.completeStream({
+    for await (const c of client.chat.createStream({
       messages: [{ role: "user", content: "hi" }],
     })) {
       chunks.push(c);
@@ -319,7 +327,7 @@ describe("OpenRouterClient.completeStream — connection-level retry", () => {
     const client = new OpenRouterClient({ apiKey: "test" });
     const config = resolveRetryConfig({ maxAttempts: 1 });
     const budget = createRetryBudget(config);
-    const iter = client.chat.completeStream(
+    const iter = client.chat.createStream(
       { messages: [{ role: "user", content: "hi" }] },
       { retryBudget: budget, retryConfig: config },
     );
@@ -329,7 +337,7 @@ describe("OpenRouterClient.completeStream — connection-level retry", () => {
   });
 });
 
-describe("OpenRouterClient.complete — connection-level retry", () => {
+describe("client.chat.create — connection-level retry", () => {
   let originalFetch: typeof fetch;
   beforeEach(() => {
     originalFetch = global.fetch;
@@ -354,7 +362,7 @@ describe("OpenRouterClient.complete — connection-level retry", () => {
       apiKey: "sk-test",
       retry: { maxAttempts: 3, initialDelayMs: 1, maxDelayMs: 5 },
     });
-    const res = await client.chat.complete({
+    const res = await client.chat.create({
       model: "m",
       messages: [{ role: "user", content: "hi" }],
     });
@@ -376,7 +384,7 @@ describe("OpenRouterClient.complete — connection-level retry", () => {
       retry: { maxAttempts: 2, initialDelayMs: 1, maxDelayMs: 5 },
     });
     await expect(
-      client.chat.complete({ model: "m", messages: [{ role: "user", content: "hi" }] }),
+      client.chat.create({ model: "m", messages: [{ role: "user", content: "hi" }] }),
     ).rejects.toSatisfy((e: unknown) => e instanceof OpenRouterError && e.code === 503);
     expect(calls).toBe(2);
   });
@@ -385,7 +393,7 @@ describe("OpenRouterClient.complete — connection-level retry", () => {
     global.fetch = vi.fn(async () => mockOkSse("hello", "gen-abc")) as unknown as typeof fetch;
     const client = new OpenRouterClient({ apiKey: "sk-test" });
     const ac = new AbortController();
-    const res = await client.chat.complete(
+    const res = await client.chat.create(
       { model: "m", messages: [{ role: "user", content: "hi" }] },
       ac.signal,
     );
@@ -406,7 +414,7 @@ describe("OpenRouterClient.complete — connection-level retry", () => {
       apiKey: "sk-test",
       retry: { maxAttempts: 2, initialDelayMs: 1, maxDelayMs: 5 },
     });
-    const res = await client.chat.complete(
+    const res = await client.chat.create(
       { model: "m", messages: [{ role: "user", content: "hi" }] },
       { retryConfig: { maxAttempts: 5, initialDelayMs: 1, maxDelayMs: 5 } },
     );

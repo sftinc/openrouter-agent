@@ -1,7 +1,7 @@
 /**
  * @file Folds the chunks of one chat-completions SSE stream into the
  * non-streaming {@link CompletionsResponse} shape. Used by
- * `ChatNamespace.complete` and, through the folder index, by the agent loop,
+ * `ChatNamespace.create` and, through the folder index, by the agent loop,
  * so every drained stream is folded the same way.
  */
 
@@ -81,7 +81,7 @@ function mergeReasoningDetail(list: ReasoningDetail[], d: ReasoningDetail): void
  *
  * const client = new OpenRouterClient({ apiKey: process.env.OPENROUTER_API_KEY });
  * const chunks: CompletionChunk[] = [];
- * for await (const chunk of client.chat.completeStream({ messages: [{ role: "user", content: "hi" }] })) {
+ * for await (const chunk of client.chat.createStream({ messages: [{ role: "user", content: "hi" }] })) {
  *   chunks.push(chunk);
  * }
  * const res = assembleCompletionsResponse(chunks);
@@ -95,7 +95,7 @@ function mergeReasoningDetail(list: ReasoningDetail[], d: ReasoningDetail): void
  *   `system_fingerprint` and `error` appear only when a chunk carried them.
  *   Neither `error` nor `choices[i].error` throws; see {@link completionsResponseError}.
  * @throws Never. Chunks it does not understand are skipped; a provider error is returned on the response, not thrown.
- * @see `ChatNamespace.complete`, which drains a stream and calls this, and {@link completionsResponseError}, which turns the result's error into an `OpenRouterError`.
+ * @see `ChatNamespace.create`, which drains a stream and calls this, and {@link completionsResponseError}, which turns the result's error into an `OpenRouterError`.
  */
 export function assembleCompletionsResponse(chunks: CompletionChunk[]): CompletionsResponse {
   type ToolAcc = { id?: string; type?: "function"; name?: string; arguments: string };

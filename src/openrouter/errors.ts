@@ -17,7 +17,7 @@
  * import { StreamTruncatedError } from "./openrouter";
  *
  * try {
- *   for await (const chunk of client.chat.completeStream({ messages })) { ... }
+ *   for await (const chunk of client.chat.createStream({ messages })) { ... }
  * } catch (err) {
  *   if (err instanceof StreamTruncatedError) {
  *     console.warn(`upstream truncated after ${err.partialContentLength} chars`);
@@ -56,7 +56,7 @@ export class StreamTruncatedError extends Error {
  * import { IdleTimeoutError } from "./openrouter";
  *
  * try {
- *   for await (const chunk of client.chat.completeStream({ messages })) { ... }
+ *   for await (const chunk of client.chat.createStream({ messages })) { ... }
  * } catch (err) {
  *   if (err instanceof IdleTimeoutError) {
  *     console.warn(`upstream wedged: no chunk in ${err.idleMs}ms`);
@@ -84,7 +84,7 @@ export class IdleTimeoutError extends Error {
 /**
  * Error thrown by {@link OpenRouterClient} when OpenRouter returns a non-2xx
  * response, when an embeddings or transcription response is a 200 with an
- * error body, or when `chat.complete` sees a provider error mid-stream. The
+ * error body, or when `chat.create` sees a provider error mid-stream. The
  * status (or the provider's code) is on {@link OpenRouterError.code}; the
  * parsed body (if any) is on {@link OpenRouterError.body}; provider-specific
  * extras (moderation reasons, the upstream provider's code, …) on
@@ -114,7 +114,7 @@ export class IdleTimeoutError extends Error {
  * const client = new OpenRouterClient();
  * const messages = [{ role: "user" as const, content: "hi" }];
  * try {
- *   await client.chat.complete({ messages });
+ *   await client.chat.create({ messages });
  * } catch (err) {
  *   if (err instanceof OpenRouterError && err.code === 429) {
  *     console.warn("rate limited; retry after", err.retryAfterMs, "ms");

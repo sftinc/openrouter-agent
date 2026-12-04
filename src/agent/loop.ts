@@ -109,7 +109,7 @@ export interface RunLoopConfig {
   sessionStore?: SessionStore;
   /**
    * The OpenRouter streaming surface. Structurally typed — tests and other
-   * environments can supply a mock implementing only `completeStream`.
+   * environments can supply a mock implementing only `createStream`.
    */
   openrouter: {
     /**
@@ -117,7 +117,7 @@ export interface RunLoopConfig {
      * shape (see {@link CompletionChunk}). The optional `signal` aborts the
      * underlying HTTP request when the run is cancelled.
      */
-    completeStream: (
+    createStream: (
       request: { messages: Message[]; tools?: OpenRouterTool[] } & LLMConfig,
       signalOrOptions?: AbortSignal | RequestOptions,
     ) => AsyncIterable<CompletionChunk>;
@@ -813,7 +813,7 @@ export async function runLoop(
       const chunks: CompletionChunk[] = [];
       let res: CompletionsResponse;
       try {
-        for await (const chunk of config.openrouter.completeStream(
+        for await (const chunk of config.openrouter.createStream(
           {
             ...overrides,
             ...withoutUndefined(opts?.client),
@@ -961,7 +961,7 @@ export async function runLoop(
           }
 
           const cached = applyCacheControl(wireMessages(), openrouterTools, config.cache);
-          for await (const chunk of config.openrouter.completeStream(
+          for await (const chunk of config.openrouter.createStream(
             { ...overrides, messages: cached.messages, tools: cached.tools },
             { signal, retryBudget: budget, retryConfig: callerRetry, sessionId: sessionKey },
           )) {

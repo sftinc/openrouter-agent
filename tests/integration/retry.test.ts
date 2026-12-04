@@ -25,8 +25,8 @@ function chunk(
   } as CompletionChunk;
 }
 
-// Wrap a `completeStream` mock as a stub client to pass as `openrouter`.
-function stubClient(client: { completeStream: unknown }): OpenRouterClient {
+// Wrap a `createStream` mock as a stub client to pass as `openrouter`.
+function stubClient(client: { createStream: unknown }): OpenRouterClient {
   return {
     chat: client,
     embeddings: { create: () => Promise.resolve({}) },
@@ -51,7 +51,7 @@ describe("integration — retry through Agent.run", () => {
   test("transient failure before any delta, succeeds on retry", async () => {
     let calls = 0;
     const client = {
-      completeStream: () => {
+      createStream: () => {
         calls++;
         if (calls < 3) {
           return (async function* () {
@@ -87,7 +87,7 @@ describe("integration — retry through Agent.run", () => {
 
   test("failure after a content delta surfaces as error and does NOT write to session", async () => {
     const client = {
-      completeStream: () =>
+      createStream: () =>
         (async function* () {
           yield chunk({ delta: { content: "partial" } });
           throw new Error("ECONNRESET");
@@ -118,7 +118,7 @@ describe("integration — retry through Agent.run", () => {
     vi.spyOn(Math, "random").mockReturnValue(0.5);
     let calls = 0;
     const client = {
-      completeStream: () => {
+      createStream: () => {
         calls++;
         return (async function* () {
           throw new Error("ECONNRESET");
@@ -145,7 +145,7 @@ describe("integration — retry through Agent.run", () => {
   test("maxAttempts: 1 disables retries", async () => {
     let calls = 0;
     const client = {
-      completeStream: () => {
+      createStream: () => {
         calls++;
         return (async function* () {
           throw new Error("ECONNRESET");

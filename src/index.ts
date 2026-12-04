@@ -151,7 +151,7 @@ export {
  * - {@link CompletionsRequest} — the request body posted to
  *   `/chat/completions`: `LLMConfig` + `messages` + optional `tools`.
  * - {@link CompletionsResponse} — the parsed response body returned from
- *   `client.chat.complete()`.
+ *   `client.chat.create()`.
  */
 export type {
   CacheControl,

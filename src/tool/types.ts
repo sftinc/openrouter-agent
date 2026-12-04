@@ -250,7 +250,7 @@ export interface ToolDeps {
    *   description: "Call the run's client directly, without usage logging.",
    *   inputSchema: z.object({ prompt: z.string() }),
    *   execute: async ({ prompt }, deps) => {
-   *     const res = await deps.openrouter!.chat.complete({
+   *     const res = await deps.openrouter!.chat.create({
    *       messages: [{ role: "user", content: prompt }],
    *     });
    *     return res.choices[0]?.message.content ?? "";

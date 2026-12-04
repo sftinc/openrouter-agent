@@ -2,9 +2,9 @@
  * @file Chat completions namespace. Wraps OpenRouter's
  * `/chat/completions` endpoint and exposes two methods:
  *
- * - {@link ChatNamespace.completeStream} — POSTs `stream: true` and yields
+ * - {@link ChatNamespace.createStream} — POSTs `stream: true` and yields
  *   parsed SSE chunks. The only method that hits the network.
- * - {@link ChatNamespace.complete} — drains `completeStream` and folds the
+ * - {@link ChatNamespace.create} — drains `createStream` and folds the
  *   chunks into one {@link CompletionsResponse} with
  *   {@link assembleCompletionsResponse}. There is no separate non-streaming
  *   HTTP path; both methods drive the same SSE flow upstream.
@@ -45,10 +45,10 @@ import type {
  *   apiKey: process.env.OPENROUTER_API_KEY,
  *   chat: { temperature: 0.2 },
  * });
- * const res = await client.chat.complete({
+ * const res = await client.chat.create({
  *   messages: [{ role: "user", content: "hi" }],
  * });
- * for await (const chunk of client.chat.completeStream({
+ * for await (const chunk of client.chat.createStream({
  *   messages: [{ role: "user", content: "hi" }],
  * })) {
  *   process.stdout.write(chunk.choices[0]?.delta?.content ?? "");
@@ -96,7 +96,7 @@ export class ChatNamespace {
    * import { OpenRouterClient } from "@sftinc/openrouter-agent";
    *
    * const client = new OpenRouterClient({ apiKey: process.env.OPENROUTER_API_KEY });
-   * for await (const chunk of client.chat.completeStream({ messages: [{ role: "user", content: "hi" }] })) {
+   * for await (const chunk of client.chat.createStream({ messages: [{ role: "user", content: "hi" }] })) {
    *   process.stdout.write(chunk.choices[0]?.delta?.content ?? "");
    * }
    * ```
@@ -120,7 +120,7 @@ export class ChatNamespace {
    *   own `reason` rejects the request or the stream with that reason. An abort during
    *   a retry backoff wait rejects with a plain `AbortError` instead.
    */
-  async *completeStream(
+  async *createStream(
     request: CompletionsRequest,
     signalOrOptions?: AbortSignal | RequestOptions,
   ): AsyncGenerator<CompletionChunk, void, void> {
@@ -197,14 +197,14 @@ export class ChatNamespace {
   }
 
   /**
-   * Drain {@link ChatNamespace.completeStream} and return one
+   * Drain {@link ChatNamespace.createStream} and return one
    * {@link CompletionsResponse} folded by {@link assembleCompletionsResponse}.
    * The wire path is always streaming.
    *
    * Assembled: content, tool calls, reasoning, reasoning details, refusal,
    * annotations, usage, provider, system fingerprint, and the top-level and
    * per-choice errors. Not assembled: images, audio, logprobs, the `debug`
-   * echo and `openrouter_metadata`; use {@link ChatNamespace.completeStream}
+   * echo and `openrouter_metadata`; use {@link ChatNamespace.createStream}
    * to read those from the chunks.
    *
    * A provider error that ends the stream rejects the call with an
@@ -213,15 +213,15 @@ export class ChatNamespace {
    * with `finish_reason: "error"` and no error object gets code `502`.
    *
    * Side effect: with `OPENROUTER_DEBUG` set, the assembled response is logged
-   * once, by {@link ChatNamespace.completeStream}, also when a provider error
-   * then makes `complete` throw.
+   * once, by {@link ChatNamespace.createStream}, also when a provider error
+   * then makes `create` throw.
    *
    * @example
    * ```ts
    * import { OpenRouterClient } from "@sftinc/openrouter-agent";
    *
    * const client = new OpenRouterClient({ apiKey: process.env.OPENROUTER_API_KEY });
-   * const res = await client.chat.complete({ messages: [{ role: "user", content: "hi" }] });
+   * const res = await client.chat.create({ messages: [{ role: "user", content: "hi" }] });
    * console.log(res.choices[0]?.message.content);
    * ```
    *
@@ -246,12 +246,12 @@ export class ChatNamespace {
    * @see {@link assembleCompletionsResponse}
    * @see {@link completionsResponseError}
    */
-  async complete(
+  async create(
     request: CompletionsRequest,
     signalOrOptions?: AbortSignal | RequestOptions,
   ): Promise<CompletionsResponse> {
     const chunks: CompletionChunk[] = [];
-    for await (const chunk of this.completeStream(request, signalOrOptions)) {
+    for await (const chunk of this.createStream(request, signalOrOptions)) {
       chunks.push(chunk);
     }
     const assembled = assembleCompletionsResponse(chunks);

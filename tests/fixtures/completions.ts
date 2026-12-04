@@ -82,7 +82,7 @@ export function mockChunkStream(
 
 /**
  * Encode a `CompletionChunk[]` as an SSE `Response`, the wire shape
- * `OpenRouterClient.completeStream` parses.
+ * `client.chat.createStream` parses.
  *
  * @param chunks - the chunks to serialise, in order
  * @param opts.done - append `data: [DONE]` after the chunks; defaults to `true`
