@@ -1,6 +1,6 @@
 The HTTP layer for OpenRouter: auth and headers, connection-level retry, SSE parsing, wire types, and the project-wide default-client registry. It does not run the agent loop.
 
-Check request and response shapes against `docs/openrouter/` before changing wire types.
+Check request and response shapes against OpenRouter's OpenAPI spec (`https://openrouter.ai/openapi.json`) before changing wire types.
 
 ## Structure
 
@@ -12,7 +12,7 @@ Check request and response shapes against `docs/openrouter/` before changing wir
 - **Embeddings and transcriptions send the request as given and fill gaps from their defaults per field with `??`** (transcriptions: `model`, `language`, `temperature`, `provider`). Fallback models are `openai/text-embedding-3-small` and `openai/gpt-4o-mini-transcribe`.
 - **Registry (`default.ts`):** `setOpenRouterClient` overwrites one module-level client; `getOpenRouterClient` returns `undefined` when none is set. The fallback to a fresh client is built by `Agent` at its first run, not here.
 - **`Transport`** owns the base URL (`https://openrouter.ai/api/v1`), the headers (`Authorization`, `HTTP-Referer` from `referer`, `X-OpenRouter-Title` from `title`) and the only read of `OPENROUTER_API_KEY`. Its constructor throws when there is no key.
-- `OPENROUTER_DEBUG` turns on request and response logging in each namespace, and logs non-2xx error responses in `Transport.fetchWithRetry`. Without it, errors surface only through the thrown `OpenRouterError`. Embedding vectors are redacted and transcription audio is never logged.
+- `OPENROUTER_DEBUG` turns on response logging in each namespace (plus a transcription's request settings), and logs non-2xx error responses in `Transport.fetchWithRetry`. Without it, errors surface only through the thrown `OpenRouterError`. Embedding vectors are redacted and transcription audio is never logged.
 
 ## Retry
 

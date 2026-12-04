@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Node.js + TypeScript. An agent wrapper around OpenRouter, published as `@sftinc/openrouter-agent`. Local OpenRouter API reference (kept for working context, not shipped) lives in `docs/openrouter/` — treat it as the source of truth when writing integration code. The user-facing API reference lives in `docs/api/` — keep it in sync with the SDK surface when changing exports, signatures, or behavior, and do not link to `docs/openrouter/` from there.
+Node.js + TypeScript. An agent wrapper around OpenRouter, published as `@sftinc/openrouter-agent`. OpenRouter's OpenAPI spec (`https://openrouter.ai/openapi.json`) and its docs are the source of truth for wire shapes. For offline work, save it with `curl -sSo docs/openrouter/openapi.json https://openrouter.ai/openapi.json` (gitignored) and refresh it before relying on it. The user-facing API reference lives in `docs/api/` — keep it in sync with the SDK surface when changing exports, signatures, or behavior, and link only to tracked files and public URLs from there.
 
 | Directory | What it is |
 | --- | --- |
@@ -23,7 +23,7 @@ Two `src/` folders have no file of their own:
 - `src/types/` — conversation and result shapes (`Message`, `Usage`, `Result`, `Annotation`, `ReasoningDetail`). It imports nothing. The final text on a `Result` is `content`.
 - `src/lib/` — internal helpers used by the loop. Only `flattenUsageLog` is exported from the package root.
 
-Only `docs/api/` is tracked under `docs/`; the rest (`docs/openrouter/` included) is gitignored and local.
+Only `docs/api/` is tracked under `docs/`; the rest is gitignored and local.
 
 ## Commands
 
@@ -36,7 +36,7 @@ Only `docs/api/` is tracked under `docs/`; the rest (`docs/openrouter/` included
 - CI (`.github/workflows/ci.yml`) runs typecheck, test and build on Node 22, 24 and 26 for every branch push and pull request.
 
 Run a single test file: `npm test -- tests/agent/loop.test.ts`
-Run a single test by name: `npm test -- -t "handles tool errors"`
+Run a single test by name: `npm test -- -t "tool handler throws"`
 
 ## Architecture
 
@@ -46,11 +46,11 @@ Run a single test by name: `npm test -- -t "handles tool errors"`
 - **Main flow:** `Agent.run()` takes a per-session lock and returns an `AgentRun`. The loop loads history from the `SessionStore`, streams a completion through `OpenRouterClient.chat.completeStream`, validates and runs any tool calls, and repeats until a stop reason. It writes the session back only after a clean stop.
 - **Retry spans two folders.** `src/openrouter` retries the connection; `src/agent/loop.ts` retries the stream until the first content delta. They share one budget per turn.
 - **Subagents:** `Agent extends Tool`, so an agent goes in another agent's `tools`. Its events carry `parentRunId`.
-- **Environment:** `OPENROUTER_API_KEY` (required unless `apiKey` is passed) and `OPENROUTER_DEBUG` (logs requests and responses).
+- **Environment:** `OPENROUTER_API_KEY` (required unless `apiKey` is passed) and `OPENROUTER_DEBUG` (logs responses, error responses and tool results; never vectors or audio).
 
 ## Code organization
 
-- Organize code into subfolders by concern (e.g. `src/client/`, `src/agent/`, `src/tools/`).
+- Organize code into subfolders by concern (e.g. `src/openrouter/`, `src/agent/`, `src/tool/`).
 - One primary export per file; name the file after what it exports (`FooClient.ts` exports `FooClient`).
 - Each subfolder has an `index.ts` that re-exports its public surface. Consumers import from the folder, not from individual files — e.g. `import { FooClient } from "./client"`, not `from "./client/FooClient"`.
 - Before adding a new class or function, check whether an existing one in the relevant subfolder can be reused or extended. Lift shared logic into a library folder rather than duplicating.
