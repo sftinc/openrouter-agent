@@ -53,7 +53,7 @@
  *
  * setOpenRouterClient({
  *   model: "anthropic/claude-haiku-4.5",
- *   max_tokens: 2000,
+ *   max_completion_tokens: 2000,
  *   temperature: 0.3,
  *   title: "my-app",
  * });
@@ -126,6 +126,8 @@ export {
  *   (model, sampling knobs, `reasoning`, `response_format`, `tool_choice`,
  *   `plugins`, etc.). Used as the override shape at every layer
  *   (project client, agent, run, tool call).
+ * - {@link CacheControl} — the `{ type: "ephemeral", ttl? }` prompt-cache
+ *   marker used by `LLMConfig.cache_control` and `AgentConfig.cache`.
  * - {@link OpenRouterClientOptions} — `LLMConfig` plus transport fields
  *   (`apiKey`, `title`, `referer`) accepted by
  *   `new OpenRouterClient(options)` and {@link setOpenRouterClient}.
@@ -138,6 +140,7 @@ export {
  *   {@link OpenRouterClient.complete}.
  */
 export type {
+  CacheControl,
   LLMConfig,
   OpenRouterClientOptions,
   OpenRouterTool,
@@ -223,7 +226,7 @@ export { INNER_RESULT_KEY } from "./agent/index.js";
  * - {@link AgentRun} — the handle returned from `agent.run`; satisfies both
  *   `PromiseLike<Result>` and `AsyncIterable<AgentEvent>`.
  */
-export type { AgentConfig, AgentRunOptions, CacheConfig, CacheControl, CacheControlInput } from "./agent/index.js";
+export type { AgentConfig, AgentRunOptions, CacheConfig, CacheControlInput } from "./agent/index.js";
 /**
  * Session layer.
  *

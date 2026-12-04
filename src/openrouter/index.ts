@@ -6,6 +6,7 @@
  */
 
 export type {
+	CacheControl,
 	LLMConfig,
 	OpenRouterTool,
 	FunctionTool,

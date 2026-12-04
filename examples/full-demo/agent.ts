@@ -31,7 +31,7 @@ setOpenRouterClient({
 	referer: 'https://github.com/sftinc/openrouter-agent',
 	title: 'openrouter-agent: full-demo',
 	chat: {
-		max_tokens: 1000,
+		max_completion_tokens: 1000,
 		temperature: 0.3,
 		reasoning: { effort: 'low' },
 	},
@@ -211,7 +211,7 @@ const researcher = new Agent({
 	].join(' '),
 	client: {
 		model: 'anthropic/claude-haiku-4.5',
-		max_tokens: 1500,
+		max_completion_tokens: 1500,
 		temperature: 0.2,
 		reasoning: { effort: 'medium' },
 	},

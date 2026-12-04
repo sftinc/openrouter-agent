@@ -51,7 +51,7 @@ setOpenRouterClient({
   title: "my-app",
   chat: {
     model: "anthropic/claude-haiku-4.5",
-    max_tokens: 2000,
+    max_completion_tokens: 2000,
     temperature: 0.3,
   },
 });
@@ -97,9 +97,9 @@ const agent = new Agent({
 });
 ```
 
-`cache.systemPrompt: true` rewrites the outgoing system message into Anthropic's content-parts form and attaches a single `cache_control` breakpoint to it; `cache.tools: true` attaches one breakpoint to the last entry of the tools array, which caches the entire tools block. Both sub-fields default to off when unset, and `true` is sugar for the explicit `{ type: "ephemeral" }` form (exposed for forward compatibility). The agent caches the **static prefix only** — it does not cache conversation history; turn-by-turn messages still flow through normally.
+`cache.systemPrompt: true` rewrites the outgoing system message into Anthropic's content-parts form and attaches a single `cache_control` breakpoint to it; `cache.tools: true` attaches one breakpoint to the last entry of the tools array, which caches the entire tools block. Both sub-fields default to off when unset, and `true` is sugar for the explicit `{ type: "ephemeral" }` form (use the object form to add a `ttl` of `"5m"` or `"1h"`). The agent caches the **static prefix only** — it does not cache conversation history; turn-by-turn messages still flow through normally.
 
-Caching is currently honored only by Anthropic Claude models served through OpenRouter. Other providers silently ignore the markers, so the option is safe to leave enabled when routing across providers. See [`cache` and prompt caching](./docs/api/agent.md#cache-and-prompt-caching) for the full field-level reference.
+Block markers work on Anthropic, Google and Alibaba models and are converted for OpenAI GPT-5.6 and later, which drops `ttl`. See [`cache` and prompt caching](./docs/api/agent.md#cache-and-prompt-caching) for the full field-level reference.
 
 ## Streaming events
 

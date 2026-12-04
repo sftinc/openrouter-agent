@@ -19,7 +19,7 @@ setOpenRouterClient({
 	referer: 'https://github.com/sftinc/openrouter-agent',
 	title: 'openrouter-agent: quickstart',
 	chat: {
-		max_tokens: 1000,
+		max_completion_tokens: 1000,
 		temperature: 0.3,
 		reasoning: { effort: 'none' },
 	},

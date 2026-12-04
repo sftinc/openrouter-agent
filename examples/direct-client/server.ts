@@ -23,7 +23,7 @@ const client = new OpenRouterClient({
 	referer: 'https://github.com/sftinc/openrouter-agent',
 	title: 'openrouter-agent: direct-client',
 	chat: {
-		max_tokens: 2000,
+		max_completion_tokens: 2000,
 		temperature: 0.3,
 	},
 })

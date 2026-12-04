@@ -48,7 +48,7 @@ The `OpenRouterClient` surface is now organized into per-endpoint namespaces. Th
 | `client.completeStream(...)` | `client.chat.completeStream(...)` |
 | `client.embed(...)` | `client.embeddings.create(...)` |
 | _(new)_ | `client.audio.transcriptions.create(...)` |
-| `new OpenRouterClient({ model, temperature, max_tokens })` | `new OpenRouterClient({ chat: { model, temperature, max_tokens } })` |
+| `new OpenRouterClient({ model, temperature, max_completion_tokens })` | `new OpenRouterClient({ chat: { model, temperature, max_completion_tokens } })` |
 | `new OpenRouterClient({ embedModel })` | `new OpenRouterClient({ embeddings: { model } })` |
 | `import { DEFAULT_MODEL } from "@sftinc/openrouter-agent"` | _(removed; per-namespace fallbacks)_ |
 | `client.llmDefaults` | `client.chat.defaults` (also `client.embeddings.defaults`, `client.audio.transcriptions.defaults`) |
@@ -99,7 +99,7 @@ setOpenRouterClient({
   title: "my-app",
   chat: {
     model: "anthropic/claude-haiku-4.5",
-    max_tokens: 2000,
+    max_completion_tokens: 2000,
     temperature: 0.3,
   },
 });
@@ -503,7 +503,7 @@ Constructor argument for `OpenRouterClient`. Top-level fields are transport-shar
 | `referer` | `string` | no | `undefined` | Referer URL, sent as the `HTTP-Referer` header for OpenRouter rankings/attribution. |
 | `title` | `string` | no | `undefined` | Human-readable site/app name, sent as the `X-OpenRouter-Title` header. OpenRouter ignores it unless `referer` is also set; the constructor warns on mismatched configurations (including localhost referers without a title). |
 | `retry` | `RetryConfig` | no | built-in defaults | Retry policy shared across all namespaces. See [Retry surface](#retry-surface). |
-| `chat` | `LLMConfig` | no | `{}` | Per-call defaults for `client.chat.complete` / `client.chat.completeStream`. Every `LLMConfig` field (`model`, `temperature`, `max_tokens`, `top_p`, `reasoning`, `response_format`, …) is valid here. Falls back to `"openai/gpt-5.4"` when `model` is omitted at every layer. |
+| `chat` | `LLMConfig` | no | `{}` | Per-call defaults for `client.chat.complete` / `client.chat.completeStream`. Every `LLMConfig` field (`model`, `temperature`, `max_completion_tokens`, `top_p`, `reasoning`, `response_format`, …) is valid here. Falls back to `"openai/gpt-5.4"` when `model` is omitted at every layer. |
 | `embeddings` | `EmbeddingsDefaults` | no | `{}` | Per-call defaults for `client.embeddings.create`. Falls back to `"openai/text-embedding-3-small"` when `model` is omitted at every layer. |
 | `audio` | `{ transcriptions?: TranscriptionsDefaults }` | no | `{}` | Container for audio sub-namespace defaults. `audio.transcriptions` falls back to `"openai/gpt-4o-mini-transcribe"` when `model` is omitted at every layer. |
 
@@ -516,7 +516,7 @@ const options: OpenRouterClientOptions = {
   title: "my-app",
   chat: {
     model: "anthropic/claude-haiku-4.5",
-    max_tokens: 2000,
+    max_completion_tokens: 2000,
     temperature: 0.3,
     reasoning: { effort: "low" },
   },
@@ -536,14 +536,16 @@ See also: `LLMConfig`, `EmbeddingsDefaults`, `TranscriptionsDefaults`, `OpenRout
 
 ## `LLMConfig`
 
-The canonical "knobs" shape — every wire-body field except `messages` and `tools`. Used as the override unit at three layers: client defaults, agent defaults, and per-call overrides (later layers win; a field set to `undefined` is skipped and does not override an earlier layer). Source: `src/openrouter/types.ts:29-172`.
+The canonical "knobs" shape — every wire-body field except `messages` and `tools`. Used as the override unit at three layers: client defaults, agent defaults, and per-call overrides (later layers win; a field set to `undefined` is skipped and does not override an earlier layer). Source: `LLMConfig` in `src/openrouter/types.ts`.
+
+`LLMConfig` has an index signature, so any other request field (for example `route`, `stop_server_tools_when` or `max_tokens`) compiles and is sent unchanged. The library only spreads it into the body and reads nothing from it, so a typo compiles too, and the index signature cannot widen a field that is typed below.
 
 ### Fields
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `model` | `string` | no | `"openai/gpt-5.4"` | Chat model slug. Falls back through every layer (request → namespace defaults → hardcoded fallback `"openai/gpt-5.4"`). |
-| `max_tokens` | `number` | no | provider default | Hard cap on completion tokens. Range `[1, context_length)`. |
+| `max_completion_tokens` | `number` | no | provider default | Hard cap on completion tokens, reasoning tokens included. |
 | `temperature` | `number` | no | provider default (typically `1.0`) | Sampling temperature, range `[0, 2]`. Higher = more random. |
 | `top_p` | `number` | no | provider default (typically `1.0`) | Nucleus sampling cutoff, range `(0, 1]`. |
 | `top_k` | `number` | no | provider default | Top-k cutoff. Silently ignored on OpenAI models. |
@@ -556,15 +558,17 @@ The canonical "knobs" shape — every wire-body field except `messages` and `too
 | `stop` | `string \| string[]` | no | none | Stop string(s). The first match terminates the response and is excluded from output. |
 | `logit_bias` | `Record<number, number>` | no | none | Per-token-id bias map; values in `[-100, 100]` added to logits pre-softmax. |
 | `top_logprobs` | `number` | no | none | If set, return top-N alternative tokens per position. Max `20`. |
-| `response_format` | `{ type: "json_object" } \| { type: "json_schema"; json_schema: { name: string; strict?: boolean; schema: object } }` | no | none | Force structured output. `json_object` is loose; `json_schema` validates against a JSON Schema with optional `strict` mode. |
-| `tool_choice` | `"none" \| "auto" \| { type: "function"; function: { name: string } }` | no | `"auto"` when tools are present | How the model picks a tool. `"none"` disables tool-calling for this turn; the object form forces a specific function. |
-| `prediction` | `{ type: "content"; content: string }` | no | none | Expected response prefix (predicted outputs) for latency optimization. Ignored where unsupported. |
-| `reasoning` | `{ effort?: "none" \| "minimal" \| "low" \| "medium" \| "high" \| "xhigh"; max_tokens?: number; enabled?: boolean }` | no | enabled on capable models | Reasoning controls. `effort` token-allocation ratios are roughly 0.1 / 0.2 / 0.5 / 0.8 / 0.95 for `minimal` → `xhigh`; `xhigh` is only honored by the newest reasoning models (e.g. Claude 4.7 Opus+), and unsupported levels are mapped to the nearest supported one by OpenRouter. `enabled: false` disables reasoning entirely. |
+| `parallel_tool_calls` | `boolean` | no | provider default | Whether the model may emit several tool calls in one response. |
+| `session_id` | `string` | no | none | Sent to OpenRouter as its sticky-routing key: requests that share it go to the same provider, which helps prompt-cache hits. |
+| `cache_control` | `CacheControl` | no | none | Top-level automatic prompt caching for the whole request. Honored by Anthropic models. See [`cache` and prompt caching](./agent.md#cache-and-prompt-caching). |
+| `response_format` | `{ type: "text" } \| { type: "json_object" } \| { type: "python" } \| { type: "grammar"; grammar: string } \| { type: "json_schema"; json_schema: { name: string; description?: string; strict?: boolean; schema: object } }` | no | none | Force structured output. `json_object` is loose; `json_schema` validates against a JSON Schema with optional `strict` mode; `grammar` and `python` are for providers that support them. |
+| `tool_choice` | `"none" \| "auto" \| "required" \| { type: "function"; function: { name: string } } \| { type: \`openrouter:${string}\` }` | no | `"auto"` when tools are present | How the model picks a tool. `"none"` disables tool-calling for this turn; `"required"` forces some tool call; the function object forces a specific function; the `openrouter:` form selects a server tool. Some models reject a forced choice with a 400. |
+| `prediction` | `{ type: "content"; content: string \| { type: "text"; text: string }[] } \| null` | no | none | Expected response prefix (predicted outputs) for latency optimization. `null` clears it. Ignored where unsupported. |
+| `reasoning` | `{ effort?: "max" \| "xhigh" \| "high" \| "medium" \| "low" \| "minimal" \| "none" \| string \| null; max_tokens?: number \| null; enabled?: boolean; exclude?: boolean; summary?: "auto" \| "concise" \| "detailed" \| string \| null; context?: "auto" \| "all_turns" \| "current_turn" \| string \| null; mode?: "standard" \| "pro" \| string \| null }` | no | enabled on capable models | Reasoning controls. `effort` is a budget knob and OpenRouter maps an unsupported level to the nearest supported one. `max_tokens` caps reasoning tokens. `enabled: false` disables reasoning; some models reject that with a 400. `exclude: true` keeps the reasoning out of the response. `summary`, `context` and `mode` choose the summary detail, which turns' reasoning the model sees again, and standard or pro mode. |
 | `user` | `string` | no | none | Stable end-user identifier for OpenRouter attribution and abuse monitoring. |
-| `models` | `string[]` | no | none | Fallback models tried in order if `model` is unavailable. Set `route: "fallback"` to opt in. |
-| `route` | `"fallback"` | no | none | Routing strategy. `"fallback"` opts into automatic fallback through `models`. |
-| `provider` | `Record<string, unknown>` | no | none | Provider-routing constraints. Common keys: `allow_fallbacks`, `require_parameters`, `data_collection`, `order`. Pass-through so future keys do not require a type bump. |
-| `plugins` | `Array<{ id: string; [key: string]: unknown }>` | no | none | Plugin pipeline. Each entry has a required `id` (e.g. `"web"`, `"file-parser"`, `"response-healing"`, `"context-compression"`) plus plugin-specific fields. |
+| `models` | `string[]` | no | none | Fallback models tried in order when a request fails; nothing else is needed. |
+| `provider` | `Record<string, unknown>` | no | none | Provider-routing constraints. Common keys: `allow_fallbacks`, `require_parameters`, `data_collection`, `order`, `sort`. Pass-through so future keys do not require a type bump. |
+| `plugins` | `Array<{ id: string; [key: string]: unknown }>` | no | none | Plugin pipeline. Each entry has a required `id` plus plugin-specific fields. `response-healing` never applies here because this client always streams. For web search use the `openrouter:web_search` server tool, not a plugin. |
 | `debug` | `{ echo_upstream_body?: boolean }` | no | none | Debug flags. `echo_upstream_body: true` makes OpenRouter echo back the transformed upstream request body for inspection. |
 
 ### Example
@@ -572,7 +576,7 @@ The canonical "knobs" shape — every wire-body field except `messages` and `too
 ```ts
 const cfg: LLMConfig = {
   model: "anthropic/claude-sonnet-4.5",
-  max_tokens: 4000,
+  max_completion_tokens: 4000,
   temperature: 0.2,
   reasoning: { effort: "medium" },
   response_format: {
@@ -591,7 +595,15 @@ const cfg: LLMConfig = {
 };
 ```
 
-See also: `CompletionsRequest`, `OpenRouterClientOptions`.
+See also: `CompletionsRequest`, `OpenRouterClientOptions`, `CacheControl`.
+
+### `CacheControl`
+
+```ts
+type CacheControl = { type: "ephemeral"; ttl?: "5m" | "1h" | (string & {}) };
+```
+
+Prompt-cache marker. `ttl` picks how long the cached prefix lives: `"5m"` (the provider default) or `"1h"`. Other strings pass through for lifetimes OpenRouter adds later. Used by `LLMConfig.cache_control` and by `AgentConfig.cache`.
 
 ---
 

@@ -17,18 +17,57 @@
 import type { Annotation, Message, ToolCall, Usage } from '../types/index.js'
 
 /**
+ * Anthropic-style prompt-cache marker. `ttl` picks how long the cached
+ * prefix lives: `"5m"` (the provider default) or `"1h"`; other values pass
+ * through for lifetimes OpenRouter adds later.
+ *
+ * Used by {@link LLMConfig.cache_control} (automatic caching of the whole
+ * request) and by `CacheConfig` on an `Agent` (explicit markers on the
+ * system prompt and the tools block).
+ *
+ * @example
+ * ```ts
+ * import type { CacheControl } from "@sftinc/openrouter-agent";
+ *
+ * const longLived: CacheControl = { type: "ephemeral", ttl: "1h" };
+ * ```
+ *
+ * @see {@link LLMConfig.cache_control}
+ */
+export type CacheControl = { type: 'ephemeral'; ttl?: '5m' | '1h' | (string & {}) }
+
+/**
  * User-facing configuration mirroring OpenRouter's chat completions
  * request schema, minus `messages` and `tools` (handled by the loop
  * and the Agent respectively). Every field is optional. See
  * https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request
  * for the full upstream schema.
  *
+ * A pass-through type: the library spreads it into the request body and
+ * reads nothing from it. The index signature lets any other request field
+ * compile (typos included), but it cannot widen a field that is already
+ * typed below.
+ *
  * Used in three places, with later layers overriding earlier ones:
  *   1. as defaults on {@link OpenRouterClient} (set once at app startup);
  *   2. as defaults on an {@link Agent} (per-agent overrides);
  *   3. as per-call overrides on a {@link CompletionsRequest}.
+ *
+ * @example
+ * ```ts
+ * import type { LLMConfig } from "@sftinc/openrouter-agent";
+ *
+ * const config: LLMConfig = {
+ *   model: "anthropic/claude-haiku-4.5",
+ *   max_completion_tokens: 2000,
+ *   reasoning: { effort: "low" },
+ *   cache_control: { type: "ephemeral" },
+ * };
+ * ```
  */
 export interface LLMConfig {
+	/** Any other request field passes through to the body unchanged. */
+	[key: string]: unknown
 	/**
 	 * Model slug (e.g. `"anthropic/claude-haiku-4.5"`). Falls back to the
 	 * chat namespace's hardcoded default `"openai/gpt-5.4"` when omitted at
@@ -36,10 +75,10 @@ export interface LLMConfig {
 	 */
 	model?: string
 	/**
-	 * Hard cap on completion tokens. Range: `[1, context_length)`.
-	 * Provider-dependent; if omitted the provider picks its own default.
+	 * Hard cap on completion tokens, reasoning tokens included. Provider
+	 * dependent; if omitted the provider picks its own default.
 	 */
-	max_tokens?: number
+	max_completion_tokens?: number
 	/**
 	 * Sampling temperature. Range: `[0, 2]`. Higher = more random. Defaults
 	 * to the provider's own default (typically `1.0`) when omitted.
@@ -103,43 +142,79 @@ export interface LLMConfig {
 	 */
 	top_logprobs?: number
 	/**
+	 * Whether the model may emit several tool calls in one response. Provider
+	 * default when omitted.
+	 */
+	parallel_tool_calls?: boolean
+	/**
+	 * Sent to OpenRouter as its sticky-routing key: requests that share it go
+	 * to the same provider, which helps prompt-cache hits.
+	 */
+	session_id?: string
+	/**
+	 * Top-level automatic prompt caching for the whole request, as opposed to
+	 * the explicit block markers set by `cache` on an `Agent`. Honored by
+	 * Anthropic models.
+	 */
+	cache_control?: CacheControl
+	/**
 	 * Force a structured response. `json_object` is loose (free-form JSON);
 	 * `json_schema` validates against a JSON Schema with optional `strict`
-	 * mode. See OpenRouter's structured-outputs documentation.
+	 * mode; `grammar` and `python` are for providers that support them. See
+	 * OpenRouter's structured-outputs documentation.
 	 */
 	response_format?:
+		| { type: 'text' }
 		| { type: 'json_object' }
+		| { type: 'python' }
+		| { type: 'grammar'; grammar: string }
 		| {
 				type: 'json_schema'
-				json_schema: { name: string; strict?: boolean; schema: object }
+				json_schema: { name: string; description?: string; strict?: boolean; schema: object }
 		  }
 	/**
 	 * How the model should pick a tool. `"none"` disables tool-calling for
 	 * this turn; `"auto"` (default when tools are present) lets the model
-	 * decide; the object form forces a specific function by name.
+	 * decide; `"required"` forces some tool call; the function object forces
+	 * a specific function by name; `{ type: "openrouter:…" }` selects a
+	 * server tool. Some models reject a forced choice with a 400.
 	 */
-	tool_choice?: 'none' | 'auto' | { type: 'function'; function: { name: string } }
+	tool_choice?:
+		| 'none'
+		| 'auto'
+		| 'required'
+		| { type: 'function'; function: { name: string } }
+		| { type: `openrouter:${string}` }
 	/**
 	 * Expected prefix of the response, for latency optimization on some
-	 * providers (predicted outputs). Ignored where unsupported.
+	 * providers (predicted outputs). `null` clears it. Ignored where
+	 * unsupported.
 	 */
-	prediction?: { type: 'content'; content: string }
+	prediction?: { type: 'content'; content: string | { type: 'text'; text: string }[] } | null
 	/**
-	 * Reasoning controls for reasoning-capable models.
+	 * Reasoning controls for reasoning-capable models. Some models reject
+	 * disabled reasoning with a 400.
 	 *
-	 * - `effort`: budget knob (`none` | `minimal` | `low` | `medium` | `high` | `xhigh`).
-	 *   Token-allocation ratios are roughly 0.1 / 0.2 / 0.5 / 0.8 / 0.95
-	 *   for minimal → xhigh. `xhigh` is only honored by the newest
-	 *   reasoning models (e.g. Claude 4.7 Opus+); unsupported levels are
-	 *   mapped to the nearest supported one by OpenRouter.
+	 * - `effort`: budget knob (`max` | `xhigh` | `high` | `medium` | `low` |
+	 *   `minimal` | `none`). Unsupported levels are mapped to the nearest
+	 *   supported one by OpenRouter.
 	 * - `max_tokens`: hard cap on reasoning tokens.
-	 * - `enabled: false` disables reasoning entirely (defaults to enabled
-	 *   on capable models).
+	 * - `enabled`: `false` disables reasoning (defaults to enabled on
+	 *   capable models).
+	 * - `exclude`: the model still reasons but the reasoning is left out of
+	 *   the response.
+	 * - `summary`: how much summary of the reasoning to return.
+	 * - `context`: which turns' reasoning the model sees again.
+	 * - `mode`: `"standard"` or `"pro"`.
 	 */
 	reasoning?: {
-		effort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh'
-		max_tokens?: number
+		effort?: 'max' | 'xhigh' | 'high' | 'medium' | 'low' | 'minimal' | 'none' | (string & {}) | null
+		max_tokens?: number | null
 		enabled?: boolean
+		exclude?: boolean
+		summary?: 'auto' | 'concise' | 'detailed' | (string & {}) | null
+		context?: 'auto' | 'all_turns' | 'current_turn' | (string & {}) | null
+		mode?: 'standard' | 'pro' | (string & {}) | null
 	}
 	/**
 	 * Stable end-user identifier for OpenRouter attribution and abuse
@@ -147,27 +222,23 @@ export interface LLMConfig {
 	 */
 	user?: string
 	/**
-	 * Fallback models tried in order if the primary {@link LLMConfig.model}
-	 * is unavailable. Set {@link LLMConfig.route} to `"fallback"` to opt in.
-	 * See OpenRouter's model-routing documentation for ordering semantics.
+	 * Fallback models tried in order when a request fails; nothing else is
+	 * needed. See OpenRouter's model-routing documentation for ordering
+	 * semantics.
 	 */
 	models?: string[]
 	/**
-	 * Routing strategy. `"fallback"` opts into automatic fallback through
-	 * {@link LLMConfig.models}. No default when omitted.
-	 */
-	route?: 'fallback'
-	/**
 	 * Provider routing constraints. Common keys include `allow_fallbacks`,
-	 * `require_parameters`, `data_collection`, `order`. Pass-through
+	 * `require_parameters`, `data_collection`, `order`, `sort`. Pass-through
 	 * `Record<string, unknown>` so future provider keys do not require a
 	 * type bump. See OpenRouter's provider-routing documentation.
 	 */
 	provider?: Record<string, unknown>
 	/**
-	 * Plugin pipeline. Each entry has a required `id` (e.g. `"web"`,
-	 * `"file-parser"`, `"response-healing"`, `"context-compression"`) plus
-	 * plugin-specific fields. See OpenRouter's plugins documentation.
+	 * Plugin pipeline. Each entry has a required `id` plus plugin-specific
+	 * fields. See OpenRouter's plugins documentation. `response-healing`
+	 * never applies here because this client always streams. For web search,
+	 * use the `openrouter:web_search` server tool instead of a plugin.
 	 */
 	plugins?: Array<{ id: string; [key: string]: unknown }>
 	/**

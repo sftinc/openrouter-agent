@@ -35,7 +35,7 @@ setOpenRouterClient({
 	referer: 'https://github.com/sftinc/openrouter-agent',
 	title: 'openrouter-agent: scoped-sessions',
 	chat: {
-		max_tokens: 200,
+		max_completion_tokens: 200,
 		temperature: 0,
 		reasoning: { effort: 'none' },
 	},

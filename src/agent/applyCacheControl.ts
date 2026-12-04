@@ -10,15 +10,7 @@
  * transform boundary.
  */
 import type { Message } from "../types/index.js";
-import type { OpenRouterTool } from "../openrouter/index.js";
-
-/**
- * Anthropic-compatible cache_control marker. Currently the upstream `type`
- * enum has exactly one value (`"ephemeral"`); the object shape is preserved
- * so the type can grow without a breaking change when OpenRouter adds new
- * marker types.
- */
-export type CacheControl = { type: "ephemeral" };
+import type { CacheControl, OpenRouterTool } from "../openrouter/index.js";
 
 /**
  * Per-sub-field value accepted by {@link CacheConfig}. `true` is sugar for
@@ -38,8 +30,8 @@ export type CacheControlInput = boolean | CacheControl;
  *   caches everything up to and including its position, so this covers the
  *   entire tools block. No effect if tools is undefined or empty.
  *
- * Currently honored only by Anthropic Claude models. Other providers
- * silently ignore the markers.
+ * Block markers work on Anthropic, Google and Alibaba models and are
+ * converted for OpenAI GPT-5.6 and later, which drops `ttl`.
  *
  * @example
  * ```ts

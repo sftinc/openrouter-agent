@@ -97,6 +97,11 @@ describe("applyCacheControl", () => {
     });
   });
 
+  test("tools: { type, ttl } puts the ttl on the last tool's marker", () => {
+    const result = applyCacheControl([], sampleTools, { tools: { type: "ephemeral", ttl: "1h" } });
+    expect((result.tools as any[])[2].cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+  });
+
   test("tools: true is a no-op when tools is undefined", () => {
     const result = applyCacheControl([], undefined, { tools: true });
     expect(result.tools).toBeUndefined();

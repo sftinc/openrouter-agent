@@ -138,6 +138,12 @@ describe("runLoop", () => {
     }
   });
 
+  test("a top-level cache_control in the client config reaches the request body", async () => {
+    const cfg = mkConfig({ client: { model: "anthropic/claude-haiku-4.5", cache_control: { type: "ephemeral", ttl: "1h" } } });
+    await runLoop(cfg, "hi", {}, collect([]));
+    expect((cfg.openrouter.completeStream as any).mock.calls[0][0].cache_control).toEqual({ type: "ephemeral", ttl: "1h" });
+  });
+
   test.each([
     ["empty string", "", true],
     ["no arguments delta", undefined, true],

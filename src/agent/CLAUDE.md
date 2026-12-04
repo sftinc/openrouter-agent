@@ -20,7 +20,7 @@ The agent layer: the `Agent` class, the `AgentRun` handle, the `runLoop` driver,
 - Tool input validation (`inputSchema.safeParse`, inside a `try`, before `tool:start`) and result coercion (`normalizeToolResult`) happen here, not in `Tool`. Arguments that aren't valid JSON are a tool error and the tool doesn't run; an empty or absent string means `{}`.
 - Usage-log entries are written in `finally` blocks, so partial usage is recorded when a call fails. `is_byok` is not summed.
 - Display hooks go through `safeDisplay`; a throwing hook must not break the run. `EventEmit` is synchronous and must not throw.
-- `applyCacheControl` runs on every attempt just before the request. It is pure and returns the same references when it changes nothing.
+- `applyCacheControl` runs on every attempt just before the request. It is pure and returns the same references when it changes nothing. It imports `CacheControl` from `src/openrouter`; a top-level `cache_control` in the agent's `client` config is plain pass-through and never touches this transform.
 
 ## Subagents
 

@@ -34,6 +34,23 @@ describe("ChatNamespace.complete (drainer)", () => {
     expect(body).toMatchObject({ model: "a/b", temperature: 0.2 });
   });
 
+  test("sends every request field it is given, unchanged", async () => {
+    (globalThis.fetch as any).mockResolvedValueOnce(new Response(sseStream([
+      { id: "g1", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop", native_finish_reason: "stop" }] } as any,
+    ]), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    const extra = {
+      reasoning: { effort: "max" },
+      tool_choice: "required",
+      max_completion_tokens: 50,
+      prediction: { type: "content", content: [{ type: "text", text: "p" }] },
+      stop_server_tools_when: { example: true },
+      cache_control: { type: "ephemeral" },
+    };
+    await new ChatNamespace(new Transport({ apiKey: "sk-test" })).complete({ messages: [{ role: "user", content: "hi" }], ...extra } as any);
+    const body = JSON.parse((globalThis.fetch as any).mock.calls[0][1].body);
+    expect(body).toMatchObject(extra);
+  });
+
   test("honours a per-call idleTimeoutMs", async () => {
     (globalThis.fetch as any).mockResolvedValueOnce(new Response(new ReadableStream({ start() {} }), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
     const chat = new ChatNamespace(new Transport({ apiKey: "sk-test" }));

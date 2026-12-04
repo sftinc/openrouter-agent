@@ -139,13 +139,15 @@ The model never sees `metadata`; it's a side-channel for the parent's UI / telem
 
 ### `cache` and prompt caching
 
-Source: `src/agent/Agent.ts:173-196`, `src/agent/applyCacheControl.ts:21-59`.
+Source: `AgentConfig.cache` in `src/agent/Agent.ts`, `applyCacheControl` in `src/agent/applyCacheControl.ts`.
 
 ```ts
 cache?: {
-  systemPrompt?: boolean | { type: "ephemeral" };
-  tools?: boolean | { type: "ephemeral" };
+  systemPrompt?: boolean | CacheControl;
+  tools?: boolean | CacheControl;
 }
+
+type CacheControl = { type: "ephemeral"; ttl?: "5m" | "1h" | (string & {}) };
 ```
 
 Opt-in, agent-owned configuration that asks the upstream provider to cache the request's static prefix on subsequent calls. Both sub-fields default to off when unset; the field as a whole may be omitted entirely. The transform is applied once per LLM request, immediately before the outgoing call — it never mutates the public `Message` / `OpenRouterTool` inputs.
@@ -157,11 +159,15 @@ Opt-in, agent-owned configuration that asks the upstream provider to cache the r
 
 **Accepted values per sub-field:**
 
-`true` is sugar for `{ type: "ephemeral" }` — the boolean form covers the common case. The explicit object form is exposed for forward compatibility: today `"ephemeral"` is the only marker type, but the upstream contract is shaped so additional types can be added without a breaking change. `false` and `undefined` both mean off.
+`true` is sugar for `{ type: "ephemeral" }` — the boolean form covers the common case. Use the object form to set a `ttl` (`"5m"`, the provider default, or `"1h"`). `false` and `undefined` both mean off.
 
 **Provider support:**
 
-Currently honored only by Anthropic Claude models (via OpenRouter). Other providers receive the same wire shape but silently ignore the `cache_control` markers, so it is safe to leave enabled when routing across providers — caching simply does not kick in.
+Block markers work on Anthropic, Google and Alibaba models and are converted for OpenAI GPT-5.6 and later, which drops `ttl`.
+
+**Automatic caching:**
+
+To cache the whole request automatically instead of marking blocks, set a top-level `cache_control` in the agent's `client` config: `client: { cache_control: { type: "ephemeral" } }`.
 
 **Example:**
 
@@ -175,7 +181,7 @@ const agent = new Agent({
   tools: [/* a stable tool set */],
   cache: {
     systemPrompt: true,           // boolean sugar
-    tools: { type: "ephemeral" }, // equivalent explicit form
+    tools: { type: "ephemeral", ttl: "1h" }, // explicit form with a one-hour ttl
   },
 });
 

@@ -180,9 +180,11 @@ export interface AgentConfig<Input> {
    * provider) caches the corresponding block.
    *
    * Each sub-field accepts either `boolean` (sugar) or an explicit
-   * `{ type: "ephemeral" }` shape; the boolean form covers the common case.
-   * Currently honored only by Anthropic Claude models; silently ignored by
-   * other providers.
+   * `CacheControl` (`{ type: "ephemeral", ttl?: "5m" | "1h" }`); the
+   * boolean form covers the common case. Block markers work on Anthropic,
+   * Google and Alibaba models and are converted for OpenAI GPT-5.6 and
+   * later, which drops `ttl`. For automatic caching of the whole request,
+   * set `client: { cache_control: { type: "ephemeral" } }` instead.
    *
    * @example
    * ```ts
