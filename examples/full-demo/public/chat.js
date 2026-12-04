@@ -189,6 +189,7 @@ export async function openChat(id) {
 export async function deleteChat(id) {
   const state = states.get(id);
   state?.controller?.abort();
+  state?.trace.settleRunning("Stopped");
   await fetch(`/api/chats/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
   removeChat(id);
   states.delete(id);
@@ -293,14 +294,22 @@ function saveSession(state, message, sessionId) {
   refreshList();
 }
 
-export async function send(state, { message }) {
+/** `attachments` are the composer's `{ name, type, data, size, url }`; `model` and `effort` are the pickers' values. */
+export async function send(state, { message, attachments = [], model, effort }) {
   const controller = new AbortController();
   state.controller = controller;
   state.topRunId = null;
   state.turn = null;
   const run = { errorShown: false, ended: false };
   if (state === active) composer.setRunning(true);
-  addUserMessage(state.listEl, message, []);
+  const bubble = addUserMessage(state.listEl, message, attachments);
+  // The server refused the message before any run began: take the bubble back out and give
+  // the draft back, so sending again does not show it twice.
+  const restore = () => {
+    bubble.remove();
+    composer.setText(message);
+    composer.setAttachments(attachments);
+  };
   try {
     const response = await fetch("/api/chat", {
       method: "POST",
@@ -308,19 +317,29 @@ export async function send(state, { message }) {
       body: JSON.stringify({
         message,
         sessionId: state.id,
+        model: model || undefined,
+        effort,
+        attachments: attachments.length
+          ? attachments.map(({ name, type, data }) => ({ name, type, data }))
+          : undefined,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       }),
       signal: controller.signal,
     });
     if (response.status === 409) {
       showBanner(state.listEl, "info", BANNERS.busy);
-      if (state === active) composer.setText(message);
+      if (state === active) restore();
       return;
     }
     if (!response.ok || !response.body) {
       const body = await response.json().catch(() => ({}));
-      showBanner(state.listEl, "error", errorBanner(body.error ?? `HTTP ${response.status}`));
-      if (state === active) composer.setText(message);
+      const error = body.error ?? `HTTP ${response.status}`;
+      if (state === active) {
+        restore();
+        composer.note(error);
+      } else {
+        showBanner(state.listEl, "error", errorBanner(error));
+      }
       return;
     }
     const sessionId = response.headers.get("X-Session-Id");
@@ -336,6 +355,8 @@ export async function send(state, { message }) {
     if (!run.errorShown) showBanner(state.listEl, "error", errorBanner(err.message ?? String(err)));
   } finally {
     state.controller = null;
+    // A new chat that is not shown and never got an id has no list row to come back to.
+    if (!state.id && state !== active) states.delete(state.key);
     if (state === active) {
       composer.setRunning(false);
       composer.focus();

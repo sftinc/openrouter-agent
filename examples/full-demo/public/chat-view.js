@@ -57,9 +57,13 @@ function scrollDown(listEl) {
   if (pane) pane.scrollTop = pane.scrollHeight;
 }
 
-/** `attachments` are `{ name, type, url? }`; an image with a `url` shows as a thumbnail. */
+/**
+ * `attachments` are `{ name, type, url? }`; an image with a `url` shows as a thumbnail.
+ * Returns the element it added, so a rejected send can take it out again.
+ */
 export function addUserMessage(listEl, text, attachments = []) {
   const bubble = el("div", "user-msg", text);
+  let added = bubble;
   if (attachments.length === 0) {
     listEl.append(bubble);
   } else {
@@ -76,8 +80,10 @@ export function addUserMessage(listEl, text, attachments = []) {
     }
     group.append(bubble);
     listEl.append(group);
+    added = group;
   }
   scrollDown(listEl);
+  return added;
 }
 
 /** `kind` is "error" for a red banner; any other kind is a neutral one. */
@@ -238,9 +244,10 @@ function userParts(content) {
   for (const part of content ?? []) {
     if (part.type === "text") texts.push(part.text);
     else if (part.type === "image_url") {
+      // Only an inline image is shown; a stored remote URL is never fetched by the page.
       const url = part.image_url?.url ?? "";
-      const type = /^data:(image\/[\w.+-]+)[;,]/.exec(url)?.[1] ?? "image/*";
-      attachments.push({ name: "Image", type, url });
+      const type = /^data:(image\/[\w.+-]+)[;,]/.exec(url)?.[1];
+      attachments.push({ name: "Image", type: type ?? "image/*", url: type ? url : undefined });
     } else if (part.type === "file") {
       attachments.push({ name: part.file?.filename ?? "File", type: "application/pdf" });
     }

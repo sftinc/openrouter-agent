@@ -393,10 +393,15 @@ h1 {
   color: var(--muted);
 }
 .attach-thumb {
+  flex: none;
   width: 40px;
   height: 30px;
   border-radius: 9px;
   background: var(--violet-tint) center / cover;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--violet);
 }
 .reasoning {
   font-size: 14px;
@@ -567,6 +572,41 @@ h1 {
 .attachments:not(:empty) {
   margin-top: 6px;
 }
+.attachments .attach-chip {
+  max-width: 100%;
+  background: var(--panel);
+}
+.attach-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attach-remove {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 18px;
+  line-height: 24px;
+  cursor: pointer;
+}
+.attach-remove:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+.attach-remove::before {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
 .tools {
   display: flex;
   flex-wrap: wrap;
@@ -585,6 +625,15 @@ h1 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+.icon-button[aria-pressed="true"] {
+  border-color: var(--red);
+  background: var(--red-tint);
+  color: var(--red);
+}
+.icon-button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .field {
   font-size: 13px;
