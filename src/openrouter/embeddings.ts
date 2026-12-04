@@ -10,7 +10,7 @@
  *   3. {@link EmbedRequest.model} per call.
  */
 
-import type { Transport, RequestOptions } from "./transport.js";
+import { toRequestOptions, type Transport, type RequestOptions } from "./transport.js";
 import { OpenRouterError } from "./errors.js";
 import type { EmbedRequest, EmbedResponse, EmbeddingsDefaults } from "./client.js";
 
@@ -79,10 +79,7 @@ export class EmbeddingsNamespace {
 		request: EmbedRequest,
 		signalOrOptions?: AbortSignal | RequestOptions,
 	): Promise<EmbedResponse> {
-		const opts: RequestOptions =
-			signalOrOptions instanceof AbortSignal
-				? { signal: signalOrOptions }
-				: (signalOrOptions ?? {});
+		const opts = toRequestOptions(signalOrOptions);
 
 		const d = this.embeddingsDefaults;
 		const body = {

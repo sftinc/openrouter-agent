@@ -60,6 +60,29 @@ export interface RequestOptions {
 }
 
 /**
+ * Normalise the second argument of a namespace call. Each namespace method
+ * takes either a bare `AbortSignal` (the original signature, kept for
+ * back-compat) or a {@link RequestOptions} object.
+ *
+ * @param signalOrOptions Optional. A bare `AbortSignal`, a `RequestOptions`
+ *   object, or `undefined`.
+ * @returns `{ signal }` for a bare signal; the same options object (not a
+ *   copy) when one is given; `{}` for `undefined`.
+ *
+ * @example
+ * ```ts
+ * import { toRequestOptions } from "./transport.js";
+ *
+ * const controller = new AbortController();
+ * toRequestOptions(controller.signal); // => { signal: controller.signal }
+ * toRequestOptions(); // => {}
+ * ```
+ */
+export function toRequestOptions(signalOrOptions?: AbortSignal | RequestOptions): RequestOptions {
+	return signalOrOptions instanceof AbortSignal ? { signal: signalOrOptions } : (signalOrOptions ?? {});
+}
+
+/**
  * Returns true for `localhost` / loopback hostnames. Used by
  * {@link OpenRouterClient}'s constructor to warn when `referer` is loopback
  * but `title` is not set (OpenRouter app-attribution requires `title` in

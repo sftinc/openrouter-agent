@@ -8,7 +8,7 @@
  *   3. {@link TranscriptionRequest.model} per call.
  */
 
-import type { Transport, RequestOptions } from "../transport.js";
+import { toRequestOptions, type Transport, type RequestOptions } from "../transport.js";
 import { OpenRouterError } from "../errors.js";
 import type {
 	TranscriptionRequest,
@@ -80,10 +80,7 @@ export class TranscriptionsNamespace {
 		request: TranscriptionRequest,
 		signalOrOptions?: AbortSignal | RequestOptions,
 	): Promise<TranscriptionResponse> {
-		const opts: RequestOptions =
-			signalOrOptions instanceof AbortSignal
-				? { signal: signalOrOptions }
-				: (signalOrOptions ?? {});
+		const opts = toRequestOptions(signalOrOptions);
 
 		const model =
 			request.model ?? this.transcriptionsDefaults.model ?? "openai/gpt-transcribe";

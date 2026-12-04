@@ -18,7 +18,8 @@
  * See https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion.
  */
 
-import type { Transport, RequestOptions } from "./transport.js";
+import { toRequestOptions, type Transport, type RequestOptions } from "./transport.js";
+import { withoutUndefined } from "../lib/index.js";
 import { parseSseStream } from "./sse.js";
 import { StreamTruncatedError } from "./errors.js";
 import { assembleCompletionsResponse } from "./assembleCompletionsResponse.js";
@@ -115,10 +116,7 @@ export class ChatNamespace {
 		request: CompletionsRequest,
 		signalOrOptions?: AbortSignal | RequestOptions,
 	): AsyncGenerator<CompletionChunk, void, void> {
-		const opts: RequestOptions =
-			signalOrOptions instanceof AbortSignal
-				? { signal: signalOrOptions }
-				: (signalOrOptions ?? {});
+		const opts = toRequestOptions(signalOrOptions);
 
 		const body = JSON.stringify({
 			model: "openai/gpt-6.1-terra",
@@ -254,7 +252,3 @@ export class ChatNamespace {
 		return assembled;
 	}
 }
-
-/** Drops keys whose value is `undefined`, so an unset field never overrides a default. */
-const withoutUndefined = <T extends object>(o: T | undefined): Partial<T> =>
-	Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>;
