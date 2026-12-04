@@ -5,7 +5,7 @@ A small, typed Node.js + TypeScript agent-loop wrapper around [OpenRouter](https
 The public surface is intentionally narrow. There is one canonical entrypoint — the package root — and one canonical run method (`agent.run(input)`) that is both awaitable and async-iterable.
 
 - **Status:** `0.0.0` — the API is settling. Wire-shape types may move from folder-internal to package-public before `1.0`.
-- **Runtime:** Node.js `>= 20` (uses native `fetch`, `AbortSignal`, `ReadableStream`).
+- **Runtime:** Node.js `>= 22` (uses native `fetch`, `AbortSignal`, `ReadableStream`).
 - **License:** see `package.json`.
 
 ## Table of contents
@@ -29,7 +29,7 @@ The public surface is intentionally narrow. There is one canonical entrypoint �
 npm install @sftinc/openrouter-agent zod
 ```
 
-`zod` is a peer of the package — it is the only validation library accepted for tool input schemas, and the package generates JSON Schema from your Zod schemas via Zod 4's `z.toJSONSchema()`.
+`zod` `^4.6.6` is a peer dependency that your project installs itself (npm 7 or newer installs it automatically), so your app and the package share one copy. It is the only validation library accepted for tool input schemas, and the package generates JSON Schema from your Zod schemas via Zod 4's `z.toJSONSchema()`.
 
 ## Environment
 

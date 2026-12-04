@@ -33,7 +33,7 @@ Only `docs/api/` is tracked under `docs/`; the rest (`docs/openrouter/` included
 - `npm run test:watch` — watch mode
 - `npm run build` — emit `dist/`
 - `npm run demo:<name>` — run an example (see `examples/CLAUDE.md`)
-- CI (`.github/workflows/ci.yml`) runs typecheck, test and build on Node 20, 22, 24 and 26 for every branch push and pull request.
+- CI (`.github/workflows/ci.yml`) runs typecheck, test and build on Node 22, 24 and 26 for every branch push and pull request.
 
 Run a single test file: `npm test -- tests/agent/loop.test.ts`
 Run a single test by name: `npm test -- -t "handles tool errors"`

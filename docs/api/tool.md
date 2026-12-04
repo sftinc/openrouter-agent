@@ -385,7 +385,7 @@ Argument validation and JSON Schema generation both run off of `Tool.inputSchema
 
 3. **No name validation in the SDK.** `Tool`'s constructor does not validate `name` or `description` (`src/tool/Tool.ts:216-218`); OpenRouter rejects malformed names server-side. Tool names should match `[A-Za-z0-9_-]+` and be unique within a single agent's tool set.
 
-The Zod dependency is `zod` (peer-imported via `import { z } from "zod"` at `src/tool/Tool.ts:19`). Schemas can be any `z.ZodType<Args>`: object schemas are typical, but primitives, unions, and discriminated unions all work as long as `z.toJSONSchema` can render them under the `draft-7` target.
+`zod` is a peer dependency (`^4.6.6`) that your project installs, so your app and the package share one copy; the package imports it via `import { z } from "zod"`. Schemas can be any `z.ZodType<Args>`: object schemas are typical, but primitives, unions, and discriminated unions all work as long as `z.toJSONSchema` can render them under the `draft-7` target.
 
 ---
 
