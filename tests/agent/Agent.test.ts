@@ -874,8 +874,8 @@ describe("Agent — retry config plumbing", () => {
       name: "t",
       description: "t",
       retry: { maxAttempts: 7, initialDelayMs: 99 },
+      openrouter: stubClient,
     });
-    (agent as unknown as { openrouter: OpenRouterClient }).openrouter = stubClient;
     await agent.run("hi");
     expect(observedConfig).toMatchObject({
       retryConfig: expect.objectContaining({ maxAttempts: 7, initialDelayMs: 99 }),
@@ -911,8 +911,8 @@ describe("Agent — retry config plumbing", () => {
       name: "t",
       description: "t",
       retry: { maxAttempts: 7, initialDelayMs: 99 },
+      openrouter: stubClient,
     });
-    (agent as unknown as { openrouter: OpenRouterClient }).openrouter = stubClient;
     await agent.run("hi", { retry: { maxAttempts: 1 } });
     expect(observedConfig.retryConfig).toMatchObject({
       maxAttempts: 1,
@@ -1251,8 +1251,7 @@ describe('Agent — session lock across agents', () => {
   ]
 
   function agentWith(sessionStore: InMemorySessionStore, gate?: Promise<void>, fail = false) {
-    const agent = new Agent({ name: 'a', description: 'd', sessionStore })
-    ;(agent as unknown as { openrouter: OpenRouterClient }).openrouter = {
+    const openrouter = {
       chat: {
         completeStream: () =>
           (async function* () {
@@ -1264,7 +1263,7 @@ describe('Agent — session lock across agents', () => {
       embeddings: { create: () => Promise.resolve({}) },
       audio: { transcriptions: { create: () => Promise.resolve({}) } },
     } as unknown as OpenRouterClient
-    return agent
+    return new Agent({ name: 'a', description: 'd', sessionStore, openrouter })
   }
 
   test('agents sharing a store share the session lock, and it is released when the run fails', async () => {

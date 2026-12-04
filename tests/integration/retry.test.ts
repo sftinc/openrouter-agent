@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from "vitest";
 import { Agent } from "../../src/agent/Agent.js";
 import type { AgentEvent } from "../../src/agent/events.js";
-import type { CompletionChunk } from "../../src/openrouter/index.js";
+import type { CompletionChunk, OpenRouterClient } from "../../src/openrouter/index.js";
 
 function chunk(
   over: Partial<CompletionChunk> & {
@@ -24,18 +24,13 @@ function chunk(
   } as CompletionChunk;
 }
 
-function injectClient(
-  agent: Agent,
-  client: { completeStream: unknown }
-): void {
-  // Inject as a namespaced client mock so Agent.buildConfig's
-  // `this.openrouter.chat.completeStream(...)` call resolves to the test's
-  // `completeStream` mock.
-  (agent as unknown as { openrouter: unknown }).openrouter = {
+// Wrap a `completeStream` mock as a stub client to pass as `openrouter`.
+function stubClient(client: { completeStream: unknown }): OpenRouterClient {
+  return {
     chat: client,
     embeddings: { create: () => Promise.resolve({}) },
     audio: { transcriptions: { create: () => Promise.resolve({}) } },
-  };
+  } as unknown as OpenRouterClient;
 }
 
 describe("integration — retry through Agent.run", () => {
@@ -72,8 +67,8 @@ describe("integration — retry through Agent.run", () => {
       name: "t",
       description: "t",
       retry: { maxAttempts: 5, initialDelayMs: 0, maxDelayMs: 0 },
+      openrouter: stubClient(client),
     });
-    injectClient(agent, client);
 
     const run = agent.run("hi");
     const events: AgentEvent[] = [];
@@ -101,8 +96,8 @@ describe("integration — retry through Agent.run", () => {
       name: "t",
       description: "t",
       retry: { maxAttempts: 5, initialDelayMs: 0, maxDelayMs: 0 },
+      openrouter: stubClient(client),
     });
-    injectClient(agent, client);
 
     const sessionId = "s1";
     const result = await agent.run("hi", { sessionId });
@@ -133,8 +128,8 @@ describe("integration — retry through Agent.run", () => {
       name: "t",
       description: "t",
       retry: { maxAttempts: 10, initialDelayMs: 5000, maxDelayMs: 5000 },
+      openrouter: stubClient(client),
     });
-    injectClient(agent, client);
 
     const ctrl = new AbortController();
     const runPromise = agent.run("hi", { signal: ctrl.signal });
@@ -160,8 +155,8 @@ describe("integration — retry through Agent.run", () => {
       name: "t",
       description: "t",
       retry: { maxAttempts: 1, initialDelayMs: 0, maxDelayMs: 0 },
+      openrouter: stubClient(client),
     });
-    injectClient(agent, client);
 
     const events: AgentEvent[] = [];
     for await (const e of agent.run("hi")) {

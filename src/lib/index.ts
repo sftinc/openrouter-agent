@@ -15,6 +15,8 @@
  *   a tool's `execute()` resolves or rejects (see `./messages.ts`).
  * - {@link flattenUsageLog} — recursively replaces `"agent"` UsageLogEntry
  *   items with their inner subagent's leaf entries (see `./usageLog.ts`).
+ * - {@link withoutUndefined} — drops keys set to `undefined` before an
+ *   override is spread on top of defaults (see `./withoutUndefined.ts`).
  *
  * @module lib
  */
@@ -27,3 +29,5 @@ export { mergeNumericRecords } from "./metrics.js";
 export { buildToolResultMessage, buildToolErrorMessage } from "./messages.js";
 /** See {@link ./usageLog!flattenUsageLog}. */
 export { flattenUsageLog } from "./usageLog.js";
+/** See {@link ./withoutUndefined!withoutUndefined}. */
+export { withoutUndefined } from "./withoutUndefined.js";

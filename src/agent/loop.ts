@@ -16,6 +16,7 @@ import type {
   EmbedResponse,
   LLMConfig,
   NonStreamingChoice,
+  OpenRouterClient,
   OpenRouterTool,
   RequestOptions,
   OpenRouterError,
@@ -29,7 +30,7 @@ import { Tool } from "../tool/Tool.js";
 import type { ToolDeps, ToolResult } from "../tool/types.js";
 import type { SessionStore } from "../session/index.js";
 import type { AgentDisplayHooks, AgentEvent, EventDisplay, EventEmit } from "./events.js";
-import { generateId, mergeNumericRecords, buildToolResultMessage, buildToolErrorMessage } from "../lib/index.js";
+import { generateId, mergeNumericRecords, buildToolResultMessage, buildToolErrorMessage, withoutUndefined } from "../lib/index.js";
 import { Agent, INNER_RESULT_KEY } from "./Agent.js";
 import {
   withRetry,
@@ -118,6 +119,12 @@ export interface RunLoopConfig {
     ) => Promise<TranscriptionResponse>;
   };
   /**
+   * The {@link OpenRouterClient} this run resolved. Handed to every tool as
+   * {@link ToolDeps.openrouter}, which is how a subagent runs on the calling
+   * run's client. The loop itself calls only {@link RunLoopConfig.openrouter}.
+   */
+  openrouterClient?: OpenRouterClient;
+  /**
    * Outer run id when this run is a subagent invocation. Reported on the
    * resulting `agent:start` event so consumers can reconstruct the run tree.
    */
@@ -126,8 +133,10 @@ export interface RunLoopConfig {
   display?: AgentDisplayHooks;
   /**
    * Optional default retry policy applied to every turn's LLM call.
-   * Per-call overrides via {@link RunLoopOptions.retry} merge on top of this.
-   * Falls through to `DEFAULT_RETRY_CONFIG` when both are unset.
+   * `Agent` passes the client's resolved `retry` with the agent's `retry`
+   * merged on top. Per-call overrides via {@link RunLoopOptions.retry} merge
+   * on top of this (an `undefined` field is skipped). A field set in neither
+   * falls through to `DEFAULT_RETRY_CONFIG`.
    */
   retry?: RetryConfig;
   /**
@@ -184,10 +193,6 @@ export interface RunLoopOptions {
    */
   context?: Record<string, unknown>;
 }
-
-/** Drops keys whose value is `undefined`, so an unset field never overrides a default. */
-const withoutUndefined = <T extends object>(o: T | undefined): Partial<T> =>
-  Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>;
 
 /**
  * Generate a fresh run id with the `run-` prefix.
@@ -889,11 +894,12 @@ export async function runLoop(
       return messages.slice();
     },
     context: options.context,
+    openrouter: config.openrouterClient,
   });
 
   // Resolve retry config once for the whole run; per-turn budgets are
   // allocated fresh inside the loop.
-  const callerRetry: RetryConfig = { ...(config.retry ?? {}), ...(options.retry ?? {}) };
+  const callerRetry: RetryConfig = { ...config.retry, ...withoutUndefined(options.retry) };
   const retryConfig = resolveRetryConfig(callerRetry);
 
   for (let turn = 0; stopReason === null && turn < maxTurns; turn++) {

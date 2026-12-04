@@ -20,10 +20,10 @@ import { z } from 'zod'
 import { setOpenRouterClient, Tool, Agent, InMemorySessionStore } from '@sftinc/openrouter-agent'
 
 /**
- * Registers a process-wide OpenRouter client. Every {@link Agent} constructed
- * afterwards picks it up automatically — the client does not need to be
- * passed into the {@link Agent} constructor. Per-agent or per-run `client`
- * overrides (an `LLMConfig`) layer on top of these defaults.
+ * Registers a process-wide OpenRouter client. Every {@link Agent} run picks
+ * it up when the run starts, so the client does not need to be passed into
+ * the {@link Agent} constructor. Per-agent or per-run `client` overrides (an
+ * `LLMConfig`) layer on top of these defaults.
  *
  * The API key is read from `process.env.OPENROUTER_API_KEY`.
  */

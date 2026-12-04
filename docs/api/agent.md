@@ -79,8 +79,9 @@ The constructor does the following work, in order:
 
 1. Resolves `inputSchema` (default `z.object({ input: z.string() })` — `src/agent/Agent.ts:120`).
 2. Calls `super(...)` to register a `Tool` whose `execute` runs a nested `runLoop`, forwarding child events to the parent via `deps.emit` and returning either `{ content: result.content }` or `{ error }` based on `result.stopReason` (`src/agent/Agent.ts:175-203`). The `Tool` constructor converts `inputSchema` to JSON Schema, so `new Agent` throws whatever `z.toJSONSchema()` throws when the schema has no JSON Schema form (for example `z.date()` or `z.bigint()`), even for a top-level agent whose schema is never sent.
-3. Stores the per-agent `client` overrides, `systemPrompt`, `tools`, `maxTurns`, `sessionStore`, and `display`.
-4. Resolves the OpenRouter client via `getOpenRouterClient()` and falls back to `new OpenRouterClient({})` if no project-wide client has been registered (`src/agent/Agent.ts:211`).
+3. Stores the per-agent `client` overrides, `openrouter` client, `systemPrompt`, `tools`, `maxTurns`, `sessionStore`, and `display`.
+
+The constructor does not read the OpenRouter client registry and does not need `OPENROUTER_API_KEY`. The client is resolved when a run starts; see [`agent.run`](#agentruninput-options).
 
 ### `AgentConfig<Input>` fields
 
@@ -91,6 +92,7 @@ Source: `src/agent/Agent.ts:49-90`.
 | `name` | `string` | yes | — | Tool name surfaced to parent agents. Must be unique within a tool set. |
 | `description` | `string` | yes | — | Description surfaced to the LLM (and to humans) when this agent is used as a tool. |
 | `client` | `LLMConfig` | no | `{}` | Per-agent OpenRouter overrides (model, temperature, provider routing, `reasoning`, `response_format`, `tool_choice`, `plugins`, ...). Merged on top of the global client defaults at run time. |
+| `openrouter` | `OpenRouterClient` | no | `undefined` | The client this agent's runs use, unless a run passes its own `openrouter`. When unset, a run uses the client registered with `setOpenRouterClient` at the time it starts, else one built from `OPENROUTER_API_KEY` at the agent's first run (kept for its later runs). As a subagent, the agent uses this client, else the calling run's. |
 | `systemPrompt` | `string \| ((context: Record<string, unknown> \| undefined) => string)` | no | `undefined` | Default system prompt used for every run. Accepts a verbatim string or a function called with the run's `AgentRunOptions.context`; the function form is invoked once per LLM request so time-sensitive values (e.g. the user's local time) are re-evaluated each turn. Overridable per run via `AgentRunOptions.system`. |
 | `tools` | `(Tool<any> \| ServerTool)[]` | no | `[]` | Tools the agent may call. May contain other `Agent` instances to enable subagents, and `ServerTool`s such as `{ type: "openrouter:web_search" }`, which are sent to OpenRouter as given and run there (the loop dispatches nothing for them). |
 | `inputSchema` | `z.ZodType<Input>` | no | `z.object({ input: z.string() })` | Zod schema validating the tool-input shape **only when this agent is invoked as a tool by a parent**. Top-level callers pass `string \| Message[]` directly to `run()` and the schema is not consulted. With a custom schema, the validated arguments reach the child run (and the `display` hooks) as their JSON string (`{"topic":"tides"}`); only the default `{ input }` shape, or a bare `z.string()`, passes the string through as is. Arguments with no JSON form are a tool error (`"sub-agent input is empty"`). |
@@ -98,7 +100,7 @@ Source: `src/agent/Agent.ts:49-90`.
 | `sessionStore` | `SessionStore` | no | `new InMemorySessionStore()` | Backing store for conversation history. The store is consulted only when the caller also passes `options.sessionId`. |
 | `display` | `AgentDisplayHooks` | no | `undefined` | Optional display hooks that decorate `agent:start` and `agent:end` events with human-readable `display` payloads. See [`AgentDisplayHooks`](#agentdisplayhooks). |
 | `asTool` | `{ metadata?: (result: Result, input: Input) => Record<string, unknown> \| undefined } \| undefined` | no | `undefined` | Customizations that fire only when this agent is invoked as a subagent by a parent. `asTool.metadata` computes structured metadata to attach to the outer `tool:end.metadata` field; called once after the inner run resolves. Receives the inner `Result` and the validated input args. Silently ignored when the agent runs at top level (`agent.run(...)` without a parent dispatching it). |
-| `retry` | `RetryConfig` | no | `{ maxAttempts: 3, initialDelayMs: 500, maxDelayMs: 8000, idleTimeoutMs: 60_000, isRetryable: defaultIsRetryable }` | Retry policy for transient LLM-call failures. `idleTimeoutMs` set here applies to the stream; fields left unset fall back to the client's `retry`, then the defaults. Retries are scoped to the **pre-first-content-delta** window per turn — once any `message:delta` has been emitted, a subsequent failure is committed (`stopReason: "error"`) and never retried. Set `maxAttempts: 1` to disable retries. See [Retry behavior](#retry-behavior) and [openrouter.md `RetryConfig`](./openrouter.md#retryconfig). |
+| `retry` | `RetryConfig` | no | `{ maxAttempts: 3, initialDelayMs: 500, maxDelayMs: 8000, idleTimeoutMs: 60_000, isRetryable: defaultIsRetryable }` | Retry policy for transient LLM-call failures. Precedence, field by field: the run's `retry`, then this, then the run's client's `retry` (`OpenRouterClient.retry`), then the defaults. Retries are scoped to the **pre-first-content-delta** window per turn — once any `message:delta` has been emitted, a subsequent failure is committed (`stopReason: "error"`) and never retried. Set `maxAttempts: 1` to disable retries. See [Retry behavior](#retry-behavior) and [openrouter.md `RetryConfig`](./openrouter.md#retryconfig). |
 | `cache` | `{ systemPrompt?: boolean \| { type: "ephemeral" }; tools?: boolean \| { type: "ephemeral" } }` | no | `undefined` (both sub-fields off) | Enable provider-side prompt caching for the agent's owned static content. See [`cache` and prompt caching](#cache-and-prompt-caching). |
 
 **`display` bubble-up to outer tool events.** When this agent is invoked as a subagent (passed in another agent's `tools` array), the same `display` payload produced by these hooks is also attached to the parent's outer `tool:start` and `tool:end` events. Configure once, applies in both places. UIs that render only outer tool events (the common case) get the rich titles and content automatically. The inner `Result` is bound to its invocation via per-call `metadata` identity (a non-enumerable Symbol attachment), so a single child Agent shared as a tool across concurrent parent runs renders the right `Result` per parent — there is no shared closure that can be raced (`src/agent/Agent.ts:181-200`).
@@ -205,6 +207,7 @@ The single run entry point. **There is no separate `runStream` method** — the 
 
 **Behavior:**
 
+- **The OpenRouter client is resolved first.** In order: `options.openrouter`, `AgentConfig.openrouter`, the client registered with `setOpenRouterClient` (read now, so one registered after `new Agent` is used), then a client built from `OPENROUTER_API_KEY` on the first run that needs it, kept for this agent's later runs. This happens before the session is reserved, so a missing key throws synchronously and leaves the session free.
 - **Session reservation is synchronous.** If `options.sessionId` is provided and is already running on this agent's session store instance (started by this or any other `Agent` sharing that store), `run` throws `SessionBusyError` **before** returning (`src/agent/Agent.ts:523`, `src/agent/Agent.ts:551-562`). Callers must wrap the call in `try/catch`, not `try { await ... } catch`.
 - **Loop kicks off eagerly.** The underlying `runLoop` starts inside the `AgentRun` constructor; events buffer until consumed (`src/agent/AgentRun.ts:69-124`).
 - **Session lock is released in `finally`.** Whether the run succeeds, errors, or aborts, the session id is freed when the run callback settles (`src/agent/Agent.ts:526-536`).
@@ -221,6 +224,7 @@ The single run entry point. **There is no separate `runStream` method** — the 
 **Throws:**
 
 - `SessionBusyError` — synchronously, if `options.sessionId` is already running on this agent's session store instance. The lock is per store instance within one process; separate processes sharing a backend must serialize runs per session themselves.
+- `Error("OPENROUTER_API_KEY is not set...")` — synchronously, when no client resolves (none on the run, the agent or the registry) and no `OPENROUTER_API_KEY` is set. It is thrown before the session lock is taken, so the same `sessionId` can run again once a client or key is available.
 
 **Examples:**
 
@@ -253,7 +257,7 @@ const final = await run.result;
 
 ### `AgentRunOptions`
 
-Source: `src/agent/Agent.ts:196-203`. Defined as `Omit<RunLoopOptions, "parentRunId"> & { parentRunId?: string }`, so the full shape is the union of the loop-level fields plus `parentRunId`.
+Source: `src/agent/Agent.ts:196-203`. Defined as `Omit<RunLoopOptions, "parentRunId"> & { parentRunId?: string; openrouter?: OpenRouterClient }`, so the full shape is the union of the loop-level fields plus `parentRunId` and `openrouter`.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -262,8 +266,9 @@ Source: `src/agent/Agent.ts:196-203`. Defined as `Omit<RunLoopOptions, "parentRu
 | `signal` | `AbortSignal` | no | `undefined` | Cancellation signal. When aborted, the loop terminates with `stopReason: "aborted"` and **skips session persistence** so the same `input` can be safely retried. |
 | `maxTurns` | `number` | no | `AgentConfig.maxTurns` (`10`) | Per-call override of the maximum LLM/tool turn count. |
 | `client` | `LLMConfig` | no | `undefined` | Per-call OpenRouter overrides; merged on top of `AgentConfig.client` (`src/agent/loop.ts:590-593`). |
+| `openrouter` | `OpenRouterClient` | no | `undefined` | The client for this run only, for example one per tenant on a multi-tenant server. Wins over `AgentConfig.openrouter` and the registered client. Its `retry` is the base of the run's retry policy, and subagents run on it unless they were built with their own `openrouter`. |
 | `parentRunId` | `string` | no | `undefined` | If set, the resulting `agent:start` event reports this run as a child of `parentRunId`. Subagent invocations set this automatically inside the tool wrapper; explicit callers rarely need it. |
-| `retry` | `RetryConfig` | no | inherits `AgentConfig.retry` | Per-call retry override. Merged field-by-field on top of the Agent default: any field unspecified here falls through to the Agent's `retry`, then to the built-in defaults. So `agent.run(input, { retry: { maxAttempts: 5 } })` uses 5 attempts and inherits `initialDelayMs`, `maxDelayMs`, `idleTimeoutMs`, and `isRetryable` from the Agent. `idleTimeoutMs` set here, or on the Agent, takes effect on the stream; where neither sets it, the client's applies. |
+| `retry` | `RetryConfig` | no | inherits `AgentConfig.retry` | Per-call retry override. Merged field-by-field: any field unspecified here (or set to `undefined`) falls through to the Agent's `retry`, then to the run's client's `retry` (`OpenRouterClient.retry`), then to the built-in defaults. So `agent.run(input, { retry: { maxAttempts: 5 } })` uses 5 attempts and inherits `initialDelayMs`, `maxDelayMs`, `idleTimeoutMs`, and `isRetryable` from the Agent or the client. |
 | `context` | `Record<string, unknown>` | no | `undefined` | Caller-supplied data bag propagated verbatim into every `ToolDeps.context` for this run. Useful for threading per-request state (user id, timezone, tenant, etc.) into tool implementations without the LLM ever seeing it. Never sent to the model. When this agent invokes a subagent, the same `context` object is forwarded into the subagent's `runLoop` so tools at any depth of nesting observe the same value. |
 
 ### Context and dynamic system prompts
@@ -603,7 +608,7 @@ An abort during a tool batch ends the run without waiting for the running tool, 
 
 ### Retry behavior
 
-Each turn allocates a fresh `RetryBudget` from the resolved `RetryConfig` (per-run override merged on top of `AgentConfig.retry`, with built-in defaults filling any unset fields). The same budget is shared across the two retry layers — the OpenRouter client (connection-level: 4xx-retryable / 5xx / pre-headers transport errors) and the agent loop (stream-level: `StreamTruncatedError`, `IdleTimeoutError`, mid-stream provider errors observed before any `message:delta`). **Budgets do not compound across layers.**
+Each turn allocates a fresh `RetryBudget` from the resolved `RetryConfig` (per-run override merged on top of `AgentConfig.retry`, on top of the run's client's `retry`, with built-in defaults filling any unset fields). The same budget is shared across the two retry layers — the OpenRouter client (connection-level: 4xx-retryable / 5xx / pre-headers transport errors) and the agent loop (stream-level: `StreamTruncatedError`, `IdleTimeoutError`, mid-stream provider errors observed before any `message:delta`). **Budgets do not compound across layers.**
 
 The retry window for a turn is open until the first `message:delta` is emitted. Concretely, the loop tracks `hasEmittedContentDelta` (set the first time `message:delta` is emitted for the current turn). Failures with `hasEmittedContentDelta === false` are eligible for retry; failures with `hasEmittedContentDelta === true` fall through to the existing error path (`stopReason: "error"`, no session persistence, client keeps the partial output it already received). The flag is **sticky across attempts within the same turn** — once any delta has reached the consumer the boundary is crossed permanently for that turn, regardless of what later attempts do.
 
@@ -620,6 +625,8 @@ The attempt's collected chunks (content, reasoning, refusal, annotations and too
 ### Subagent event bubbling
 
 When an `Agent` is invoked as a tool, the wrapper `execute` (`src/agent/Agent.ts:175-203`) creates an internal `AgentRun` whose `emit` forwards every event to **both** the parent's `deps.emit` and the inner handle. The result is that a single outer event stream contains interleaved events from arbitrarily nested subagent runs. Each `agent:start` carries `parentRunId` (set from `deps.runId` at the wrapper boundary); each `agent:end` carries the matching `runId`. Top-level consumers must filter by `runId` to identify a specific run's terminal event — `AgentRun` does this internally so `await run` always resolves to the *outer* run's `Result`.
+
+**Which client a subagent uses.** A subagent runs on its own `AgentConfig.openrouter` when it has one. Otherwise it uses the calling run's client (`ToolDeps.openrouter`), so a client passed per run reaches every subagent. Only when neither exists does it fall back to the registered client, then to its own client built from `OPENROUTER_API_KEY`. It does not inherit the parent's per-run `client` (`LLMConfig`), `maxTurns`, `system` or `sessionId`.
 
 **Subagent message events do not bubble.** When an Agent runs as a subagent, every `message*` event it emits (`message:delta`, `message:preamble`, `message`) stays on the subagent's own `AgentRun` and is **not** forwarded to the parent's NDJSON stream. Semantically a subagent is a tool from the parent's perspective; its internal "assistant said X" reasoning addresses the parent loop, not the end user, so it would only confuse a chat UI to render it as an assistant bubble. All other inner events (`agent:start`, `agent:end`, `tool:start`, `tool:progress`, `tool:end`, `retry`, `error`) bubble upward unchanged for full observability of subagent activity.
 

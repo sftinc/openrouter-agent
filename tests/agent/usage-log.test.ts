@@ -29,8 +29,8 @@ describe("usageLog — turn entries", () => {
       description: "t",
       systemPrompt: "s",
       client: { model: "x" },
+      openrouter: client,
     });
-    (agent as unknown as { openrouter: OpenRouterClient }).openrouter = client;
 
     const result = await agent.run("hi");
     expect(result.usageLog).toHaveLength(1);
@@ -101,8 +101,8 @@ describe("usageLog — tool entries", () => {
       systemPrompt: "s",
       client: { model: "x" },
       tools: [echo],
+      openrouter: client,
     });
-    (agent as unknown as { openrouter: OpenRouterClient }).openrouter = client;
 
     const result = await agent.run("hi");
 
@@ -145,8 +145,8 @@ describe("usageLog — agent entries", () => {
       description: "inner",
       systemPrompt: "s",
       client: { model: "x" },
+      openrouter: innerClient,
     });
-    (inner as unknown as { openrouter: OpenRouterClient }).openrouter = innerClient;
 
     const outerClient = new OpenRouterClient({ apiKey: "test" });
     let outerTurn = 0;
@@ -176,8 +176,8 @@ describe("usageLog — agent entries", () => {
       systemPrompt: "s",
       client: { model: "x" },
       tools: [inner],
+      openrouter: outerClient,
     });
-    (outer as unknown as { openrouter: OpenRouterClient }).openrouter = outerClient;
 
     const result = await outer.run("go");
 
@@ -250,8 +250,8 @@ describe("usageLog — embed entries", () => {
       systemPrompt: "s",
       client: { model: "x" },
       tools: [vec],
+      openrouter: client,
     });
-    (agent as unknown as { openrouter: OpenRouterClient }).openrouter = client;
 
     const result = await agent.run("go");
     const embeds = result.usageLog.filter((e) => e.source === "embed");
@@ -286,8 +286,7 @@ describe("flattenUsageLog", () => {
         usage: { prompt_tokens: 5, completion_tokens: 5, total_tokens: 10 },
       } as any;
     });
-    const inner = new Agent({ name: "inner", description: "d", systemPrompt: "s", client: { model: "x" } });
-    (inner as unknown as { openrouter: OpenRouterClient }).openrouter = innerClient;
+    const inner = new Agent({ name: "inner", description: "d", systemPrompt: "s", client: { model: "x" }, openrouter: innerClient });
 
     const outerClient = new OpenRouterClient({ apiKey: "test" });
     let n = 0;
@@ -313,8 +312,8 @@ describe("flattenUsageLog", () => {
     const outer = new Agent({
       name: "outer", description: "d", systemPrompt: "s", client: { model: "x" },
       tools: [inner],
+      openrouter: outerClient,
     });
-    (outer as unknown as { openrouter: OpenRouterClient }).openrouter = outerClient;
 
     const result = await outer.run("go");
     const flat = flattenUsageLog(result);
@@ -346,8 +345,7 @@ describe("usageLog — invariant", () => {
         },
       } as any;
     });
-    const inner = new Agent({ name: "inner", description: "d", systemPrompt: "s", client: { model: "x" } });
-    (inner as unknown as { openrouter: OpenRouterClient }).openrouter = innerClient;
+    const inner = new Agent({ name: "inner", description: "d", systemPrompt: "s", client: { model: "x" }, openrouter: innerClient });
 
     const outerClient = new OpenRouterClient({ apiKey: "test" });
     let n = 0;
@@ -373,8 +371,8 @@ describe("usageLog — invariant", () => {
     const outer = new Agent({
       name: "outer", description: "d", systemPrompt: "s", client: { model: "x" },
       tools: [inner],
+      openrouter: outerClient,
     });
-    (outer as unknown as { openrouter: OpenRouterClient }).openrouter = outerClient;
 
     const result = await outer.run("go");
 
@@ -415,8 +413,8 @@ describe("usageLog — partial-data preservation on errors", () => {
       description: "t",
       systemPrompt: "s",
       client: { model: "x" },
+      openrouter: client,
     });
-    (agent as unknown as { openrouter: OpenRouterClient }).openrouter = client;
 
     const result = await agent.run("hi");
 
@@ -479,8 +477,8 @@ describe("usageLog — partial-data preservation on errors", () => {
       systemPrompt: "s",
       client: { model: "x" },
       tools: [echo],
+      openrouter: client,
     });
-    (agent as unknown as { openrouter: OpenRouterClient }).openrouter = client;
 
     const result = await agent.run("go");
 
@@ -542,8 +540,8 @@ describe("usageLog — partial-data preservation on errors", () => {
       systemPrompt: "s",
       client: { model: "x" },
       tools: [vec],
+      openrouter: client,
     });
-    (agent as unknown as { openrouter: OpenRouterClient }).openrouter = client;
 
     const result = await agent.run("go");
 

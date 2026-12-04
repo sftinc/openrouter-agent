@@ -21,6 +21,7 @@ import type { ToolDisplayHooks } from "../tool/Tool.js";
 import type { ToolDeps, ToolResult } from "../tool/types.js";
 import type { SessionStore } from "../session/index.js";
 import { InMemorySessionStore, SessionBusyError } from "../session/index.js";
+import { withoutUndefined } from "../lib/index.js";
 import type { AgentDisplayHooks } from "./events.js";
 import { runLoop, type RunLoopConfig, type RunLoopOptions } from "./loop.js";
 import { AgentRun } from "./AgentRun.js";
@@ -59,6 +60,27 @@ export interface AgentConfig<Input> {
    * etc.). Merged on top of the global client defaults at run time.
    */
   client?: LLMConfig;
+  /**
+   * The {@link OpenRouterClient} this agent's runs use, unless a run passes
+   * its own {@link AgentRunOptions.openrouter}. When unset, a run uses the
+   * client registered with `setOpenRouterClient` at the time it starts, else
+   * one built from `OPENROUTER_API_KEY` at the agent's first run. As a
+   * subagent, the agent uses this client, else the calling run's. Optional;
+   * no default.
+   *
+   * @example
+   * ```ts
+   * import { Agent } from "./agent";
+   * import { OpenRouterClient } from "./openrouter";
+   *
+   * const agent = new Agent({
+   *   name: "writer",
+   *   description: "Drafts short prose.",
+   *   openrouter: new OpenRouterClient({ apiKey: process.env.TEAM_KEY }),
+   * });
+   * ```
+   */
+  openrouter?: OpenRouterClient;
   /**
    * System prompt used for every run unless explicitly overridden via
    * {@link AgentRunOptions.system}.
@@ -169,8 +191,9 @@ export interface AgentConfig<Input> {
   };
   /**
    * Optional retry policy for transient LLM-call failures. Applied to every
-   * run started by this Agent; per-run overrides via
-   * {@link AgentRunOptions.retry} merge field-by-field on top.
+   * run started by this Agent. Precedence, field by field: the run's
+   * {@link AgentRunOptions.retry}, then this, then the run's client's
+   * `retry` ({@link OpenRouterClient.retry}), then the defaults.
    *
    * Default: `{ maxAttempts: 3, initialDelayMs: 500, maxDelayMs: 8000, idleTimeoutMs: 60_000 }`.
    * Set `maxAttempts: 1` to disable retries.
@@ -233,6 +256,24 @@ export type AgentRunOptions = Omit<RunLoopOptions, "parentRunId"> & {
    * set it automatically.
    */
   parentRunId?: string;
+  /**
+   * The {@link OpenRouterClient} for this run only, for example one per
+   * tenant on a multi-tenant server. Optional. The client is resolved when
+   * the run starts, in this order: this option, {@link AgentConfig.openrouter},
+   * the client registered with `setOpenRouterClient`, then a client built
+   * from `OPENROUTER_API_KEY` at the agent's first run (kept for its later
+   * runs). Its `retry` is the base of the run's retry policy. Subagents run
+   * on it unless they were built with their own `openrouter`.
+   *
+   * @example
+   * ```ts
+   * import { OpenRouterClient } from "./openrouter";
+   *
+   * const tenant = new OpenRouterClient({ apiKey: tenantKey });
+   * const result = await agent.run("Summarize my inbox.", { openrouter: tenant });
+   * ```
+   */
+  openrouter?: OpenRouterClient;
 };
 
 /**
@@ -329,8 +370,10 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
   private readonly maxTurns: number;
   /** Backing session store; defaults to an `InMemorySessionStore` if not provided. */
   private readonly sessionStore: SessionStore;
-  /** Resolved OpenRouter client (global singleton when registered, otherwise a fresh one). */
-  private readonly openrouter: OpenRouterClient;
+  /** The client from {@link AgentConfig.openrouter}, if one was given. */
+  private readonly openrouterClient?: OpenRouterClient;
+  /** Built from `OPENROUTER_API_KEY` at the first run that finds no other client; reused after. */
+  private fallbackClient?: OpenRouterClient;
   /** Optional display hooks attached to lifecycle events. */
   private readonly agentDisplay?: AgentConfig<Input>["display"];
   /** Stored retry config; merged per-run with `RunLoopOptions.retry`. */
@@ -419,12 +462,13 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
       execute: async (args: Input, deps: ToolDeps): Promise<string | ToolResult> => {
         const inputStr = inputArgsToAgentInput(args);
         if (inputStr === undefined) throw new Error("sub-agent input is empty");
+        const client = this.resolveClient(this.openrouterClient ?? deps.openrouter);
 
         // Subagent: reuse the outer runId as parent, forward events upward.
         const parentEmit = deps.emit;
         const handle = new AgentRun(async (emit) => {
           await runLoop(
-            this.buildConfig(deps.runId),
+            this.buildConfig(client, deps.runId),
             inputStr,
             { signal: deps.signal, parentRunId: deps.runId, context: deps.context },
             (ev) => {
@@ -483,7 +527,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
     this.agentTools = config.tools ?? [];
     this.maxTurns = config.maxTurns ?? 10;
     this.sessionStore = config.sessionStore ?? new InMemorySessionStore();
-    this.openrouter = getOpenRouterClient() ?? new OpenRouterClient({});
+    this.openrouterClient = config.openrouter;
     this.agentDisplay = config.display;
     this.retryConfig = config.retry;
     this.cacheConfig = config.cache;
@@ -497,6 +541,12 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
    * already running on this agent's session store, whichever `Agent`
    * started that run.
    *
+   * The OpenRouter client is resolved here, before the session lock is
+   * taken: `options.openrouter`, then {@link AgentConfig.openrouter}, then
+   * the client registered with `setOpenRouterClient`, then a client built
+   * from `OPENROUTER_API_KEY` on the first run that needs it (kept for this
+   * agent's later runs).
+   *
    * @param input Either a single user prompt string (appended as a `user`
    *   role message), or a full `Message[]` to seed the conversation. When
    *   an array is provided, an embedded `system` role message overrides the
@@ -509,6 +559,10 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
    * @throws {SessionBusyError} Synchronously, if `options.sessionId` is
    *   already running on this agent's session store instance (the lock is
    *   per store instance within one process).
+   * @throws {Error} Synchronously, when no client resolves and neither
+   *   `OPENROUTER_API_KEY` nor an `apiKey` is set. It is thrown before the
+   *   session lock is taken, so the same `sessionId` can run again once a
+   *   client or key is available.
    *
    * @example
    * ```ts
@@ -529,11 +583,12 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
    * ```
    */
   run(input: string | Message[], options: AgentRunOptions = {}): AgentRun {
+    const client = this.resolveClient(options.openrouter ?? this.openrouterClient);
     const release = this.acquireSession(options.sessionId);
     return new AgentRun(async (emit) => {
       try {
         await runLoop(
-          this.buildConfig(options.parentRunId),
+          this.buildConfig(client, options.parentRunId),
           input,
           options,
           emit
@@ -570,16 +625,34 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
   }
 
   /**
+   * Pick the OpenRouter client for a run: `preferred` when given, else the
+   * client registered with `setOpenRouterClient` (read now, so a client
+   * registered after this agent was built is used), else this agent's
+   * fallback, built from `OPENROUTER_API_KEY` the first time it is needed.
+   *
+   * @param preferred The run's or the agent's client, already chosen by the
+   *   caller; `undefined` to fall through to the registry.
+   * @returns The client the run will use.
+   * @throws {Error} When the fallback has to be built and no API key is set.
+   */
+  private resolveClient(preferred: OpenRouterClient | undefined): OpenRouterClient {
+    return preferred ?? getOpenRouterClient() ?? (this.fallbackClient ??= new OpenRouterClient({}));
+  }
+
+  /**
    * Assemble the {@link RunLoopConfig} from this agent's configured fields.
    * Called fresh per run so a future mutation surface can re-read live
    * values without breaking in-flight runs.
    *
+   * @param client The OpenRouter client resolved for this run. Every request
+   *   goes through it, tools get it as `deps.openrouter`, and its `retry` is
+   *   the base the agent's `retry` is merged onto.
    * @param parentRunId Optional outer run id when this run is a subagent
    *   invocation. Reported on the resulting `agent:start` event.
    * @returns A complete {@link RunLoopConfig} ready to be handed to
    *   {@link runLoop}.
    */
-  private buildConfig(parentRunId?: string): RunLoopConfig {
+  private buildConfig(client: OpenRouterClient, parentRunId?: string): RunLoopConfig {
     return {
       agentName: this.name,
       systemPrompt: this.systemPrompt,
@@ -588,13 +661,14 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
       maxTurns: this.maxTurns,
       sessionStore: this.sessionStore,
       openrouter: {
-        completeStream: (req, opts) => this.openrouter.chat.completeStream(req, opts),
-        embed: (req, signal) => this.openrouter.embeddings.create(req, signal),
-        transcribe: (req, signal) => this.openrouter.audio.transcriptions.create(req, signal),
+        completeStream: (req, opts) => client.chat.completeStream(req, opts),
+        embed: (req, signal) => client.embeddings.create(req, signal),
+        transcribe: (req, signal) => client.audio.transcriptions.create(req, signal),
       },
+      openrouterClient: client,
       parentRunId,
       display: this.agentDisplay,
-      retry: this.retryConfig,
+      retry: { ...client.retry, ...withoutUndefined(this.retryConfig) },
       cache: this.cacheConfig,
     };
   }

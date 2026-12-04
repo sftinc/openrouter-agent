@@ -180,6 +180,25 @@ export class OpenRouterClient {
 	readonly embeddings: EmbeddingsNamespace
 	/** Audio sub-namespaces. */
 	readonly audio: AudioNamespace
+	/**
+	 * The resolved retry policy: `options.retry` filled in with the defaults
+	 * (`maxAttempts: 3`, `initialDelayMs: 500`, `maxDelayMs: 8000`,
+	 * `idleTimeoutMs: 60_000`, `isRetryable: defaultIsRetryable`). The
+	 * transport retries connections with it, and an {@link Agent} run on this
+	 * client starts from it: the agent's `retry` and the run's `retry` are
+	 * merged on top, field by field. Read-only; it never changes after
+	 * construction.
+	 *
+	 * @example
+	 * ```ts
+	 * import { OpenRouterClient } from "./openrouter";
+	 *
+	 * const client = new OpenRouterClient({ retry: { maxAttempts: 1 } });
+	 * client.retry.maxAttempts; // 1
+	 * client.retry.maxDelayMs;  // 8000
+	 * ```
+	 */
+	readonly retry: Required<RetryConfig>
 
 	/**
 	 * @param options Transport options + per-namespace defaults. All optional.
@@ -206,6 +225,7 @@ export class OpenRouterClient {
 			title: options.title,
 			retry: options.retry,
 		})
+		this.retry = transport.retry
 		this.chat = new ChatNamespace(transport, options.chat)
 		this.embeddings = new EmbeddingsNamespace(transport, options.embeddings)
 		this.audio = new AudioNamespace(transport, options.audio)

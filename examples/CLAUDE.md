@@ -12,7 +12,7 @@ A `node:http` server (port 3000, or `PORT`) with a browser chat client. It is th
 
 - `server.ts` routes `POST /api/chat` to `handleChat` and any `GET` to static files from `public/`.
 - `backend.ts` validates the body `{ message, sessionId }` and calls `handleAgentRun`.
-- `agent.ts` registers the client, then defines the tools, a `researcher` subagent, the exported `sessionStore` and the exported `agent`. Import order matters: `setOpenRouterClient` must run before the agents are constructed.
+- `agent.ts` registers the client, then defines the tools, a `researcher` subagent, the exported `sessionStore` and the exported `agent`. The client is read when a run starts, so the order of registration and construction doesn't matter.
 - **Session ids are server-owned.** The client sends the id it holds; if the store doesn't know it, the server issues a new UUID. The id comes back in `X-Session-Id` and the browser keeps it in `localStorage`.
 - **`public/chat.js` is plain JS with no SDK import.** It decodes the NDJSON stream by hand and keeps its own copy of `defaultDisplay`; update it when `defaultDisplay` in `src/agent/events.ts` changes.
 - It takes the top-level `runId` from the first `agent:start` without a `parentRunId`, and ignores `agent:end` and `error` events from other runs.

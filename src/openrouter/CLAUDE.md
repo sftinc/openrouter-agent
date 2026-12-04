@@ -10,7 +10,7 @@ Check request and response shapes against `docs/openrouter/` before changing wir
 - **`LLMConfig` is open.** It has an index signature, so any request field compiles (typos too) and is sent unchanged; the library reads nothing from it. Typed fields cannot be widened by it. `CacheControl` (the `cache_control` marker, with `ttl`) is defined here and re-exported by the root.
 - **Chat defaults are a shallow spread:** the fallback model `openai/gpt-5.4`, then the client's chat defaults, then the request. A field set to `undefined` in the defaults or the request is skipped, not sent as unset. Nested objects such as `reasoning` and `provider` are replaced whole, not merged.
 - **Embeddings and transcriptions merge per field with `??`.** Fallback models are `openai/text-embedding-3-small` and `openai/gpt-4o-mini-transcribe`.
-- **Registry (`default.ts`):** `setOpenRouterClient` overwrites one module-level client; `getOpenRouterClient` returns `undefined` when none is set. The fallback to a fresh client is in the `Agent` constructor, not here.
+- **Registry (`default.ts`):** `setOpenRouterClient` overwrites one module-level client; `getOpenRouterClient` returns `undefined` when none is set. The fallback to a fresh client is built by `Agent` at its first run, not here.
 - **`Transport`** owns the base URL (`https://openrouter.ai/api/v1`), the headers (`Authorization`, `HTTP-Referer` from `referer`, `X-OpenRouter-Title` from `title`) and the only read of `OPENROUTER_API_KEY`. Its constructor throws when there is no key.
 - `OPENROUTER_DEBUG` turns on request and response logging in each namespace, and logs non-2xx error responses in `Transport.fetchWithRetry`. Without it, errors surface only through the thrown `OpenRouterError`. Embedding vectors are redacted and transcription audio is never logged.
 
@@ -18,6 +18,7 @@ Check request and response shapes against `docs/openrouter/` before changing wir
 
 All of it is in `retry.ts`: `withRetry`, `computeBackoffDelay`, `createRetryBudget`, `parseRetryAfter`, `defaultIsRetryable` and `DEFAULT_RETRY_CONFIG` (3 attempts, 500 ms initial delay, 8000 ms cap, 60 s idle timeout).
 
+- **The client's `retry` reaches Agent runs** through `OpenRouterClient.retry` (the transport's resolved policy); precedence is run, agent, client, defaults.
 - **This folder retries only the connection stage.** `Transport.fetchWithRetry` wraps the `fetch` call, so it covers non-2xx responses and fetch rejections. `StreamTruncatedError` and `IdleTimeoutError` raised mid-stream leave `chat.complete` and `chat.completeStream` unretried.
 - **Mid-stream retry belongs to `src/agent/loop.ts`**, which wraps the whole stream in its own `withRetry` and passes its `retryBudget` in through `RequestOptions`. Both layers spend the same budget, so attempts don't multiply. Keep accepting a caller's budget.
 - Backoff is exponential with full jitter. `Retry-After` is a floor, and the result is capped again at `maxDelayMs`.

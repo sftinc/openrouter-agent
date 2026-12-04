@@ -99,8 +99,9 @@
  * Re-exports the value-level pieces of the OpenRouter integration:
  *
  * - {@link setOpenRouterClient} — register the project-wide
- *   {@link OpenRouterClient} (or build one from options). Call once at app
- *   startup, before constructing any {@link Agent}.
+ *   {@link OpenRouterClient} (or build one from options). Every
+ *   {@link Agent} run without its own `openrouter` client reads it when the
+ *   run starts.
  * - {@link OpenRouterClient} — thin HTTP client for OpenRouter's
  *   `/chat/completions` endpoint and the home for project-wide LLM defaults
  *   (model, sampling knobs, etc.) and OpenRouter auth/attribution headers.
@@ -192,9 +193,10 @@ export type { ToolConfig, ToolDisplayHooks, ToolDeps, ToolResult } from "./tool/
  * Agent layer (primary entry point).
  *
  * Re-exports the {@link Agent} class — owner of the run loop, the tool
- * registry, and the session store. An `Agent` reads the project's
- * {@link OpenRouterClient} (registered via {@link setOpenRouterClient}) at
- * construction time and exposes a single run method: `agent.run(input, options?)`
+ * registry, and the session store. Each run resolves its
+ * {@link OpenRouterClient} when it starts: the run's `openrouter` option, the
+ * agent's, the one registered via {@link setOpenRouterClient}, else one built
+ * from `OPENROUTER_API_KEY`. An `Agent` exposes a single run method: `agent.run(input, options?)`
  * returns an {@link AgentRun} handle that is *both* `PromiseLike<Result>` and
  * `AsyncIterable<AgentEvent>`. Either `await` it for the final {@link Result},
  * or `for await` it to observe {@link AgentEvent}s as they happen — choose

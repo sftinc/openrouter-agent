@@ -5,7 +5,7 @@ The agent layer: the `Agent` class, the `AgentRun` handle, the `runLoop` driver,
 `Agent.run()` takes the session lock, then returns `new AgentRun(emit => runLoop(...))`. The lock is released in a `finally` inside that closure.
 
 - **The lock is a module-level `WeakMap<SessionStore, Set<string>>`** (`activeSessions`), keyed by the agent's store instance, so two `Agent` instances that share one store share the lock. It is per store instance within one process; separate processes sharing a backend must serialize per session themselves. `SessionBusyError` is thrown before the `AgentRun` exists, so it is synchronous.
-- **The project client is read once, in the constructor** (`getOpenRouterClient() ?? new OpenRouterClient({})`). A later `setOpenRouterClient` call does not reach an existing agent.
+- **The client is resolved per run** (`resolveClient`): `options.openrouter`, then `AgentConfig.openrouter`, then `getOpenRouterClient()`, then a fallback built once per agent at its first run. It is resolved before the session lock, so a missing key throws synchronously and leaves the session free. `buildConfig` takes the client and starts the run's retry policy from `client.retry`, with the agent's `retry` on top (skipping `undefined`).
 - **`AgentRun` starts eagerly and buffers every event**, whether or not anyone iterates. `then` delegates to one memoized result promise. `[Symbol.asyncIterator]()` may be called once; a second call throws. The iterator's `return()` does not cancel the run: only the `AbortSignal` does.
 - **The result is the `agent:end` whose `runId` matches the first `agent:start`.** Subagent `agent:end` events pass through the same stream and must not settle the outer run.
 
@@ -25,7 +25,7 @@ The agent layer: the `Agent` class, the `AgentRun` handle, the `runLoop` driver,
 
 ## Subagents
 
-`Agent extends Tool`. Its `execute` runs a nested `runLoop` with `parentRunId` set to the caller's `runId`, and forwards `signal` and `context`. It does not forward the parent's per-run `client`, `maxTurns`, `system` or `sessionId`.
+`Agent extends Tool`. Its `execute` runs a nested `runLoop` with `parentRunId` set to the caller's `runId`, and forwards `signal` and `context`. It runs on its own `openrouter` client, else the calling run's (`deps.openrouter`, set from `RunLoopConfig.openrouterClient`), else the registry or its fallback. It does not forward the parent's per-run `client`, `maxTurns`, `system` or `sessionId`.
 
 - `message`, `message:delta` and `message:preamble` events stay on the inner run. Everything else bubbles to the parent.
 - The inner `Result` is attached to the tool result's metadata under the non-enumerable `INNER_RESULT_KEY` symbol. The loop reads it to fold usage into the parent and add one `"agent"` usage-log entry. It lives on the per-call metadata object, not in a closure, because one child agent can be called concurrently by several parents.

@@ -2181,19 +2181,23 @@ describe("abort during a tool batch", () => {
       await new Promise((_r, rej) => deps.signal!.addEventListener("abort", () => rej(new Error("aborted"))));
       return "never";
     });
-    const inner = new Agent({ name: "inner", description: "inner", tools: [wait] });
-    (inner as any).openrouter = {
-      chat: {
-        completeStream: () => mockStream(mockChunks({
-          content: null,
-          finish_reason: "tool_calls",
-          tool_calls: [callTo("in1", "wait")],
-          usage: { prompt_tokens: 11, completion_tokens: 22, total_tokens: 33 },
-        })),
-      },
-      embeddings: {},
-      audio: {},
-    };
+    const inner = new Agent({
+      name: "inner",
+      description: "inner",
+      tools: [wait],
+      openrouter: {
+        chat: {
+          completeStream: () => mockStream(mockChunks({
+            content: null,
+            finish_reason: "tool_calls",
+            tool_calls: [callTo("in1", "wait")],
+            usage: { prompt_tokens: 11, completion_tokens: 22, total_tokens: 33 },
+          })),
+        },
+        embeddings: {},
+        audio: {},
+      } as any,
+    });
     const cfg = mkConfig({ tools: [inner] });
     (cfg.openrouter.completeStream as any).mockImplementationOnce(() =>
       mockStream(mockChunks({

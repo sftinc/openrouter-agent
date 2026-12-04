@@ -10,7 +10,7 @@
  * @module tool/types
  */
 import type { Message, ToolCall, Usage } from "../types/index.js";
-import type { Annotation, EmbedRequest, EmbedResponse, LLMConfig, OpenRouterTool, TranscriptionRequest, TranscriptionResponse } from "../openrouter/index.js";
+import type { Annotation, EmbedRequest, EmbedResponse, LLMConfig, OpenRouterClient, OpenRouterTool, TranscriptionRequest, TranscriptionResponse } from "../openrouter/index.js";
 import type { AgentEvent } from "../agent/events.js";
 
 /**
@@ -80,9 +80,12 @@ export interface ToolDeps {
    * @returns The completion's `content` (or `null` on tool-only turns),
    *   {@link Usage} accounting, any `tool_calls` the model produced, and
    *   any `annotations` such as URL citations.
+   *   A tool call the model returned without an id gets a generated
+   *   `call_…` id.
    * @throws OpenRouterError When the provider reports an error mid-stream:
    *   the provider's `code`, `message` and `metadata`, or code `502` with
    *   "Unknown error from provider" for a bare `finish_reason: "error"`. The
+   *   partial response assembled before the error is on `err.body`. The
    *   call is not retried, and its usage is still logged.
    */
   complete: (
@@ -222,4 +225,33 @@ export interface ToolDeps {
    * ```
    */
   context?: Record<string, unknown>;
+  /**
+   * The OpenRouter client the current run resolved: the run's
+   * `openrouter` option, else its agent's, else the one registered with
+   * `setOpenRouterClient`, else one built from `OPENROUTER_API_KEY`.
+   * `complete`, `embed` and `transcribe` already go through it. A subagent
+   * (an `Agent` used as a tool) runs on it unless the subagent was built with
+   * its own `openrouter`, so a per-run (per-tenant) client reaches every
+   * subagent. Set by the loop on every call; optional only so a tool can be
+   * tested with a hand-built `ToolDeps`.
+   *
+   * @example
+   * ```ts
+   * import { Tool } from "./tool";
+   * import { z } from "zod";
+   *
+   * const raw = new Tool({
+   *   name: "raw_complete",
+   *   description: "Call the run's client directly, without usage logging.",
+   *   inputSchema: z.object({ prompt: z.string() }),
+   *   execute: async ({ prompt }, deps) => {
+   *     const res = await deps.openrouter!.chat.complete({
+   *       messages: [{ role: "user", content: prompt }],
+   *     });
+   *     return res.choices[0]?.message.content ?? "";
+   *   },
+   * });
+   * ```
+   */
+  openrouter?: OpenRouterClient;
 }

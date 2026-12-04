@@ -58,7 +58,7 @@ The `OpenRouterClient` surface is now organized into per-endpoint namespaces. Th
 
 ## `setOpenRouterClient`
 
-Register the project-wide `OpenRouterClient`. Call once at app startup, before constructing any `Agent`.
+Register the project-wide `OpenRouterClient`. Every `Agent` run without its own `openrouter` client reads it when the run starts, so it can be called before or after the agents are built.
 
 ### Signature
 
@@ -86,8 +86,8 @@ The resulting `OpenRouterClient` (the same instance you passed in, or the freshl
 
 ### Behavior notes
 
-- Calling this multiple times overwrites the previously registered client. `Agent` instances that have already cached a client are unaffected — only future `getOpenRouterClient()` calls see the new value (`src/openrouter/default.ts:31-34`).
-- This intentionally couples the process to one client; multi-tenant servers should not use this helper and should construct `OpenRouterClient` instances themselves (`src/openrouter/default.ts:20-22`).
+- Calling this multiple times overwrites the previously registered client. The new client takes effect on the next run of every `Agent`, including agents built before the call; runs already started keep the client they resolved.
+- A run or agent with its own `openrouter` client ignores the registry. Multi-tenant servers pass `openrouter` per run (`agent.run(input, { openrouter })`) rather than swapping the registered client.
 
 ### Example
 
@@ -129,6 +129,7 @@ class OpenRouterClient {
   readonly chat: ChatNamespace;
   readonly embeddings: EmbeddingsNamespace;
   readonly audio: AudioNamespace; // exposes `audio.transcriptions`
+  readonly retry: Required<RetryConfig>;
 }
 
 class ChatNamespace {
@@ -173,6 +174,15 @@ Source: `src/openrouter/client.ts`, `src/openrouter/chat.ts`, `src/openrouter/em
 | `options` | `OpenRouterClientOptions` | no | `{}` | Transport options (`apiKey`, `referer`, `title`, `retry`) plus per-namespace defaults (`chat`, `embeddings`, `audio.transcriptions`). See the `OpenRouterClientOptions` section below for field-by-field docs. |
 
 The constructor builds a single private `Transport` from `{ apiKey, referer, title, retry }` and hands it to each namespace along with that namespace's defaults. If `apiKey` is absent it falls back to `process.env.OPENROUTER_API_KEY`; if neither is set the `Transport` constructor throws.
+
+### Properties
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `chat` | `ChatNamespace` | Chat completions. |
+| `embeddings` | `EmbeddingsNamespace` | Embeddings. |
+| `audio` | `AudioNamespace` | `audio.transcriptions`. |
+| `retry` | `Required<RetryConfig>` (readonly) | The resolved retry policy: `options.retry` with every unset field filled from the defaults (`maxAttempts: 3`, `initialDelayMs: 500`, `maxDelayMs: 8000`, `idleTimeoutMs: 60_000`, `isRetryable: defaultIsRetryable`). The transport retries connections with it, and an `Agent` run on this client starts from it: the agent's `retry`, then the run's, are merged on top, field by field. |
 
 The constructor also emits `console.warn` advisories when:
 
@@ -1233,7 +1243,7 @@ The following symbols live in `src/openrouter/` but are **not** re-exported from
 
 | Symbol | Where | Status | Notes |
 | --- | --- | --- | --- |
-| `getOpenRouterClient` | `src/openrouter/default.ts:68-70` | Folder-exported, **not** package-exported | Internal accessor used by the `Agent` constructor to read the project-singleton client (returns `undefined` if none registered). External consumers should not rely on it. |
+| `getOpenRouterClient` | `src/openrouter/default.ts:68-70` | Folder-exported, **not** package-exported | Internal accessor `Agent` calls when a run starts without its own client, to read the project-singleton client (returns `undefined` if none registered). External consumers should not rely on it. |
 | `parseSseStream` | `src/openrouter/sse.ts:47-93` | Folder-exported, **not** package-exported | Low-level SSE parser used by `client.chat.completeStream`. Yields the JSON-parsed payload of each non-empty `data:` frame; terminates on the `[DONE]` sentinel. Exported from the folder so callers that want to consume an OpenRouter SSE stream directly can do so without going through the client. |
 | `FunctionTool` (type) | `src/openrouter/types.ts` | Folder-exported, **not** package-exported | The client-side variant of `OpenRouterTool`. Use `OpenRouterTool` from the package root and discriminate on `type`. |
 | `NonStreamingChoice` / `StreamingChoice` / `CompletionChunk` / `ToolCallDelta` / `ErrorResponse` | `src/openrouter/types.ts` | Folder-exported, **not** package-exported | Wire-shape detail types. Useful when consuming raw `OpenRouterClient` responses or building an SSE consumer; not needed for the high-level `Agent` API. |

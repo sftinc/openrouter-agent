@@ -78,7 +78,7 @@ console.log(result.stopReason);  // "done" | "max_turns" | "length" | "content_f
 console.log(result.usage);       // token + cost totals across the whole run
 ```
 
-`setOpenRouterClient(...)` is the simplest path; for tests or multi-tenant servers, construct an `OpenRouterClient` directly and pass it as `client` on either `AgentConfig` or per-run `AgentRunOptions`.
+`setOpenRouterClient(...)` is the simplest path; for tests or multi-tenant servers, construct an `OpenRouterClient` and pass it as `openrouter` on `AgentConfig` or on `run()` options.
 
 ## Prompt caching
 
@@ -257,7 +257,7 @@ Both helpers wire `AbortSignal` to the underlying transport (so a closed connect
 
 Concretely, an `Agent`:
 
-1. Reads the project-wide `OpenRouterClient` (set via `setOpenRouterClient`) at construction time, unless a per-agent or per-run `client` is provided.
+1. Resolves the client when a run starts: the run's `openrouter`, the agent's, the registered one, else one built from `OPENROUTER_API_KEY`.
 2. On each `run`, loads prior history from its `SessionStore` (defaulting to `InMemorySessionStore`), strips any persisted `system` messages, prepends the agent's `systemPrompt`, and appends the new user input.
 3. Posts the conversation to OpenRouter, observes `tool_calls`, validates each call's arguments with Zod, runs the tool's `execute(args, deps)`, and feeds the result back as a `role: "tool"` message.
 4. Repeats until the model returns a final assistant message, hits `maxTurns`, errors, or is aborted.

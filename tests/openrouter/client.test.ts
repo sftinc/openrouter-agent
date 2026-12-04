@@ -240,6 +240,12 @@ describe("OpenRouterClient", () => {
     await it.return?.();
     expect(cancelled).toBe(true);
   });
+
+  test("exposes the resolved retry policy", () => {
+    const c = new OpenRouterClient({ apiKey: "k", retry: { maxAttempts: 1 } });
+    expect(c.retry).toMatchObject({ maxAttempts: 1, initialDelayMs: 500, maxDelayMs: 8000, idleTimeoutMs: 60_000 });
+    expect(typeof c.retry.isRetryable).toBe("function");
+  });
 });
 
 describe("OpenRouterClient.completeStream — connection-level retry", () => {
