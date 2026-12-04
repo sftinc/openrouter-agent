@@ -204,8 +204,13 @@ a:focus-visible,
   padding: 9px 4px 9px 12px;
   font-size: 14px;
   line-height: 20px;
+  font-family: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border: 0;
+  background: none;
   color: var(--ink);
-  text-decoration: none;
+  cursor: pointer;
 }
 .chat-item.active .chat-open {
   font-weight: 700;

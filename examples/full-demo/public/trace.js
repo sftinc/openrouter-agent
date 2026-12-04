@@ -26,8 +26,19 @@ export function retryNote(event, count) {
   return `Retried ${count === 1 ? "once" : `${count} times`}: ${code ?? message}, waited ${event.delayMs} ms`;
 }
 
+const NO_CALLS_HINT = "This chat made no tool calls.";
+
 const pretty = (value) =>
   typeof value === "string" ? value : (JSON.stringify(value, null, 2) ?? "");
+
+/** A JSON string, pretty-printed; anything else (or malformed JSON) as it is. */
+function parsed(text) {
+  try {
+    return pretty(JSON.parse(text));
+  } catch {
+    return String(text ?? "");
+  }
+}
 
 /**
  * One run's trace. `el` is the whole panel (header, calls, footer); mount it in `#trace`.
@@ -51,7 +62,8 @@ export function createTrace() {
   const footEl = el("div", "trace-foot");
   footEl.append(callsEl, totalsEl);
   const head = el("div", "trace-head");
-  head.append(el("h2", undefined, "This run"), timeEl);
+  const titleEl = el("h2", undefined, "This run");
+  head.append(titleEl, timeEl);
   const root = el("div", "trace");
   root.append(head, bodyEl, footEl);
   bodyEl.append(el("p", "trace-hint", EMPTY_HINT));
@@ -111,6 +123,7 @@ export function createTrace() {
       runs.set(event.runId, run);
       if (!isChild) {
         stopTimer();
+        titleEl.textContent = "This run";
         runs = new Map([[event.runId, run]]);
         nodes = new Map();
         topStart = performance.now();
@@ -246,6 +259,47 @@ export function createTrace() {
       }
       callsEl.replaceChildren(el("summary", undefined, `Calls (${list.children.length})`), list);
       callsEl.hidden = !list.children.length;
+    },
+
+    /**
+     * Shows a stored transcript: each assistant note, then its calls with the arguments it sent and
+     * the result that came back. No timings, cost, sources or triage: the transcript holds none.
+     */
+    renderHistory(messages) {
+      stopTimer();
+      runs = new Map();
+      nodes = new Map();
+      titleEl.textContent = "From history";
+      timeEl.textContent = "";
+      for (const valueEl of [costEl, tokensEl, cachedEl]) valueEl.textContent = "—";
+      callsEl.hidden = true;
+      const results = new Map(
+        messages.filter((m) => m.role === "tool").map((m) => [m.tool_call_id, m.content]),
+      );
+      const rail = el("div", "rail");
+      for (const message of messages) {
+        if (message.role !== "assistant" || !message.tool_calls?.length) continue;
+        if (message.content?.trim()) rail.append(el("p", "note", message.content.trim()));
+        for (const { id, function: fn } of message.tool_calls) {
+          const call = el("details", "call");
+          call.dataset.state = "done";
+          const summary = el("summary");
+          summary.append(el("b", undefined, fn.name));
+          call.append(
+            summary,
+            el("div", "call-label", "Arguments"),
+            el("pre", undefined, parsed(fn.arguments)),
+          );
+          if (results.has(id)) {
+            call.append(
+              el("div", "call-label", "Result"),
+              el("pre", undefined, parsed(results.get(id))),
+            );
+          }
+          rail.append(call);
+        }
+      }
+      bodyEl.replaceChildren(rail.childElementCount ? rail : el("p", "trace-hint", NO_CALLS_HINT));
     },
 
     /** Every running call and run becomes `label` ("Stopped" or "Failed"); the clocks stop. */

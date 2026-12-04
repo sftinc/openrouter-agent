@@ -1,16 +1,20 @@
+import { loadChats, removeChat, renameChat, renderChatList, saveChat } from "./chat-list.js";
 import {
   addUserMessage,
   createMessageList,
   createTurn,
+  renderHistory,
   showBanner,
   triageChips,
 } from "./chat-view.js";
 import { initComposer } from "./composer.js";
 import { createTrace } from "./trace.js";
 
-const SESSION_KEY = "openrouter-agent-demo-session";
 const messagesEl = document.getElementById("messages");
 const traceEl = document.getElementById("trace");
+const titleEl = document.getElementById("chat-title");
+const chatListEl = document.getElementById("chat-list");
+const newChatButton = document.getElementById("new-chat");
 
 // Vanilla mirror of the SDK's defaultDisplay and displayOf. Inlined so the demo stays
 // bundler-free; keep in sync with `src/agent/events.ts` if titles change.
@@ -98,22 +102,100 @@ const BANNERS = {
 const errorBanner = (message) =>
   `Something went wrong: ${message.replace(/[.\s]+$/, "")}. This turn isn't saved; try again.`;
 
-const state = {
-  id: localStorage.getItem(SESSION_KEY),
-  title: "New chat",
-  listEl: createMessageList(),
-  trace: createTrace(),
-  controller: null,
-  topRunId: null,
-  turn: null,
-};
-messagesEl.append(state.listEl);
-traceEl.append(state.trace.el);
+const NEW_TITLE = "New chat";
+const GONE = "That chat is gone: it never finished a turn, or it expired.";
+
+// Every chat opened in this page, by its server id; a chat with no id yet is keyed by a local one.
+// A chat that is not shown keeps streaming into its own detached DOM.
+const states = new Map();
+let active = null;
+let localKeys = 0;
+
+function makeState(id, title) {
+  const key = id ?? `new-${++localKeys}`;
+  const state = {
+    key,
+    id,
+    title,
+    listEl: createMessageList(),
+    trace: createTrace(),
+    controller: null,
+    topRunId: null,
+    turn: null,
+  };
+  states.set(key, state);
+  return state;
+}
+
+const refreshList = () =>
+  renderChatList(chatListEl, {
+    activeId: active?.id ?? null,
+    onOpen: openChat,
+    onDelete: deleteChat,
+  });
+
+/** Puts the chat in the message pane and the trace pane. */
+function show(state) {
+  // A chat that never reached the server has no row to come back to.
+  if (active && active !== state && !active.id && !active.controller) states.delete(active.key);
+  active = state;
+  const previous = messagesEl.querySelector(".list");
+  if (previous) previous.replaceWith(state.listEl);
+  else messagesEl.append(state.listEl);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  traceEl.replaceChildren(state.trace.el);
+  titleEl.textContent = state.title || NEW_TITLE;
+  composer.setRunning(Boolean(state.controller));
+  composer.note("");
+  refreshList();
+}
 
 const composer = initComposer({
-  onSend: (input) => send(state, input),
-  onStop: () => stop(state),
+  onSend: (input) => send(active, input),
+  onStop: () => stop(active),
 });
+
+export function newChat() {
+  // An empty chat is already the one to type in.
+  const fresh = active && !active.id && !active.controller && !active.listEl.hasChildNodes();
+  show(fresh ? active : makeState(null, ""));
+}
+
+/** Shows a chat from this page, or loads it from the server first. */
+export async function openChat(id) {
+  const open = states.get(id);
+  if (open) return show(open);
+  const response = await fetch(`/api/chats/${encodeURIComponent(id)}`).catch(() => null);
+  if (!response?.ok) {
+    if (response?.status === 404) {
+      removeChat(id);
+      newChat();
+      composer.note(GONE);
+    } else {
+      composer.note("Couldn't load that chat. Check your connection and try again.");
+    }
+    return;
+  }
+  const { messages } = await response.json();
+  const state = states.get(id) ?? makeState(id, loadChats().find((c) => c.id === id)?.title ?? "");
+  if (!state.listEl.hasChildNodes()) {
+    renderHistory(state.listEl, messages);
+    state.trace.renderHistory(messages);
+  }
+  show(state);
+}
+
+/** Stops the chat if it is running, deletes it on the server and drops it from the list. */
+export async function deleteChat(id) {
+  const state = states.get(id);
+  state?.controller?.abort();
+  await fetch(`/api/chats/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+  removeChat(id);
+  states.delete(id);
+  if (state === active) newChat();
+  else refreshList();
+  newChatButton.focus();
+}
 
 // Every event feeds the trace by runId, child runs included; only the top run paints the chat.
 function traceEvent(state, event) {
@@ -196,13 +278,28 @@ function handleEvent(state, event, run) {
   }
 }
 
+/** Keeps the chat's list entry in step with the id the server answered with. */
+function saveSession(state, message, sessionId) {
+  if (state.id !== sessionId) {
+    // A first turn that was stopped or failed was never saved, so the server issued a new id.
+    if (state.id) renameChat(state.id, sessionId);
+    states.delete(state.key);
+    state.key = state.id = sessionId;
+    states.set(sessionId, state);
+  }
+  if (!state.title) state.title = message.replace(/\s+/g, " ").trim().slice(0, 60);
+  saveChat({ id: sessionId, title: state.title, updatedAt: Date.now() });
+  if (state === active) titleEl.textContent = state.title;
+  refreshList();
+}
+
 export async function send(state, { message }) {
   const controller = new AbortController();
   state.controller = controller;
   state.topRunId = null;
   state.turn = null;
   const run = { errorShown: false, ended: false };
-  composer.setRunning(true);
+  if (state === active) composer.setRunning(true);
   addUserMessage(state.listEl, message, []);
   try {
     const response = await fetch("/api/chat", {
@@ -217,20 +314,17 @@ export async function send(state, { message }) {
     });
     if (response.status === 409) {
       showBanner(state.listEl, "info", BANNERS.busy);
-      composer.setText(message);
+      if (state === active) composer.setText(message);
       return;
     }
     if (!response.ok || !response.body) {
       const body = await response.json().catch(() => ({}));
       showBanner(state.listEl, "error", errorBanner(body.error ?? `HTTP ${response.status}`));
-      composer.setText(message);
+      if (state === active) composer.setText(message);
       return;
     }
     const sessionId = response.headers.get("X-Session-Id");
-    if (sessionId) {
-      state.id = sessionId;
-      localStorage.setItem(SESSION_KEY, sessionId);
-    }
+    if (sessionId) saveSession(state, message, sessionId);
     await readEvents(response.body, (event) => handleEvent(state, event, run));
     if (!run.ended) throw new Error("the connection dropped");
   } catch (err) {
@@ -242,8 +336,10 @@ export async function send(state, { message }) {
     if (!run.errorShown) showBanner(state.listEl, "error", errorBanner(err.message ?? String(err)));
   } finally {
     state.controller = null;
-    composer.setRunning(false);
-    composer.focus();
+    if (state === active) {
+      composer.setRunning(false);
+      composer.focus();
+    }
   }
 }
 
@@ -255,18 +351,7 @@ export function stop(state) {
   showBanner(state.listEl, "info", BANNERS.stopped);
 }
 
-document.getElementById("new-chat").addEventListener("click", () => {
-  stop(state);
-  localStorage.removeItem(SESSION_KEY);
-  state.id = null;
-  state.topRunId = null;
-  state.turn = null;
-  const listEl = createMessageList();
-  state.listEl.replaceWith(listEl);
-  state.listEl = listEl;
-  state.trace = createTrace();
-  traceEl.replaceChildren(state.trace.el);
-  composer.setText("");
-});
+newChatButton.addEventListener("click", newChat);
 
+newChat();
 composer.focus();

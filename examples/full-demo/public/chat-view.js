@@ -229,3 +229,36 @@ export class Turn {
 export function createTurn(listEl) {
   return new Turn(listEl);
 }
+
+/** A stored user message as the text and attachments `addUserMessage` takes. */
+function userParts(content) {
+  if (typeof content === "string") return { text: content, attachments: [] };
+  const texts = [];
+  const attachments = [];
+  for (const part of content ?? []) {
+    if (part.type === "text") texts.push(part.text);
+    else if (part.type === "image_url") {
+      const url = part.image_url?.url ?? "";
+      const type = /^data:(image\/[\w.+-]+)[;,]/.exec(url)?.[1] ?? "image/*";
+      attachments.push({ name: "Image", type, url });
+    } else if (part.type === "file") {
+      attachments.push({ name: part.file?.filename ?? "File", type: "application/pdf" });
+    }
+  }
+  return { text: texts.join("\n"), attachments };
+}
+
+/**
+ * Fills `listEl` from a stored transcript: user messages, and the final assistant answers with
+ * their reasoning. Assistant messages that only call tools, and the tool results, are left to the trace.
+ */
+export function renderHistory(listEl, messages) {
+  for (const message of messages) {
+    if (message.role === "user") {
+      const { text, attachments } = userParts(message.content);
+      addUserMessage(listEl, text, attachments);
+    } else if (message.role === "assistant" && !message.tool_calls?.length) {
+      if (message.content || reasoningText(message)) createTurn(listEl).finish(message);
+    }
+  }
+}
