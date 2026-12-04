@@ -1700,6 +1700,32 @@ describe("runLoop — retry behavior", () => {
     expect(errorEvents).toHaveLength(1);
   });
 
+  test("a retried attempt's usage is recorded", async () => {
+    const cfg = mkConfig();
+    (cfg.openrouter.completeStream as any)
+      .mockImplementationOnce(() =>
+        mockStream([
+          {
+            id: "gen-a",
+            object: "chat.completion.chunk",
+            created: 1,
+            model: "m",
+            choices: [{ finish_reason: "error", native_finish_reason: "error", delta: {} }],
+            error: { code: 503, message: "busy" },
+            usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 },
+          } as any,
+        ]),
+      )
+      .mockImplementationOnce(() => mockStream(mockChunks({ id: "gen-b", content: "ok" })));
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "hi", { retry: { maxAttempts: 2, initialDelayMs: 0, maxDelayMs: 0 } }, collect(events));
+    const r = endOf(events);
+    expect(r.usage.total_tokens).toBe(7 + 15);
+    const turns = r.usageLog.filter((e) => e.source === "turn");
+    expect(turns.map((e) => e.generationId)).toEqual(["gen-a", "gen-b"]);
+    expect(r.generationIds).toEqual(["gen-a", "gen-b"]);
+  });
+
   test("respects maxAttempts: 1 (no retries)", async () => {
     let calls = 0;
     const config = buildBaseConfig({

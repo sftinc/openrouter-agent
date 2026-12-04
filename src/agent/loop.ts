@@ -763,6 +763,13 @@ export async function runLoop(
   // follows `agent:end` and the returned Result doesn't change.
   let ended = false;
 
+  // Every usage entry goes through here: it is dropped once the run has ended.
+  const record = (e: UsageLogEntry): void => {
+    if (ended) return;
+    usage = addUsage(usage, e.usage);
+    usageLog.push(e);
+  };
+
   // Index of the assistant message currently invoking a tool batch. Set to the
   // messages-array index of the invoking assistant message just before the
   // tool-call dispatch loop and reset to -1 afterward. Shared across all
@@ -791,9 +798,8 @@ export async function runLoop(
         // Record any usage chunk we received before a stream error / abort —
         // tokens are billed regardless of how the stream terminated.
         res = assembleCompletionsResponse(chunks);
-        if (res.usage && !ended) {
-          usage = addUsage(usage, res.usage);
-          usageLog.push({
+        if (res.usage) {
+          record({
             source: "tool",
             runId,
             parentRunId,
@@ -818,7 +824,7 @@ export async function runLoop(
       const response = await config.openrouter.embed(request, signal);
       // Defensive: a malformed provider response without `usage` should not
       // break the tool. Skip the entry and return the response intact.
-      if (response.usage && !ended) {
+      if (response.usage) {
         // Embeddings produce no completion tokens; surface as 0 so the
         // sum-of-entries invariant on Result.usage holds field-by-field.
         const u: Usage = {
@@ -828,8 +834,7 @@ export async function runLoop(
           cost: response.usage.cost,
           prompt_tokens_details: response.usage.prompt_tokens_details,
         };
-        usage = addUsage(usage, u);
-        usageLog.push({
+        record({
           source: "embed",
           runId,
           parentRunId,
@@ -844,15 +849,14 @@ export async function runLoop(
     },
     transcribe: async (request) => {
       const response = await config.openrouter.transcribe(request, signal);
-      if (response.usage && !ended) {
+      if (response.usage) {
         const u: Usage = {
           prompt_tokens: response.usage.input_tokens,
           completion_tokens: response.usage.output_tokens,
           total_tokens: response.usage.total_tokens,
           cost: response.usage.cost,
         };
-        usage = addUsage(usage, u);
-        usageLog.push({
+        record({
           source: "transcribe",
           runId,
           parentRunId,
@@ -967,6 +971,18 @@ export async function runLoop(
           signal,
           onRetry: (info) => {
             if (generationId) generationIds.push(generationId);
+            if (turnUsage) {
+              record({
+                source: "turn",
+                runId,
+                parentRunId,
+                generationId: generationId ?? undefined,
+                usage: turnUsage,
+              });
+            }
+            // Counted now; the turn's `finally` must not count them again.
+            generationId = null;
+            turnUsage = undefined;
             const errAny = info.error as { code?: number; message?: string; metadata?: Record<string, unknown> };
             emit({
               type: "retry",
@@ -1013,8 +1029,7 @@ export async function runLoop(
       // how the stream terminated. Runs even when `catch` issues a `break`.
       if (generationId) generationIds.push(generationId);
       if (turnUsage) {
-        usage = addUsage(usage, turnUsage);
-        usageLog.push({
+        record({
           source: "turn",
           runId,
           parentRunId,
@@ -1087,7 +1102,6 @@ export async function runLoop(
         ? ((metadata as Record<PropertyKey, unknown>)[INNER_RESULT_KEY] as Result | undefined)
         : undefined;
       if (subResult) {
-        usage = addUsage(usage, subResult.usage);
         const entry: UsageLogEntry = {
           source: "agent",
           runId: subResult.runId,
@@ -1102,7 +1116,7 @@ export async function runLoop(
           writable: false,
           configurable: true,
         });
-        usageLog.push(entry);
+        record(entry);
       }
     }
     inflightAssistantIdx = -1;

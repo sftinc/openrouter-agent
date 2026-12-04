@@ -615,7 +615,7 @@ delayMs = max(delayMs, retryAfterMs ?? 0)   // honor Retry-After
 delayMs = min(delayMs, maxDelayMs)          // re-cap after the floor
 ```
 
-The attempt's collected chunks (content, reasoning, refusal, annotations and tool calls), `turnUsage` and the provider error are all discarded between attempts of the same turn, so the assistant message is built from the successful attempt only. The failed attempt's `generationId` (if assigned) **is** appended to `Result.generationIds` so the run reflects every upstream call made.
+The attempt's collected chunks (content, reasoning, refusal, annotations and tool calls) and the provider error are discarded between attempts of the same turn, so the assistant message is built from the successful attempt only. The failed attempt's `generationId` (if assigned) **and usage** are kept: the id is appended to `Result.generationIds`, and a `"turn"` entry is added to `Result.usageLog` (and summed into `Result.usage`) for each attempt that reported usage, so the run reflects every upstream call made.
 
 ### Subagent event bubbling
 
