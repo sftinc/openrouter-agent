@@ -57,7 +57,7 @@ function defaultDisplay(event: AgentEvent): EventDisplay;
 | --- | --- | --- | --- | --- |
 | `event` | `AgentEvent` | yes | — | Any event from the loop. The function is exhaustive over every variant. |
 
-**Returns** — `EventDisplay` (`{ title: string; content?: string }`). Per-variant output:
+**Returns** — `EventDisplay` (`{ title: string; content?: unknown }`). Per-variant output:
 
 | Event variant | `title` | `content` |
 | --- | --- | --- |
@@ -202,7 +202,7 @@ Per-variant typed handlers consumed by `consumeAgentEvents`. All fields are opti
 | `onToolStart` | `(e: Extract<AgentEvent, { type: "tool:start" }>) => void \| Promise<void>` | Called once when a tool invocation begins. |
 | `onToolProgress` | `(e: Extract<AgentEvent, { type: "tool:progress" }>) => void \| Promise<void>` | Called when a tool emits a manual progress signal via `deps.emit`. |
 | `onToolEnd` | `(e: Extract<AgentEvent, { type: "tool:end" }>) => void \| Promise<void>` | Called once when a tool invocation ends (success or failure). |
-| `onRetry` | `(e: Extract<AgentEvent, { type: "retry" }>) => void \| Promise<void>` | Called each time the loop retries a failed LLM call. Fires before the next attempt begins, after the computed backoff delay. Only fires before the first `message:delta` for a turn. |
+| `onRetry` | `(e: Extract<AgentEvent, { type: "retry" }>) => void \| Promise<void>` | Called each time the loop retries a failed LLM call. Fires before the backoff sleep, once the delay is computed. Only fires before the first `message:delta` for a turn. |
 | `onError` | `(e: Extract<AgentEvent, { type: "error" }>) => void \| Promise<void>` | Called when a fatal run error occurs. Always precedes `agent:end` with `stopReason: "error"`. Emitted at most once per run. |
 | `onAny` | `(e: AgentEvent) => void \| Promise<void>` | Catch-all that runs **after** any matching typed handler, useful for logging/telemetry. |
 

@@ -200,11 +200,11 @@ Each namespace exposes a `defaults` getter that returns a fresh shallow copy of 
 
 ```ts
 const client = new OpenRouterClient({
-  chat: { model: "x-ai/grok-4", temperature: 0.5 },
+  chat: { model: "x-ai/grok-4.7", temperature: 0.5 },
   embeddings: { model: "openai/text-embedding-3-small" },
   audio: { transcriptions: { model: "openai/whisper-1" } },
 });
-console.log(client.chat.defaults);                  // { model: "x-ai/grok-4", temperature: 0.5 }
+console.log(client.chat.defaults);                  // { model: "x-ai/grok-4.7", temperature: 0.5 }
 console.log(client.embeddings.defaults);            // { model: "openai/text-embedding-3-small" }
 console.log(client.audio.transcriptions.defaults);  // { model: "openai/whisper-1" }
 ```
@@ -300,8 +300,8 @@ POSTs a chat completion with `stream: true` and yields parsed SSE `CompletionChu
 - `OpenRouterError` on non-2xx responses (thrown before any chunks are yielded).
 - `StreamTruncatedError` with a `"streaming response had no body"` message when the response is OK but `response.body` is `null`.
 - Re-throws any error from the SSE parser (e.g. malformed JSON in a `data:` frame).
-- `StreamTruncatedError` when the SSE body ends without a `[DONE]` sentinel and without a terminal `finish_reason` and without a chunk carrying a top-level `error` (either counts as the end of the stream). Aborts the underlying `fetch` before throwing so the socket is freed.
-- `IdleTimeoutError` when no chunk arrives within the configured `idleTimeoutMs` window. Aborts the underlying `fetch` before throwing so the socket is freed.
+- `StreamTruncatedError` when the SSE body ends without a `[DONE]` sentinel and without a terminal `finish_reason` and without a chunk carrying a top-level `error` (either counts as the end of the stream). The response body is cancelled when iteration ends, which frees the socket.
+- `IdleTimeoutError` when no chunk arrives within the configured `idleTimeoutMs` window. The response body is cancelled when iteration ends, which frees the socket.
 
 #### Retry behavior
 
@@ -636,7 +636,7 @@ Application code that uses the high-level `Tool` class never builds these by han
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `type` | `"function"` | yes | — | Discriminator. |
-| `function.name` | `string` | yes | — | Name the model uses to invoke this tool. Must be unique within a request and match `[A-Za-z0-9_]+`. |
+| `function.name` | `string` | yes | — | Name the model uses to invoke this tool. Must be unique within a request. Use letters, digits, `_` and `-`, at most 64 characters (`^[A-Za-z0-9_-]{1,64}$`). |
 | `function.description` | `string` | yes | — | Natural-language description shown to the model. |
 | `function.parameters` | `object` | yes | — | JSON Schema (subset) describing arguments. The model emits `arguments` as a JSON string conforming to this schema. |
 
@@ -810,7 +810,7 @@ Parsed response from `client.embeddings.create`. Faithful to the OpenRouter (Ope
 
 ```ts
 const res = await client.embeddings.create({ model: "m", input: "hi" });
-const vec = res.data[0].embedding;
+const vec = res.data[0]?.embedding;
 if (typeof vec === "string") {
   // base64 — only when encoding_format was "base64"
 } else {
@@ -1129,7 +1129,7 @@ Note: `finish_reason: "content_filter"` is treated as a clean terminal state (`s
 
 ### `StreamTruncatedError`
 
-Raised by the SSE consumer when the response body ends without the `[DONE]` sentinel, without a terminal `finish_reason` and without a top-level `error` chunk. Replaces today's silent treat-as-EOF behavior in `src/openrouter/sse.ts` (`parseSseStream`). Aborts the underlying `fetch` before throwing so the socket is freed.
+Thrown by `src/openrouter/sse.ts` (`parseSseStream`) when the response body ends without the `[DONE]` sentinel, without a terminal `finish_reason` and without a top-level `error` chunk. `chat.completeStream` (`src/openrouter/chat.ts`) cancels the response body in a `finally` when iteration ends, which frees the socket.
 
 ```ts
 class StreamTruncatedError extends Error {
@@ -1148,7 +1148,7 @@ class StreamTruncatedError extends Error {
 
 ### `IdleTimeoutError`
 
-Raised by the SSE consumer when no chunk arrives within `RetryConfig.idleTimeoutMs`. Aborts the underlying `fetch` before throwing.
+Thrown by `src/openrouter/sse.ts` (`parseSseStream`) when no chunk arrives within `RetryConfig.idleTimeoutMs`. `chat.completeStream` (`src/openrouter/chat.ts`) cancels the response body in a `finally` when iteration ends, which frees the socket.
 
 ```ts
 class IdleTimeoutError extends Error {
@@ -1245,8 +1245,8 @@ The following symbols live in `src/openrouter/` but are **not** re-exported from
 | `NonStreamingChoice` / `StreamingChoice` / `CompletionChunk` / `ToolCallDelta` / `ErrorResponse` | `src/openrouter/types.ts` | Folder-exported, **not** package-exported | Wire-shape detail types. Useful when consuming raw `OpenRouterClient` responses or building an SSE consumer; not needed for the high-level `Agent` API. |
 | `assembleCompletionsResponse` | `src/openrouter/assembleCompletionsResponse.ts` | Folder-exported, **not** package-exported | `assembleCompletionsResponse(chunks: CompletionChunk[]): CompletionsResponse`. Pure: folds one stream's chunks into a `CompletionsResponse`, the way `client.chat.complete` does (see its Returns for what is assembled). |
 | `completionsResponseError` | `src/openrouter/completionsResponseError.ts` | Folder-exported, **not** package-exported | `completionsResponseError(res: CompletionsResponse): OpenRouterError \| undefined`. Pure: builds the `OpenRouterError` for a response that ended on a provider error (a bare `finish_reason: "error"` gets code 502), with the partial response on `err.body`; `undefined` otherwise. `client.chat.complete` and the agent loop both use it. |
-| `BASE_URL` | `src/openrouter/client.ts` | **Not exported** | Module-private constant `"https://openrouter.ai/api/v1"`. |
+| `BASE_URL` | `src/openrouter/transport.ts` | Exported from `transport.ts` only, **not** folder- or package-exported | The constant `"https://openrouter.ai/api/v1"`. `Transport.fetchWithRetry` prefixes every request path with it. |
 | `projectClient` | `src/openrouter/default.ts` | **Not exported** | Module-scope singleton holder. Mutated by `setOpenRouterClient`, read by `getOpenRouterClient`. |
 | `findFrameSeparator` / `extractData` | `src/openrouter/sse.ts` | **Not exported** | Helpers used by `parseSseStream`. |
 
-> **Note on type re-exports:** several wire-shape types (`NonStreamingChoice`, `StreamingChoice`, `CompletionChunk`, `ToolCallDelta`, `ErrorResponse`, `UrlCitationAnnotation`, `FunctionTool`) are exported from `src/openrouter/index.ts` but **not** from `src/index.ts`. If you need them in application code, the recommended path is to discriminate on the public union types (`OpenRouterTool`; `Annotation` is a root export from `src/types`) or — at your own risk — deep-import from the package's internal path. A future minor version may promote some of these to the public root.
+> **Note on type re-exports:** several wire-shape types (`NonStreamingChoice`, `StreamingChoice`, `CompletionChunk`, `ToolCallDelta`, `ErrorResponse`, `UrlCitationAnnotation`, `FunctionTool`) are exported from `src/openrouter/index.ts` but **not** from `src/index.ts`. These types are internal to `src/openrouter/`; the package's `exports` map blocks deep imports. Narrow on the public unions (`OpenRouterTool`, `Annotation`) instead.

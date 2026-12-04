@@ -1,6 +1,6 @@
 # Conversation Types (`src/types/`)
 
-The `src/types/` folder holds the wire-shape primitives that the agent loop exchanges with OpenRouter — the `Message` discriminated union, its supporting `ContentPart` (text, image, file, audio and video parts), `ToolCall`, `ReasoningDetail` and `Annotation` shapes, the cumulative `Usage` accounting record — together with `Result`, the value returned from `Agent.run()`. These mirror the OpenAI-compatible chat completions schema OpenRouter speaks; see [OpenRouter's chat-completion API docs](https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request) for the underlying wire contract. Public re-exports flow through `src/types/index.ts` and then through the package entrypoint `src/index.ts` so consumers can import them directly from `@sftinc/openrouter-agent`.
+The `src/types/` folder holds the wire-shape primitives that the agent loop exchanges with OpenRouter — the `Message` discriminated union, its supporting `ContentPart` (text, image, file, audio and video parts), `ToolCall`, `ReasoningDetail` and `Annotation` shapes, the cumulative `Usage` accounting record — together with `Result`, the value returned from `Agent.run()`. These mirror the OpenAI-compatible chat completions schema OpenRouter speaks; see [OpenRouter's chat-completion API docs](https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion) for the underlying wire contract. Public re-exports flow through `src/types/index.ts` and then through the package entrypoint `src/index.ts` so consumers can import them directly from `@sftinc/openrouter-agent`.
 
 Source files:
 
@@ -28,7 +28,7 @@ import type {
 import { flattenUsageLog } from "@sftinc/openrouter-agent";
 ```
 
-All nine types and the `flattenUsageLog` helper above are re-exported from the package root. Two additional helpers — the runtime arrays `MESSAGE_ROLES` / `STOP_REASONS` and their derived literal-union aliases `MessageRole` / `StopReason` — are exported from `src/types/index.ts` but are **not** currently re-exported from the package entrypoint. They are documented at the bottom of this page for completeness; if you need them externally, import them via a deep path or open an issue requesting public re-export.
+All nine types and the `flattenUsageLog` helper above are re-exported from the package root. Two additional helpers — the runtime arrays `MESSAGE_ROLES` / `STOP_REASONS` and their derived literal-union aliases `MessageRole` / `StopReason` — are exported from `src/types/index.ts` but are **not** currently re-exported from the package entrypoint. They are documented at the bottom of this page.
 
 ## `Message`
 
@@ -36,7 +36,7 @@ A single chat message exchanged with the LLM. Defined at `src/types/Message.ts` 
 
 Allowed `role` values: `"system" | "user" | "assistant" | "tool"`.
 
-By convention, `system` messages are sourced from `Agent` configuration rather than stored in `Result.messages` — see the codebase note "Sessions do not store system messages".
+The loop strips system messages from history and input, and sends the system prompt only on the wire, so a session never holds one.
 
 ### Variant: `role: "system"`
 
@@ -438,16 +438,16 @@ Helper for working with `Result.usageLog`. Re-exported from the package root.
 ```ts
 import { flattenUsageLog, INNER_RESULT_KEY } from "@sftinc/openrouter-agent";
 
-const flat = flattenUsageLog(result.usageLog);
+const flat = flattenUsageLog(result);
 // flat: only "turn" | "tool" | "embed" | "transcribe" entries — every "agent"
 // summary is replaced by its subagent's expanded entries (recursively).
 ```
 
-| Parameter   | Type                  | Required | Description                                            |
-| ----------- | --------------------- | -------- | ------------------------------------------------------ |
-| `usageLog`  | `UsageLogEntry[]`     | required | The `Result.usageLog` array (or any inner-result log). |
+| Parameter | Type     | Required | Description                                                  |
+| --------- | -------- | -------- | ------------------------------------------------------------ |
+| `result`  | `Result` | required | The run's `Result` (or a subagent's inner `Result`). Its `usageLog` is flattened. |
 
-**Returns:** a new `UsageLogEntry[]` containing only leaf entries. Subagent `"agent"` summaries are removed and replaced by the entries from their inner `Result.usageLog` (reached via the `INNER_RESULT_KEY` Symbol). Order is preserved.
+**Returns:** a new `UsageLogEntry[]` containing only leaf entries. Subagent `"agent"` summaries are removed and replaced by the entries from their inner `Result.usageLog` (reached via the `INNER_RESULT_KEY` Symbol). An `"agent"` entry with no inner `Result` is kept as is. Order is preserved.
 
 ## `stopReason` values
 
@@ -460,11 +460,11 @@ const flat = flattenUsageLog(result.usageLog);
 | `"aborted"`        | no                      | The caller cancelled the run via the `AbortSignal` passed in `AgentRunOptions.signal` (or an equivalent transport-level abort).              |
 | `"length"`         | no                      | The provider truncated output because it hit its own length cap (e.g. `max_tokens` saturated or a context-window ceiling was reached).       |
 | `"content_filter"` | no                      | The provider refused or filtered the response under its content policy.                                                                     |
-| `"error"`          | **yes**                 | A runtime or transport error occurred (network failure, provider 5xx, malformed response, tool execution failure, etc.). `Result.error` is populated with `{ code?, message, metadata? }`. |
+| `"error"`          | **yes**                 | A runtime or transport error occurred (network failure, provider 5xx, malformed response, a session store `get` or `set` that throws, etc.). `Result.error` is populated with `{ code?, message, metadata? }`. |
 
 ## Folder-internal exports (not on package root)
 
-These are exported from `src/types/index.ts` but are **not** re-exported from the package root in `src/index.ts`. They are listed here for completeness; external consumers should not rely on importing them from `@sftinc/openrouter-agent` until they are added to the public surface.
+These are exported from `src/types/index.ts` but are **not** re-exported from the package root in `src/index.ts`. They are internal to `src/types/`; the package's `exports` map blocks deep imports.
 
 ### `MESSAGE_ROLES`
 

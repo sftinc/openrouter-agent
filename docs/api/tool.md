@@ -18,7 +18,7 @@ import {
 } from "@sftinc/openrouter-agent";
 ```
 
-The folder's barrel file (`src/tool/index.ts`) re-exports `Tool`, `ToolConfig`, `ToolDisplayHooks` from `./Tool.js` and `ToolDeps`, `ToolResult` from `./types.js` (`src/tool/index.ts`). `src/index.ts` exports `Tool`; `src/index.ts` exports the four type aliases.
+The folder's barrel file (`src/tool/index.ts`) re-exports `Tool`, `ToolConfig`, `ToolDisplayHooks` from `./Tool.js` and `ToolDeps`, `ToolResult` from `./types.js` (`src/tool/index.ts`). `src/index.ts` exports `Tool` and the four type aliases.
 
 ## Public surface map
 
@@ -82,7 +82,7 @@ Build a tool from a `ToolConfig`. No validation of `name` or `description` is pe
 
 | Field         | Type                                                  | Required | Default     | Description                                                                                                                            |
 | ------------- | ----------------------------------------------------- | -------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`        | `string`                                              | yes      | —           | Stable identifier. Must be unique within an Agent's tool set and conform to OpenRouter's `[A-Za-z0-9_-]+` function-name pattern.       |
+| `name`        | `string`                                              | yes      | —           | Stable identifier. Must be unique within an Agent's tool set. Use letters, digits, `_` and `-`, at most 64 characters (`^[A-Za-z0-9_-]{1,64}$`).       |
 | `description` | `string`                                              | yes      | —           | Sent to the model. The LLM uses this to decide when to call the tool — be specific about inputs, side effects, and expected outputs.   |
 | `inputSchema` | `z.ZodType<Args>`                                     | yes      | —           | Zod schema validating model-supplied arguments and source for the JSON Schema advertised to OpenRouter.                                |
 | `execute`     | `(args: Args, deps: ToolDeps) => Promise<unknown>`    | yes      | —           | The implementation. Receives validated `args` and a `ToolDeps` bundle. Return value is normalized — see [Tool result coercion](#tool-result-coercion). |
@@ -129,12 +129,22 @@ Invoke the tool. Called by the agent loop after validating `args` against `Tool.
 **Example:**
 
 ```ts
-import { Tool } from "@sftinc/openrouter-agent";
+import { Tool, type ToolDeps } from "@sftinc/openrouter-agent";
+import { z } from "zod";
+
+const echo = new Tool({
+  name: "echo",
+  description: "Echo the text back.",
+  inputSchema: z.object({ text: z.string() }),
+  execute: async ({ text }) => text,
+});
+
+const complete = async () => ({ content: "", usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } });
 
 // Direct invocation (rare — usually the agent loop calls this for you)
 const out = await echo.execute(
   { text: "hi" },
-  { complete: async () => ({ content: "", usage: {} as any }) }
+  { complete } as unknown as ToolDeps, // only complete is used here
 );
 ```
 
@@ -193,7 +203,7 @@ Construction-time configuration for a `Tool`. The generic `Args` captures the in
 
 | Field         | Type                                                  | Required | Default     | Description                                                                                                                          |
 | ------------- | ----------------------------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`        | `string`                                              | yes      | —           | Stable identifier. Unique within an Agent's tool set; must match `[A-Za-z0-9_-]+`.                                                   |
+| `name`        | `string`                                              | yes      | —           | Stable identifier. Unique within an Agent's tool set. Use letters, digits, `_` and `-`, at most 64 characters (`^[A-Za-z0-9_-]{1,64}$`).                                                   |
 | `description` | `string`                                              | yes      | —           | Natural-language description sent to the model.                                                                                      |
 | `inputSchema` | `z.ZodType<Args>`                                     | yes      | —           | Zod schema for validating arguments and generating JSON Schema.                                                                      |
 | `execute`     | `(args: Args, deps: ToolDeps) => Promise<unknown>`    | yes      | —           | The implementation. Receives validated `args` and `deps`. May return a string, an object, a `ToolResult`, or throw.                  |
@@ -264,11 +274,11 @@ Dependencies injected into every tool's `execute()` call. Optional fields are al
 | `embed`        | `(request: EmbedRequest) => Promise<EmbedResponse>`                                                                                                                                                                        | yes      | —           | Issue an embeddings call using the active agent's OpenRouter client and configured `embeddings` defaults. Usage is folded into `Result.usage` and recorded as an `"embed"` entry on `Result.usageLog`, attributed to the calling tool. |
 | `transcribe`   | `(request: TranscriptionRequest) => Promise<TranscriptionResponse>`                                                                                                                                                        | yes      | —           | Issue a transcription call using the active agent's OpenRouter client and configured `audio.transcriptions` defaults. Usage is folded into `Result.usage` and recorded as a `"transcribe"` entry on `Result.usageLog`, attributed to the calling tool. |
 | `emit`         | `(event: AgentEvent) => void`                                                                                                                                                                                              | no       | `undefined` | Forward an `AgentEvent` into the parent run's event stream. Present when this tool is being executed inside a parent agent (e.g. an `Agent` wrapped as a tool). Guard with `if (deps.emit)`.    |
-| `signal`       | `AbortSignal`                                                                                                                                                                                                              | no       | `undefined` | Abort signal tied to the current run. Aborts when the consumer calls `AgentRun.abort()` or when an outer `AbortController` fires. Pass through to `fetch`, child processes, etc. The run doesn't wait for a tool that ignores it: on abort the tool is abandoned and the call ends with the tool error `"cancelled"` (a subagent is awaited instead, since it stops on the signal itself); once the run has ended, the abandoned tool's `emit` events and its `complete` / `embed` / `transcribe` usage are dropped. |
+| `signal`       | `AbortSignal`                                                                                                                                                                                                              | no       | `undefined` | Abort signal tied to the current run. Aborts when the run's `signal` (`AgentRunOptions.signal`) aborts. Pass through to `fetch`, child processes, etc. The run doesn't wait for a tool that ignores it: on abort the tool is abandoned and the call ends with the tool error `"cancelled"` (a subagent is awaited instead, since it stops on the signal itself); once the run has ended, the abandoned tool's `emit` events and its `complete` / `embed` / `transcribe` usage are dropped. |
 | `runId`        | `string`                                                                                                                                                                                                                   | no       | `undefined` | Identifier of the current run. Same value as the `runId` on every agent event for this run.                                                                                                       |
 | `parentRunId`  | `string`                                                                                                                                                                                                                   | no       | `undefined` | Identifier of the parent run when this tool is executing inside a subagent. Undefined for top-level runs.                                                                                         |
 | `getMessages`  | `() => Message[]`                                                                                                                                                                                                          | no       | `undefined` | Snapshot of the loop's in-memory messages at the moment of the call: prior session history, the user input, and every **completed** assistant/tool turn from this run. The assistant message currently invoking this tool is **excluded** so the snapshot is always a valid conversation forwardable to any provider (Anthropic rejects an unmatched `tool_use`). For parallel tool calls in a batch, sibling tools' results are also excluded. **The system prompt is never included.** Returns a fresh array each call; mutating it does not affect the loop. |
-| `context`      | `Record<string, unknown>`                                                                                                                                                                                                  | no       | `undefined` | Caller-supplied data bag passed through from `RunLoopOptions.context`. Treat as read-only; never sent to the LLM. `undefined` when the caller did not supply one. |
+| `context`      | `Record<string, unknown>`                                                                                                                                                                                                  | no       | `undefined` | Caller-supplied data bag passed through from `RunLoopOptions.context`. Shared by reference with sibling tools, subagents and the caller; treat it as read-only. Never sent to the LLM. `undefined` when the caller did not supply one. |
 | `openrouter`   | `OpenRouterClient`                                                                                                                                                                                                         | no       | `undefined` | The `OpenRouterClient` the current run resolved (the run's `openrouter`, else the agent's, else the registered one, else one built from `OPENROUTER_API_KEY`). `complete`, `embed` and `transcribe` already go through it. A subagent runs on it unless it was built with its own `openrouter`, so a per-run client reaches every subagent. Calls made on it directly are not added to the usage log. |
 
 `complete`'s `options` sub-fields:
@@ -383,7 +393,7 @@ Argument validation and JSON Schema generation both run off of `Tool.inputSchema
 
 2. **Runtime argument validation.** The loop parses the model's `tool_call.function.arguments` (a JSON string), then validates the parsed object with `inputSchema` before invoking `execute`. A validation failure short-circuits to a `tool:end` (error variant) event and a `role: "tool"` error message; `execute` is not called.
 
-3. **No name validation in the SDK.** `Tool`'s constructor does not validate `name` or `description` (`src/tool/Tool.ts`); OpenRouter rejects malformed names server-side. Tool names should match `[A-Za-z0-9_-]+` and be unique within a single agent's tool set.
+3. **No name validation in the SDK.** `Tool`'s constructor does not validate `name` or `description` (`src/tool/Tool.ts`); OpenRouter rejects malformed names server-side. Tool names should use letters, digits, `_` and `-`, at most 64 characters (`^[A-Za-z0-9_-]{1,64}$`), and be unique within a single agent's tool set.
 
 `zod` is a peer dependency (`^4.6.6`) that your project installs, so your app and the package share one copy; the package imports it via `import { z } from "zod"`. Schemas can be any `z.ZodType<Args>`: object schemas are typical, but primitives, unions, and discriminated unions all work as long as `z.toJSONSchema` can render them under the `draft-7` target.
 

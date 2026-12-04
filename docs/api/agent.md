@@ -40,6 +40,8 @@ Within the package, the folder index re-exports everything (`src/agent/index.ts`
 | `AgentDisplayHooks` | interface | `src/agent/events.ts` |
 | `EventDisplay` | interface | `src/agent/events.ts` |
 | `EventEmit` | type alias | `src/agent/events.ts` |
+| `CacheConfig` | interface | `src/agent/applyCacheControl.ts` |
+| `CacheControlInput` | type alias | `src/agent/applyCacheControl.ts` |
 | `INNER_RESULT_KEY` | unique symbol | `src/agent/Agent.ts` |
 
 The `defaultDisplay` value-level helper is co-located in `src/agent/events.ts` but is re-exported from `@sftinc/openrouter-agent` via `src/helpers/`, not from this folder's index.
@@ -195,6 +197,29 @@ await agent.run("Now do a shorter variant for social.");
 
 The cache is keyed by the provider on the byte-for-byte content of the prefix, so changes to `systemPrompt` or the tools array invalidate the corresponding entry. Conversation history is **not** part of what this config caches.
 
+A function-form `systemPrompt` that returns different text per request (the time to the second, a request id) changes the cached prefix and defeats `cache.systemPrompt`.
+
+### `CacheConfig`
+
+The type of `AgentConfig.cache`. Both fields are off when unset. Source: `src/agent/applyCacheControl.ts` (`CacheConfig`).
+
+```ts
+interface CacheConfig {
+  systemPrompt?: CacheControlInput;
+  tools?: CacheControlInput;
+}
+```
+
+### `CacheControlInput`
+
+The value each `CacheConfig` field takes. `true` means `{ type: "ephemeral" }`; `false` and `undefined` mean off; a `CacheControl` object is sent as given. Source: `src/agent/applyCacheControl.ts` (`CacheControlInput`).
+
+```ts
+type CacheControlInput = boolean | CacheControl;
+```
+
+`CacheControl` is documented in [openrouter.md](./openrouter.md#cachecontrol).
+
 ### `agent.run(input, options?)`
 
 Source: `src/agent/Agent.ts`.
@@ -302,18 +327,23 @@ new Tool({
 `systemPrompt` and the per-run `system` override accept a function that receives the same `context` and returns the rendered string:
 
 ```ts
+import { Agent } from "@sftinc/openrouter-agent";
+
 new Agent({
+  name: "assistant",
+  description: "General assistant.",
+  client: { model: "anthropic/claude-sonnet-4.6" },
   systemPrompt: (ctx) => {
     const tz = (ctx?.timezone as string) ?? "UTC";
-    const now = new Intl.DateTimeFormat("en-US", {
-      timeZone: tz, dateStyle: "full", timeStyle: "long",
+    const today = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz, dateStyle: "full",
     }).format(new Date());
-    return `You are an assistant. Local time: ${now} (${tz}).`;
+    return `You are an assistant. Today is ${today} (${tz}).`;
   },
 });
 ```
 
-The function is called once per request to the LLM. `context` is caller-owned and immutable through the call tree — there is no per-tool or per-subagent override.
+The function is called once per request to the LLM. `context` is one object shared by reference with sibling tools, subagents and the caller; treat it as read-only.
 
 ---
 
@@ -488,11 +518,11 @@ Source: `src/agent/events.ts`. Fires **once per failed retryable attempt**, *aft
 | `display` | `EventDisplay \| undefined` | Resolved display payload from `AgentDisplayHooks.retry`. Set only when that hook is configured; otherwise the key is absent. |
 
 Triggers (all must satisfy `isRetryable`, the per-turn retry budget must have remaining attempts, and the abort signal must not be set):
-- `OpenRouterError` with retryable status (default predicate: `408`, `429`, `500`, `502`, `503`, `504`, `524`, `529`).
-- Transport-level errors before headers (DNS, ECONNRESET, ECONNREFUSED, ETIMEDOUT, TLS).
 - `StreamTruncatedError` (stream ends without `[DONE]`, a terminal `finish_reason` or a top-level `error` chunk) raised from the SSE consumer.
 - `IdleTimeoutError` (no chunk within `idleTimeoutMs`) raised from the SSE consumer.
 - Mid-stream `chunk.error` or `finish_reason: "error"` seen before any `message:delta` has been emitted, when its `code` is retryable (see `defaultIsRetryable`) or missing (translated by the loop into a synthetic retryable error). A non-retryable code such as `400` or `401` ends the run at once with that code and message.
+
+HTTP 429 and 5xx retries made inside the client emit no `retry` event. The same goes for `408` and for transport errors before headers (DNS, ECONNRESET, ECONNREFUSED, ETIMEDOUT, TLS). The client retries them on the turn's shared budget, and the loop does not retry them again.
 
 `AbortError` is **never** retryable. An abort during the backoff sleep gives up immediately and surfaces via the existing aborted path (`stopReason: "aborted"`, no `error` event, no `retry` event for the give-up).
 
