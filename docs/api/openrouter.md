@@ -222,7 +222,11 @@ Drains `chat.completeStream` and assembles a single `CompletionsResponse`. The w
 
 #### Returns
 
-`Promise<CompletionsResponse>`.
+`Promise<CompletionsResponse>`, folded from the chunks by `assembleCompletionsResponse` (`src/openrouter/assembleCompletionsResponse.ts`).
+
+Assembled per choice: `message.content`, `message.tool_calls`, `message.reasoning` and `message.refusal` (deltas joined), `message.reasoning_details` (fragments of one `reasoning.text`, `reasoning.summary` or `reasoning.encrypted` entry merged by `type` and `index`; other entries kept whole), `message.annotations` (every chunk's, in order), `finish_reason`, `native_finish_reason` and `error`. Assembled once per response: `usage`, `provider`, `system_fingerprint` and the top-level `error`. A field that never arrived is left out.
+
+Not assembled: images, audio, logprobs, the `debug` echo and `openrouter_metadata`. Use `chat.completeStream` to read those from the chunks.
 
 A provider error that ends the stream mid-response does not throw. The promise resolves with `error` (top-level) or `choices[i].error` set and the partial output in `choices`, so callers must check both. A choice that ends with `finish_reason: "error"` and no error object gets `{ code: 502, message: "Unknown error from provider" }`.
 
@@ -262,7 +266,7 @@ console.log(res.choices[0]?.message.content);
 
 ### Method: `chat.completeStream`
 
-POSTs a chat completion with `stream: true` and yields parsed SSE `CompletionChunk` values as they arrive. The final chunk before the `[DONE]` sentinel typically carries `usage` with an empty `choices` array.
+POSTs a chat completion with `stream: true` and yields parsed SSE `CompletionChunk` values as they arrive. One chunk near the end carries `usage`; its `choices` may be non-empty, so read `usage` from whichever chunk has it.
 
 #### Parameters
 
@@ -724,6 +728,9 @@ Full non-streaming response from `/chat/completions`. Returned by `client.chat.c
 | `message.content` | `string \| null` | yes | — | Free-form text. May be `null` if the turn produced only tool calls. |
 | `message.role` | `string` | yes | — | Producer role — typically `"assistant"`. |
 | `message.tool_calls` | `ToolCall[]` | no | — | Tool calls the model emitted, if any. |
+| `message.reasoning` | `string \| null` | no | — | Plain-text reasoning the model produced before its reply. |
+| `message.reasoning_details` | `ReasoningDetail[]` | no | — | Structured reasoning entries. Send them back unchanged on later turns. |
+| `message.refusal` | `string \| null` | no | — | Refusal message when the model declined to answer. |
 | `message.annotations` | `Annotation[]` | no | — | Annotations such as URL citations from server tools. |
 | `error` | `ErrorResponse` | no | — | Populated when `finish_reason === "error"`. |
 
@@ -969,16 +976,19 @@ A single completion choice within an SSE chunk. Source: `src/openrouter/types.ts
 | `delta.content` | `string \| null` | yes | — | Text fragment to append, or `null` for non-text deltas. |
 | `delta.role` | `string` | no | — | Role declaration — typically only present on the very first delta. |
 | `delta.tool_calls` | `ToolCallDelta[]` | no | — | Tool-call fragments. |
+| `delta.reasoning` | `string \| null` | no | — | Reasoning text fragment to append. |
+| `delta.reasoning_details` | `ReasoningDetail[]` | no | — | Reasoning-detail fragments. A `reasoning.text`, `reasoning.summary` or `reasoning.encrypted` entry may arrive in pieces that share a `type` and `index`; join them per (`type`, `index`). |
+| `delta.refusal` | `string \| null` | no | — | Refusal text fragment to append. |
 | `delta.annotations` | `Annotation[]` | no | — | Annotations emitted incrementally on this delta — most commonly URL citations from server tools like `openrouter:web_search`. Each delta may carry zero or more; consumers should concatenate across all deltas of the same choice. |
 | `error` | `ErrorResponse` | no | — | Populated when this choice errored mid-stream. |
 
-Note: OpenRouter SSE choices in the wire payload also carry an `index` field which the type does not declare; the internal stream-assembler accounts for this via a position fallback in `src/openrouter/chat.ts`.
+Note: OpenRouter SSE choices in the wire payload also carry an `index` field which the type does not declare; `assembleCompletionsResponse` (`src/openrouter/assembleCompletionsResponse.ts`) reads it and falls back to the choice's position.
 
 ---
 
 ## `CompletionChunk`
 
-A single SSE chunk parsed from `/chat/completions` when `stream: true`. The final chunk before `[DONE]` carries `usage` with an empty `choices` array; all other chunks carry one or more `StreamingChoice`. Source: `src/openrouter/types.ts:421-434`.
+A single SSE chunk parsed from `/chat/completions` when `stream: true`. Most chunks carry one or more `StreamingChoice`. One chunk near the end carries `usage`; its `choices` may be non-empty, so read `usage` from whichever chunk has it. Source: `src/openrouter/types.ts:421-434`.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -986,8 +996,8 @@ A single SSE chunk parsed from `/chat/completions` when `stream: true`. The fina
 | `object` | `"chat.completion.chunk"` | yes | — | Object discriminator. |
 | `created` | `number` | yes | — | Unix epoch (seconds) for the start of the response. |
 | `model` | `string` | yes | — | The model actually serving the response. |
-| `choices` | `StreamingChoice[]` | yes | — | Streaming choices in this chunk. Empty on the final usage-only chunk. |
-| `usage` | `Usage` | no | — | Token usage. Typically present only on the final chunk. |
+| `choices` | `StreamingChoice[]` | yes | — | Streaming choices in this chunk. May be empty, and may be non-empty on the chunk that carries `usage`. |
+| `usage` | `Usage` | no | — | Token usage. Present on one chunk near the end, which may also carry `choices`. |
 | `provider` | `string` | no | — | Upstream provider that served this chunk (e.g. `"OpenAI"`, `"Anthropic"`). |
 | `system_fingerprint` | `string` | no | — | Provider fingerprint (OpenAI-style). Absent on most non-OpenAI models. |
 | `error` | `ErrorResponse` | no | — | Top-level error reported on this chunk (e.g. server-tool failure mid-stream). Distinct from `StreamingChoice.error` — arrives on chunks that have an empty `choices` array. |
@@ -1227,7 +1237,7 @@ The following symbols live in `src/openrouter/` but are **not** re-exported from
 | `parseSseStream` | `src/openrouter/sse.ts:47-93` | Folder-exported, **not** package-exported | Low-level SSE parser used by `client.chat.completeStream`. Yields the JSON-parsed payload of each non-empty `data:` frame; terminates on the `[DONE]` sentinel. Exported from the folder so callers that want to consume an OpenRouter SSE stream directly can do so without going through the client. |
 | `FunctionTool` (type) | `src/openrouter/types.ts` | Folder-exported, **not** package-exported | The client-side variant of `OpenRouterTool`. Use `OpenRouterTool` from the package root and discriminate on `type`. |
 | `NonStreamingChoice` / `StreamingChoice` / `CompletionChunk` / `ToolCallDelta` / `ErrorResponse` | `src/openrouter/types.ts` | Folder-exported, **not** package-exported | Wire-shape detail types. Useful when consuming raw `OpenRouterClient` responses or building an SSE consumer; not needed for the high-level `Agent` API. |
-| `assembleCompletionsResponse` | `src/openrouter/client.ts:417-509` | **Not exported** | Folds streaming chunks into a single `CompletionsResponse` for `OPENROUTER_DEBUG` logging only; not on any export path. |
+| `assembleCompletionsResponse` | `src/openrouter/assembleCompletionsResponse.ts` | Folder-exported, **not** package-exported | `assembleCompletionsResponse(chunks: CompletionChunk[]): CompletionsResponse`. Pure: folds one stream's chunks into a `CompletionsResponse`, the way `client.chat.complete` does (see its Returns for what is assembled). |
 | `BASE_URL` | `src/openrouter/client.ts:122` | **Not exported** | Module-private constant `"https://openrouter.ai/api/v1"`. |
 | `projectClient` | `src/openrouter/default.ts:23` | **Not exported** | Module-scope singleton holder. Mutated by `setOpenRouterClient`, read by `getOpenRouterClient`. |
 | `findFrameSeparator` / `extractData` | `src/openrouter/sse.ts:107-142` | **Not exported** | Helpers used by `parseSseStream`. |

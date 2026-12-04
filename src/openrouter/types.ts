@@ -14,7 +14,7 @@
  * registry on the agent).
  */
 
-import type { Annotation, Message, ToolCall, Usage } from '../types/index.js'
+import type { Annotation, Message, ReasoningDetail, ToolCall, Usage } from '../types/index.js'
 
 /**
  * Anthropic-style prompt-cache marker. `ttl` picks how long the cached
@@ -332,6 +332,15 @@ export interface NonStreamingChoice {
 		role: string
 		/** Tool calls the model emitted, if any. */
 		tool_calls?: ToolCall[]
+		/** Plain-text reasoning the model produced before its reply, if any. */
+		reasoning?: string | null
+		/**
+		 * Structured reasoning entries, if any. Send them back unchanged on
+		 * later turns; see {@link ReasoningDetail}.
+		 */
+		reasoning_details?: ReasoningDetail[]
+		/** Refusal message when the model declined to answer, if any. */
+		refusal?: string | null
 		/** Annotations (e.g. URL citations from server tools). */
 		annotations?: Annotation[]
 	}
@@ -451,6 +460,17 @@ export interface StreamingChoice {
 		role?: string
 		/** Tool-call fragments (see {@link ToolCallDelta}). */
 		tool_calls?: ToolCallDelta[]
+		/** Reasoning text fragment to append, if any. */
+		reasoning?: string | null
+		/**
+		 * Reasoning-detail fragments. A `reasoning.text`, `reasoning.summary`
+		 * or `reasoning.encrypted` entry may arrive in pieces that share a
+		 * `type` and `index`; join them per (`type`, `index`) to rebuild the
+		 * entry. See {@link ReasoningDetail}.
+		 */
+		reasoning_details?: ReasoningDetail[]
+		/** Refusal text fragment to append, if any. */
+		refusal?: string | null
 		/**
 		 * Annotations emitted incrementally on this delta — most commonly URL
 		 * citations from server tools like `openrouter:web_search`. Each
@@ -465,8 +485,9 @@ export interface StreamingChoice {
 
 /**
  * A single SSE chunk parsed from `/chat/completions` when `stream: true`.
- * The final chunk before `[DONE]` carries `usage` with an empty `choices`
- * array; all other chunks carry one or more {@link StreamingChoice}.
+ * Most chunks carry one or more {@link StreamingChoice}. One chunk near the
+ * end carries `usage`; its `choices` may be non-empty, so read `usage` from
+ * whichever chunk has it.
  */
 export interface CompletionChunk {
 	/** Server-assigned generation id (same value across all chunks of a stream). */
@@ -477,9 +498,9 @@ export interface CompletionChunk {
 	created: number
 	/** The model actually serving the response. */
 	model: string
-	/** Streaming choices in this chunk. Empty on the final usage-only chunk. */
+	/** Streaming choices in this chunk. May be empty, and may be non-empty on the chunk that carries `usage`. */
 	choices: StreamingChoice[]
-	/** Token usage. Typically present only on the final chunk. */
+	/** Token usage. Present on one chunk near the end, which may also carry `choices`. */
 	usage?: Usage
 	/** Upstream provider that served the chunk (e.g. `"OpenAI"`, `"Anthropic"`). */
 	provider?: string
