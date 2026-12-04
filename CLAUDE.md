@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Node.js + TypeScript. An agent wrapper around OpenRouter, published as `@sftinc/openrouter-agent`. OpenRouter's OpenAPI spec (`https://openrouter.ai/openapi.json`) and its docs are the source of truth for wire shapes. For offline work, save it with `curl -sSo docs/openrouter/openapi.json https://openrouter.ai/openapi.json` (gitignored) and refresh it before relying on it. The user-facing API reference lives in `docs/api/` — keep it in sync with the SDK surface when changing exports, signatures, or behavior, and link only to tracked files and public URLs from there.
+Node.js + TypeScript. An agent wrapper around OpenRouter, published as `@sftinc/openrouter-agent`. OpenRouter's OpenAPI spec (`https://openrouter.ai/openapi.json`) and its docs are the source of truth for wire shapes. For offline work, save it with `curl -sS --create-dirs -o docs/openrouter/openapi.json https://openrouter.ai/openapi.json` (gitignored) and refresh it before relying on it. The user-facing API reference lives in `docs/api/` — keep it in sync with the SDK surface when changing exports, signatures, or behavior, and link only to tracked files and public URLs from there.
 
 | Directory | What it is |
 | --- | --- |
