@@ -54,7 +54,7 @@ describe("usageLog — tool entries", () => {
     delete process.env.OPENROUTER_API_KEY;
   });
 
-  test("deps.complete from a tool appends a 'tool' entry attributed to the calling tool", async () => {
+  test("deps.chat from a tool appends a 'tool' entry attributed to the calling tool", async () => {
     const client = new OpenRouterClient({ apiKey: "test" });
     let mainTurn = 0;
     vi.spyOn(client.chat, "createStream").mockImplementation(async function* (req: any) {
@@ -101,7 +101,7 @@ describe("usageLog — tool entries", () => {
       description: "echo",
       inputSchema: z.object({}),
       execute: async (_args, deps) => {
-        const sub = await deps.complete([{ role: "user", content: "x" }]);
+        const sub = await deps.chat([{ role: "user", content: "x" }]);
         return sub.content ?? "";
       },
     });
@@ -120,7 +120,7 @@ describe("usageLog — tool entries", () => {
     const turns = result.usageLog.filter((e) => e.source === "turn");
     const tools = result.usageLog.filter((e) => e.source === "tool");
     expect(turns).toHaveLength(2); // turn 1 + turn 2 from main loop
-    expect(tools).toHaveLength(1); // one deps.complete from inside the tool
+    expect(tools).toHaveLength(1); // one deps.chat from inside the tool
     expect(tools[0]).toMatchObject({
       source: "tool",
       runId: result.runId,
@@ -128,7 +128,7 @@ describe("usageLog — tool entries", () => {
       toolName: "echo",
       usage: { prompt_tokens: 7, completion_tokens: 2, total_tokens: 9 },
     });
-    // 8 (turn 1) + 9 (deps.complete) + 5 (turn 2) = 22
+    // 8 (turn 1) + 9 (deps.chat) + 5 (turn 2) = 22
     expect(result.usage.total_tokens).toBe(22);
   });
 });
@@ -505,7 +505,7 @@ describe("usageLog — partial-data preservation on errors", () => {
     expect(result.usage.total_tokens).toBe(10);
   });
 
-  test("deps.complete: usage chunk received before inner stream throws is recorded as a tool entry", async () => {
+  test("deps.chat: usage chunk received before inner stream throws is recorded as a tool entry", async () => {
     const client = new OpenRouterClient({ apiKey: "test" });
     let mainTurn = 0;
     vi.spyOn(client.chat, "createStream").mockImplementation(async function* () {
@@ -533,7 +533,7 @@ describe("usageLog — partial-data preservation on errors", () => {
         return;
       }
       if (mainTurn === 2) {
-        // The inner deps.complete call. Yield a usage chunk, then throw.
+        // The inner deps.chat call. Yield a usage chunk, then throw.
         yield {
           id: "gen_inner",
           choices: [{ delta: { content: "" }, finish_reason: null }],
@@ -554,7 +554,7 @@ describe("usageLog — partial-data preservation on errors", () => {
       inputSchema: z.object({}),
       execute: async (_args, deps) => {
         try {
-          await deps.complete([{ role: "user", content: "x" }]);
+          await deps.chat([{ role: "user", content: "x" }]);
         } catch {
           // swallow — test asserts the partial usage was still recorded
         }
@@ -581,7 +581,7 @@ describe("usageLog — partial-data preservation on errors", () => {
       toolName: "echo",
       usage: { prompt_tokens: 8, completion_tokens: 4, total_tokens: 12 },
     });
-    // 2 (turn 1) + 12 (deps.complete partial) + 2 (turn 3) = 16
+    // 2 (turn 1) + 12 (deps.chat partial) + 2 (turn 3) = 16
     expect(result.usage.total_tokens).toBe(16);
   });
 

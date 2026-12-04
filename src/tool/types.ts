@@ -68,7 +68,7 @@ export type ToolResult =
  * fewer. Agents used as subagents rely on `emit` and `runId` to bubble their
  * own events up into the parent's stream.
  *
- * Tools generally need only `complete` (for nested LLM calls) and `signal`
+ * Tools generally need only `chat` (for nested LLM calls) and `signal`
  * (to honor cancellation). The remaining fields exist for advanced cases
  * such as wrapping an `Agent` as a tool.
  */
@@ -97,7 +97,7 @@ export interface ToolDeps {
    *   partial response assembled before the error is on `err.body`. The
    *   call is not retried, and its usage is still logged.
    */
-  complete: (
+  chat: (
     messages: Message[],
     options?: { client?: LLMConfig; tools?: OpenRouterTool[] },
   ) => Promise<{
@@ -164,7 +164,7 @@ export interface ToolDeps {
    * subagent (an `Agent` used as a tool) is awaited instead, since it stops
    * on the signal itself and returns its aborted `Result`. An
    * abandoned tool keeps running in the background, but once the run has
-   * ended its `emit` events and the usage of its `complete`, `embed` and
+   * ended its `emit` events and the usage of its `chat`, `embed` and
    * `transcribe` calls are dropped.
    */
   signal?: AbortSignal;
@@ -234,7 +234,7 @@ export interface ToolDeps {
    * The OpenRouter client the current run resolved: the run's
    * `openrouter` option, else its agent's, else the one registered with
    * `setOpenRouterClient`, else one built from `OPENROUTER_API_KEY`.
-   * `complete`, `embed` and `transcribe` already go through it. A subagent
+   * `chat`, `embed` and `transcribe` already go through it. A subagent
    * (an `Agent` used as a tool) runs on it unless the subagent was built with
    * its own `openrouter`, so a per-run (per-tenant) client reaches every
    * subagent. Set on every call made from an `Agent` run; optional only so a

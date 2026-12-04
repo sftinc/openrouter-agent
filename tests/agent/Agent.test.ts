@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Agent } from "../../src/agent/Agent.js";
 import { Tool } from "../../src/tool/Tool.js";
 import type { AgentEvent } from "../../src/agent/events.js";
+import type { ToolDeps } from "../../src/tool/index.js";
 import { SessionBusyError, InMemorySessionStore } from "../../src/session/index.js";
 import { OpenRouterClient, OpenRouterError } from "../../src/openrouter/index.js";
 import { mockCompletionChunks, sseOfChunks, mockOkSse } from "../fixtures/completions.js";
@@ -17,6 +18,35 @@ describe("Agent", () => {
 
   afterEach(() => {
     fetchSpy.mockRestore();
+  });
+
+  test("a tool's deps expose chat and not complete", async () => {
+    let seen: ToolDeps | undefined;
+    const probe = new Tool({
+      name: "probe",
+      description: "p",
+      inputSchema: z.object({}),
+      execute: async (_args, deps) => {
+        seen = deps;
+        return "ok";
+      },
+    });
+    fetchSpy
+      .mockResolvedValueOnce(
+        sseOfChunks(
+          mockCompletionChunks({
+            content: null,
+            finish_reason: "tool_calls",
+            tool_calls: [
+              { id: "c1", type: "function", function: { name: "probe", arguments: "{}" } },
+            ],
+          }),
+        ),
+      )
+      .mockResolvedValueOnce(mockOkSse("done"));
+    await new Agent({ name: "a", description: "d", tools: [probe] }).run("go");
+    expect(typeof seen?.chat).toBe("function");
+    expect("complete" in seen!).toBe(false);
   });
 
   test("new Agent throws when inputSchema has no JSON Schema form", () => {

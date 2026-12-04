@@ -809,7 +809,7 @@ export async function runLoop(
   let inflightAssistantIdx = -1;
 
   const buildToolDeps = (toolCallId: string, toolName: string): ToolDeps => ({
-    complete: async (msgs, opts) => {
+    chat: async (msgs, opts) => {
       const chunks: CompletionChunk[] = [];
       let res: CompletionsResponse;
       try {

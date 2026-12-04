@@ -199,7 +199,7 @@ export { Tool } from "./tool/index.js";
  *   (`title`, `start`, `success`, `error`) attached to tool
  *   events so consumers can render structured tool cards.
  * - {@link ToolDeps} — the second argument every `execute` receives:
- *   inner `complete` for nested LLM calls, `embed` for embeddings,
+ *   inner `chat` for nested LLM calls, `embed` for embeddings,
  *   `transcribe` for audio transcription, `emit` for custom events, the
  *   run's `signal` / `runId` / `parentRunId`, `getMessages` for a live
  *   snapshot of the loop's conversation, the caller's `context`, and

@@ -127,7 +127,7 @@ const currentTime = new Tool({
  * Searches the web via OpenRouter's built-in `openrouter:web_search` server tool.
  *
  * Instead of doing work itself, this tool delegates to a nested LLM call
- * (`deps.complete`) that is configured to use the web-search server tool. URL
+ * (`deps.chat`) that is configured to use the web-search server tool. URL
  * citations on the response are extracted into `metadata.sources` so the
  * `display.success` formatter can render a source list to the UI.
  */
@@ -143,7 +143,7 @@ const webSearch = new Tool({
       ),
   }),
   execute: async ({ query }, deps) => {
-    const res = await deps.complete(
+    const res = await deps.chat(
       [
         {
           role: "system",

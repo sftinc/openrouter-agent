@@ -546,7 +546,7 @@ export interface Result {
   stopReason: "done" | "max_turns" | "aborted" | "length" | "content_filter" | "error";
   /**
    * Accumulated usage across every LLM call this run made — including calls
-   * via `deps.complete`, embedding calls via `deps.embed`, and the rolled-up
+   * via `deps.chat`, embedding calls via `deps.embed`, and the rolled-up
    * usage of every subagent. `is_byok` is **not** aggregated; per-entry
    * `usageLog[i].usage.is_byok` is preserved.
    */
@@ -561,7 +561,7 @@ export interface Result {
   usageLog: UsageLogEntry[];
   /**
    * The id of each turn's response, in order, including the ids of retried
-   * attempts (calls made through `deps.complete` are not included).
+   * attempts (calls made through `deps.chat` are not included).
    */
   generationIds: string[];
   /**
@@ -579,7 +579,7 @@ export interface Result {
  * call the entry accounts for.
  *
  * - `"turn"` — a streaming turn from the run that owns this log.
- * - `"tool"` — an LLM call a tool made via `deps.complete`.
+ * - `"tool"` — an LLM call a tool made via `deps.chat`.
  * - `"agent"` — a nested {@link Agent} invoked as a tool. Carries the
  *   subagent's full {@link Result.usage} as a single summary entry; the
  *   subagent's own per-call detail lives on its inner `Result`.

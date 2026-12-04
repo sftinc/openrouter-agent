@@ -104,13 +104,13 @@ describe("session_id", () => {
   const bodies = (): { session_id?: string }[] =>
     fetchSpy.mock.calls.map(([, init]: any) => JSON.parse(init.body));
 
-  test("sends the run's sessionId on every request, including deps.complete", async () => {
+  test("sends the run's sessionId on every request, including deps.chat", async () => {
     const ask = new Tool({
       name: "ask",
       description: "a",
       inputSchema: z.object({}),
       execute: async (_a, deps) =>
-        (await deps.complete([{ role: "user", content: "q" }])).content ?? "",
+        (await deps.chat([{ role: "user", content: "q" }])).content ?? "",
     });
     fetchSpy
       .mockResolvedValueOnce(completionWithToolCall("gen-1", "ask", {}))
@@ -135,13 +135,13 @@ describe("session_id", () => {
     expect(bodies().map((b) => b.session_id)).toEqual(["x", "y", "z"]);
   });
 
-  test("deps.complete's client session_id wins for that call", async () => {
+  test("deps.chat's client session_id wins for that call", async () => {
     const ask = new Tool({
       name: "ask",
       description: "a",
       inputSchema: z.object({}),
       execute: async (_a, deps) =>
-        (await deps.complete([{ role: "user", content: "q" }], { client: { session_id: "w" } }))
+        (await deps.chat([{ role: "user", content: "q" }], { client: { session_id: "w" } }))
           .content ?? "",
     });
     fetchSpy

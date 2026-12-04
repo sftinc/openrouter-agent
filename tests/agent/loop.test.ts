@@ -1927,7 +1927,7 @@ describe("runLoop — retry behavior", () => {
     [400, 400, "provider said 400"],
     [undefined, 502, "Unknown error from provider"],
   ])(
-    "deps.complete rejects on a mid-stream error (code %s)",
+    "deps.chat rejects on a mid-stream error (code %s)",
     async (code, expectedCode, expectedMessage) => {
       let caught: unknown;
       const ask = new Tool({
@@ -1936,7 +1936,7 @@ describe("runLoop — retry behavior", () => {
         inputSchema: z.object({}),
         execute: async (_a, deps) => {
           try {
-            await deps.complete([{ role: "user", content: "q" }]);
+            await deps.chat([{ role: "user", content: "q" }]);
           } catch (e) {
             caught = e;
           }
@@ -2428,7 +2428,7 @@ describe("abort during a tool batch", () => {
     const gate = new Promise<void>((r) => (release = r));
     let entered = false;
     const slow = vi.fn(async (_a: unknown, deps: ToolDeps) => {
-      await deps.complete([{ role: "user", content: "x" }]);
+      await deps.chat([{ role: "user", content: "x" }]);
       deps.emit!({
         type: "tool:progress",
         runId: deps.runId!,
@@ -2791,7 +2791,7 @@ describe("runLoop — assistant message fields", () => {
     expect((events.find((e) => e.type === "message") as any).message.annotations).toEqual([a, a]);
   });
 
-  test("deps.complete returns the stream's annotations and fills a missing tool-call id", async () => {
+  test("deps.chat returns the stream's annotations and fills a missing tool-call id", async () => {
     const a = {
       type: "url_citation",
       url_citation: { url: "https://b.example", title: "B", start_index: 0, end_index: 0 },
@@ -2802,7 +2802,7 @@ describe("runLoop — assistant message fields", () => {
       description: "e",
       inputSchema: z.object({}),
       execute: async (_x, deps) => {
-        got = await deps.complete([{ role: "user", content: "q" }]);
+        got = await deps.chat([{ role: "user", content: "q" }]);
         return "ok";
       },
     });
