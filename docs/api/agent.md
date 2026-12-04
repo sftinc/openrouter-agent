@@ -437,16 +437,37 @@ Source: `src/agent/events.ts`. Fires when a tool invocation begins.
 
 ### `tool:progress`
 
-Source: `src/agent/events.ts`. **Optional.** Only fires when a tool emits one manually via `deps.emit`; the loop itself never produces this variant.
+Source: `src/agent/events.ts`. **Optional.** Only fires when a tool emits one manually via `deps.emit`; the loop itself never produces this variant. A tool fills `toolUseId` and `startedAt` from `deps.toolUseId` and `deps.startedAt`:
 
-| Field       | Type                        | Description                                                        |
-| ----------- | --------------------------- | ------------------------------------------------------------------ |
-| `type`      | `"tool:progress"`           | Discriminator.                                                     |
-| `runId`     | `string`                    | Run id this tool call belongs to.                                  |
-| `toolUseId` | `string`                    | Identifier matching the originating `tool:start`.                  |
-| `elapsedMs` | `number`                    | Milliseconds since the tool started, as reported by the tool.      |
-| `display`   | `EventDisplay \| undefined` | Optional display payload supplied by the tool.                     |
-| `startedAt` | `number`                    | Wall-clock epoch ms when the originating `tool:start` was emitted. |
+```ts
+import { Tool } from "@sftinc/openrouter-agent";
+import { z } from "zod";
+
+const slow = new Tool({
+  name: "slow",
+  description: "A long job that reports progress.",
+  inputSchema: z.object({}),
+  execute: async (_args, deps) => {
+    deps.emit?.({
+      type: "tool:progress",
+      runId: deps.runId!,
+      toolUseId: deps.toolUseId,
+      startedAt: deps.startedAt,
+      elapsedMs: Date.now() - deps.startedAt,
+    });
+    return "done";
+  },
+});
+```
+
+| Field       | Type                        | Description                                                                                              |
+| ----------- | --------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `type`      | `"tool:progress"`           | Discriminator.                                                                                           |
+| `runId`     | `string`                    | Run id this tool call belongs to.                                                                        |
+| `toolUseId` | `string`                    | Identifier matching the originating `tool:start`. A tool sets it from `deps.toolUseId`.                  |
+| `elapsedMs` | `number`                    | Milliseconds since the tool started, as reported by the tool.                                            |
+| `display`   | `EventDisplay \| undefined` | Optional display payload supplied by the tool.                                                           |
+| `startedAt` | `number`                    | Wall-clock epoch ms when the originating `tool:start` was emitted. A tool sets it from `deps.startedAt`. |
 
 ### `tool:end` (success)
 

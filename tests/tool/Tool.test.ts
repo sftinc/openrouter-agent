@@ -4,6 +4,8 @@ import { Tool } from "../../src/tool/Tool.js";
 import type { ToolDeps } from "../../src/tool/types.js";
 
 const noopDeps: ToolDeps = {
+  toolUseId: "c1",
+  startedAt: 0,
   chat: async () => ({
     content: null,
     usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },

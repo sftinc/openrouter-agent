@@ -66,9 +66,10 @@ export type ToolResult =
 
 /**
  * Dependencies injected into every tool's `execute()` call. The loop always
- * sets every field; they are optional so a direct `execute` call can pass
- * fewer. Agents used as subagents rely on `emit` and `runId` to bubble their
- * own events up into the parent's stream.
+ * sets every field. `chat`, `embed`, `transcribe`, `decide`, `toolUseId` and
+ * `startedAt` are required; the rest are optional so a direct `execute` call
+ * can pass fewer. Agents used as subagents rely on `emit` and `runId` to
+ * bubble their own events up into the parent's stream.
  *
  * Tools generally need only `chat` (for nested LLM calls) and `signal`
  * (to honor cancellation); `embed`, `transcribe` and `decide` cover the
@@ -175,6 +176,41 @@ export interface ToolDeps {
    * ```
    */
   decide: (request: DecisionsRequest) => Promise<DecisionsResponse>;
+  /**
+   * Identifier of this tool call: the same value as this call's
+   * `tool:start.toolUseId`. With `startedAt`, it lets a tool emit a
+   * `tool:progress` event that a consumer can match to its `tool:start`.
+   * Required, so a hand-built `ToolDeps` must supply it.
+   *
+   * @example
+   * ```ts
+   * import { Tool } from "@sftinc/openrouter-agent";
+   * import { z } from "zod";
+   *
+   * const slow = new Tool({
+   *   name: "slow",
+   *   description: "A long job that reports progress.",
+   *   inputSchema: z.object({}),
+   *   execute: async (_args, deps) => {
+   *     deps.emit?.({
+   *       type: "tool:progress",
+   *       runId: deps.runId!,
+   *       toolUseId: deps.toolUseId,
+   *       startedAt: deps.startedAt,
+   *       elapsedMs: Date.now() - deps.startedAt,
+   *     });
+   *     return "done";
+   *   },
+   * });
+   * ```
+   */
+  toolUseId: string;
+  /**
+   * Wall-clock epoch ms when this call started: the same value as this
+   * call's `tool:start.startedAt`. Required, so a hand-built `ToolDeps` must
+   * supply it. See `toolUseId` for an example.
+   */
+  startedAt: number;
   /**
    * Push an {@link AgentEvent} into the calling run's event stream. Set on
    * every call made from an `Agent` run; optional only so a tool can be

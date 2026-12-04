@@ -225,7 +225,8 @@ export { Tool } from "./tool/index.js";
  * - {@link ToolDeps} — the second argument every `execute` receives:
  *   inner `chat` for nested LLM calls, `embed` for embeddings,
  *   `transcribe` for audio transcription, `decide` for alpha Decisions
- *   calls, `emit` for custom events, the
+ *   calls, `toolUseId` and `startedAt` (this call's id and start time, as on
+ *   its `tool:start`), `emit` for custom events, the
  *   run's `signal` / `runId` / `parentRunId`, `getMessages` for a live
  *   snapshot of the loop's conversation, the caller's `context`, and
  *   `openrouter`, the calling run's client.

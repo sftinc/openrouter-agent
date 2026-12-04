@@ -449,8 +449,10 @@ function pickAgentEndHook(
  *   carrying the model-supplied id and JSON-string arguments.
  * @param toolByName Lookup of registered tools by name. An entry missing
  *   here surfaces as a `"tool ... is not registered"` error to the model.
- * @param deps Tool dependencies (signal, runId, parent emit, completion
- *   helpers) forwarded to `Tool.execute`.
+ * @param buildDeps Builds the tool dependencies (signal, runId, parent emit,
+ *   completion helpers, call id and start time) forwarded to `Tool.execute`.
+ *   It receives the `startedAt` that goes on `tool:start`, so
+ *   `deps.startedAt` matches it.
  * @param runId The current run id, copied onto emitted events.
  * @param emit The event sink for the run.
  * @returns An object with two fields:
@@ -464,14 +466,13 @@ function pickAgentEndHook(
 async function executeToolCall(
   toolCall: { id: string; function: { name: string; arguments: string } },
   toolByName: Map<string, Tool>,
-  deps: ToolDeps,
+  buildDeps: (startedAt: number) => ToolDeps,
   runId: string,
   emit: EventEmit,
 ): Promise<{ message: Message; metadata?: Record<string, unknown> }> {
   const toolUseId = toolCall.id;
   const toolName = toolCall.function.name;
   const tool = toolByName.get(toolName);
-  const toolStartedAt = Date.now();
 
   let parsedArgs: unknown;
   let argError: string | undefined;
@@ -496,6 +497,9 @@ async function executeToolCall(
   const hookDisplay = (
     pick: (d: NonNullable<Tool["display"]>) => Partial<EventDisplay> | undefined,
   ) => (argError ? undefined : resolveDisplay(tool?.display, validated, pick));
+
+  const toolStartedAt = Date.now();
+  const deps = buildDeps(toolStartedAt);
 
   emit({
     type: "tool:start",
@@ -821,7 +825,9 @@ export async function runLoop(
   // strip regardless of how many earlier siblings have already pushed results.
   let inflightAssistantIdx = -1;
 
-  const buildToolDeps = (toolCallId: string, toolName: string): ToolDeps => ({
+  const buildToolDeps = (toolCallId: string, toolName: string, startedAt: number): ToolDeps => ({
+    toolUseId: toolCallId,
+    startedAt,
     chat: async (msgs, opts) => {
       const chunks: CompletionChunk[] = [];
       let res: CompletionsResponse;
@@ -1145,11 +1151,10 @@ export async function runLoop(
         messages.push(buildToolErrorMessage(toolCall.id, "cancelled"));
         continue;
       }
-      const perToolDeps = buildToolDeps(toolCall.id, toolCall.function.name);
       const { message: toolMessage, metadata } = await executeToolCall(
         toolCall,
         toolByName,
-        perToolDeps,
+        (startedAt) => buildToolDeps(toolCall.id, toolCall.function.name, startedAt),
         runId,
         emit,
       );

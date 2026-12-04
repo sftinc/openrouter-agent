@@ -117,7 +117,8 @@ export interface AgentDisplayHooks {
  *   parsed JSON args. `{}` on a parse failure, and the call then ends with
  *   a tool error without running.
  * - `tool:progress` — only fires if a tool emits one manually via
- *   `deps.emit`. The loop itself never emits this.
+ *   `deps.emit`, filling `toolUseId` and `startedAt` from `deps.toolUseId`
+ *   and `deps.startedAt`. The loop itself never emits this.
  * - `tool:end` — fires once per tool invocation. Discriminate success vs
  *   failure via `"error" in event`.
  * - `retry` — fires zero or more times per turn. Only fires before the first
@@ -213,13 +214,13 @@ export type AgentEvent =
       type: "tool:progress";
       /** Run id this tool call belongs to. */
       runId: string;
-      /** Identifier matching the originating `tool:start`. */
+      /** Identifier matching the originating `tool:start`. A tool sets it from `deps.toolUseId`. */
       toolUseId: string;
       /** Milliseconds since the tool started, as reported by the tool. */
       elapsedMs: number;
       /** Optional display payload supplied by the tool. */
       display?: EventDisplay;
-      /** Wall-clock epoch ms when the originating `tool:start` was emitted. */
+      /** Wall-clock epoch ms when the originating `tool:start` was emitted. A tool sets it from `deps.startedAt`. */
       startedAt: number;
     }
   | {

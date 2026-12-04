@@ -145,6 +145,8 @@ try {
 
 For the full event vocabulary (`agent:start`, `message`, `message:delta`, `message:preamble`, `tool:start`, `tool:progress`, `tool:end` success/error, `retry`, `error`, `agent:end`), see [docs/api/agent.md](./docs/api/agent.md).
 
+A tool can emit `tool:progress` through `deps.emit`, using `deps.toolUseId` and `deps.startedAt` to match its `tool:start`.
+
 ## Reliability and retries
 
 Each LLM call inside a turn is retried automatically for transient failures, but only while it is still safe to do so. The boundary is **the first content delta** — once any `message:delta` has been emitted to the client for the current turn, the call is committed. Failures before that point may retry; failures after that point surface as `stopReason: "error"` (and the session is not persisted, so the same input can still be retried by the caller).

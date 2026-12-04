@@ -181,6 +181,34 @@ describe("runLoop", () => {
     expect(result.generationIds).toEqual(["gen-1"]);
   });
 
+  test("a tool's deps carry its toolUseId and startedAt, matching tool:start", async () => {
+    let seen: ToolDeps | undefined;
+    const execute = vi.fn(async (_a: unknown, deps: ToolDeps) => {
+      seen = deps;
+      deps.emit!({
+        type: "tool:progress",
+        runId: deps.runId!,
+        toolUseId: deps.toolUseId,
+        startedAt: deps.startedAt,
+        elapsedMs: Date.now() - deps.startedAt,
+      });
+      return "ran";
+    });
+    // Built directly: `echoTool`'s parameter type comes from its zero-argument default.
+    const tool = new Tool({ name: "echo", description: "e", inputSchema: z.object({}), execute });
+    const cfg = mkConfig({ tools: [tool], openrouter: toolCallThenText("echo", "{}") });
+    const events: AgentEvent[] = [];
+    await runLoop(cfg, "go", {}, collect(events));
+    const start = events.find((e) => e.type === "tool:start")!;
+    const progress = events.find((e) => e.type === "tool:progress")!;
+    if (start.type !== "tool:start" || progress.type !== "tool:progress")
+      throw new Error("missing");
+    expect(seen!.toolUseId).toBe("c1");
+    expect(progress.toolUseId).toBe(start.toolUseId);
+    expect(progress.startedAt).toBe(start.startedAt);
+    expect(seen!.startedAt).toBe(start.startedAt);
+  });
+
   test("a top-level cache_control in the client config reaches the request body", async () => {
     const cfg = mkConfig({
       client: {
