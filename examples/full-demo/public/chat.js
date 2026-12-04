@@ -8,7 +8,7 @@ import {
   triageChips,
 } from "./chat-view.js";
 import { initComposer } from "./composer.js";
-import { createTrace, DECLINED } from "./trace.js";
+import { createTrace, DECLINED, formatCost } from "./trace.js";
 
 const messagesEl = document.getElementById("messages");
 const traceEl = document.getElementById("trace");
@@ -101,6 +101,8 @@ const BANNERS = {
   length: "The answer hit the length limit. Ask for the rest, or pick a lower reasoning effort.",
   content_filter: "The provider's content filter stopped this answer. Try rephrasing.",
 };
+const capBanner = (maxCost) =>
+  `This run reached its ${formatCost(maxCost)} spending cap and stopped. A run can pass the cap by one model call and its tools. The chat is saved; send another message to go on.`;
 const errorBanner = (message) =>
   `Something went wrong: ${message.replace(/[.\s]+$/, "")}. This turn isn't saved; try again.`;
 
@@ -313,7 +315,8 @@ function handleEvent(state, event, run) {
       if (stopReason === "error") fail(error?.message ?? "unknown error");
       // Past a stop other than "done", `content` is a pre-tool preamble the trace already holds.
       else turn.finish(stopReason === "done" ? { content } : undefined);
-      if (BANNERS[stopReason]) showBanner(listEl, "info", BANNERS[stopReason]);
+      if (stopReason === "max_cost") showBanner(listEl, "info", capBanner(run.maxCost));
+      else if (BANNERS[stopReason]) showBanner(listEl, "info", BANNERS[stopReason]);
       break;
     }
   }
@@ -385,6 +388,8 @@ export async function send(state, { message, attachments = [], model, effort }) 
     }
     const sessionId = response.headers.get("X-Session-Id");
     if (sessionId) saveSession(state, message, sessionId);
+    run.maxCost = Number(response.headers.get("X-Max-Cost"));
+    state.trace.setCap(run.maxCost);
     await readEvents(response.body, (event) => handleEvent(state, event, run));
     if (!run.ended) throw new Error("the connection dropped");
   } catch (err) {

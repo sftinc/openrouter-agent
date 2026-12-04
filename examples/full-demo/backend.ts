@@ -25,6 +25,8 @@ const MAX_BODY_BYTES = 14 * MB;
 const MAX_ATTACHMENT_BYTES = 5 * MB;
 const MAX_ATTACHMENTS_BYTES = 10 * MB;
 const MAX_AUDIO_BYTES = 10 * MB;
+/** Spending cap per run, in US dollars. Sent to the browser as `X-Max-Cost`. */
+const MAX_COST = 1;
 
 /** Models the browser's picker offers, in order. */
 export const MODELS: { id: string; label: string; isDefault: boolean }[] = [
@@ -176,7 +178,9 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
     : message;
   await handleAgentRun(agent, input, res, {
     sessionId,
+    headers: { "X-Max-Cost": String(MAX_COST) },
     runOptions: {
+      maxCost: MAX_COST,
       client: {
         ...(typeof model === "string" && { model }),
         reasoning: { effort: effort as (typeof EFFORTS)[number] },

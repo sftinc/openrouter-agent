@@ -76,6 +76,7 @@ export function createTrace() {
   let nodes = new Map(); // toolUseId -> node
   let topStart = 0;
   let timer = 0;
+  let cap = null;
 
   const stopTimer = () => {
     clearInterval(timer);
@@ -181,6 +182,11 @@ export function createTrace() {
         call.el.open = true;
       }
       (call?.el ?? parent.rail).append(run.block);
+    },
+
+    /** The run's spending cap in dollars; the footer's cost reads "$0.04 of $1.00". */
+    setCap(maxCost) {
+      cap = maxCost;
     },
 
     /** The model is streaming text in this run. */
@@ -325,7 +331,10 @@ export function createTrace() {
         result.stopReason === "done"
           ? `Done in ${formatMs(event.elapsedMs)}`
           : `${run.stateEl.textContent} after ${formatMs(event.elapsedMs)}`;
-      costEl.textContent = formatCost(result.usage.cost);
+      costEl.textContent =
+        cap === null
+          ? formatCost(result.usage.cost)
+          : `${formatCost(result.usage.cost)} of ${formatCost(cap)}`;
       tokensEl.textContent = tokens(result.usage.total_tokens);
       cachedEl.textContent = (
         result.usage.prompt_tokens_details?.cached_tokens ?? 0
