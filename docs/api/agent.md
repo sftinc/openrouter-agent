@@ -313,7 +313,6 @@ import { Agent } from "@sftinc/openrouter-agent";
 new Agent({
   name: "assistant",
   description: "General assistant.",
-  client: { model: "openai/gpt-6.1-terra" },
   systemPrompt: (ctx) => {
     const tz = (ctx?.timezone as string) ?? "UTC";
     const today = new Intl.DateTimeFormat("en-US", {

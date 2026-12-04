@@ -3,13 +3,14 @@
  * `/audio/transcriptions` endpoint.
  *
  * Field-level resolution for `model`, lowest → highest:
- *   1. Hardcoded fallback `"openai/gpt-transcribe"`.
+ *   1. The default transcription model ({@link DEFAULT_TRANSCRIPTION_MODEL}).
  *   2. {@link TranscriptionsDefaults.model} on the namespace.
  *   3. {@link TranscriptionRequest.model} per call.
  */
 
 import { toRequestOptions, type Transport, type RequestOptions } from "../transport.js";
 import { OpenRouterError } from "../errors.js";
+import { DEFAULT_TRANSCRIPTION_MODEL } from "../models.js";
 import type {
   TranscriptionRequest,
   TranscriptionResponse,
@@ -27,7 +28,7 @@ import type {
  *
  * const client = new OpenRouterClient({
  *   apiKey: process.env.OPENROUTER_API_KEY,
- *   audio: { transcriptions: { model: "openai/gpt-transcribe", language: "en" } },
+ *   audio: { transcriptions: { language: "en" } },
  * });
  * const audio = await fs.readFile("voice.wav");
  * const res = await client.audio.transcriptions.create({
@@ -82,7 +83,7 @@ export class TranscriptionsNamespace {
   ): Promise<TranscriptionResponse> {
     const opts = toRequestOptions(signalOrOptions);
 
-    const model = request.model ?? this.transcriptionsDefaults.model ?? "openai/gpt-transcribe";
+    const model = request.model ?? this.transcriptionsDefaults.model ?? DEFAULT_TRANSCRIPTION_MODEL;
     const language = request.language ?? this.transcriptionsDefaults.language;
     const temperature = request.temperature ?? this.transcriptionsDefaults.temperature;
     const provider = request.provider ?? this.transcriptionsDefaults.provider;

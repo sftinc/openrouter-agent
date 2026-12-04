@@ -56,7 +56,7 @@ export type CacheControl = { type: "ephemeral"; ttl?: "5m" | "1h" | (string & {}
  * import type { LLMConfig } from "@sftinc/openrouter-agent";
  *
  * const config: LLMConfig = {
- *   model: "openai/gpt-6.1-terra",
+ *   model: "vendor/model",
  *   max_completion_tokens: 2000,
  *   reasoning: { effort: "low" },
  *   cache_control: { type: "ephemeral" },
@@ -67,9 +67,8 @@ export interface LLMConfig {
   /** Any other request field passes through to the body unchanged. */
   [key: string]: unknown;
   /**
-   * Model slug (e.g. `"openai/gpt-6.1-terra"`). Falls back to the
-   * chat namespace's hardcoded default `"openai/gpt-6.1-terra"` when omitted at
-   * every layer.
+   * Model slug (e.g. `"vendor/model"`). Falls back to the
+   * default chat model when omitted at every layer.
    */
   model?: string;
   /**

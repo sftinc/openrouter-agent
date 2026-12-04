@@ -22,6 +22,11 @@ export type {
 export type { Annotation, UrlCitationAnnotation } from "../types/index.js";
 
 export { OpenRouterClient } from "./client.js";
+export {
+  DEFAULT_CHAT_MODEL,
+  DEFAULT_EMBEDDINGS_MODEL,
+  DEFAULT_TRANSCRIPTION_MODEL,
+} from "./models.js";
 export type { OpenRouterClientOptions } from "./client.js";
 export type { EmbedRequest, EmbedResponse, EmbeddingsDefaults } from "./embeddings.js";
 export type { RequestOptions } from "./transport.js";

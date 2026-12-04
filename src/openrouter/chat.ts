@@ -10,7 +10,7 @@
  *   HTTP path; both methods drive the same SSE flow upstream.
  *
  * Field-level resolution per request, lowest → highest priority:
- *   1. Hardcoded model fallback `"openai/gpt-6.1-terra"`.
+ *   1. The default chat model ({@link DEFAULT_CHAT_MODEL}).
  *   2. Defaults configured on the namespace (constructor arg).
  *   3. Fields supplied on the per-call request.
  *   4. `stream` is forced (`true`) and never overridable.
@@ -20,6 +20,7 @@
 
 import { toRequestOptions, type Transport, type RequestOptions } from "./transport.js";
 import { withoutUndefined } from "../lib/index.js";
+import { DEFAULT_CHAT_MODEL } from "./models.js";
 import { parseSseStream } from "./sse.js";
 import { StreamTruncatedError } from "./errors.js";
 import { assembleCompletionsResponse } from "./assembleCompletionsResponse.js";
@@ -42,7 +43,7 @@ import type {
  *
  * const client = new OpenRouterClient({
  *   apiKey: process.env.OPENROUTER_API_KEY,
- *   chat: { model: "openai/gpt-6.1-terra", temperature: 0.2 },
+ *   chat: { temperature: 0.2 },
  * });
  * const res = await client.chat.complete({
  *   messages: [{ role: "user", content: "hi" }],
@@ -126,7 +127,7 @@ export class ChatNamespace {
     const opts = toRequestOptions(signalOrOptions);
 
     const body = JSON.stringify({
-      model: "openai/gpt-6.1-terra",
+      model: DEFAULT_CHAT_MODEL,
       session_id: opts.sessionId,
       ...withoutUndefined(this.chatDefaults),
       ...withoutUndefined(request),

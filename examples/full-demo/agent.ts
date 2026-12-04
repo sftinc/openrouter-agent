@@ -213,7 +213,6 @@ const researcher = new Agent({
     "year in the input text (default to the current year, or the year the user named).",
   ].join(" "),
   client: {
-    model: "openai/gpt-6.1-terra",
     max_completion_tokens: 1500,
     temperature: 0.2,
     reasoning: { effort: "medium" },

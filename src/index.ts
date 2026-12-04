@@ -56,7 +56,6 @@
  * setOpenRouterClient({
  *   title: "my-app",
  *   chat: {
- *     model: "openai/gpt-6.1-terra",
  *     max_completion_tokens: 2000,
  *     temperature: 0.3,
  *   },
@@ -113,10 +112,16 @@
  * - {@link OpenRouterError} — thrown by the client on a non-2xx response or
  *   a provider error in the body; carries the status or provider code, the
  *   parsed body, and provider metadata.
+ * - {@link DEFAULT_CHAT_MODEL}, {@link DEFAULT_EMBEDDINGS_MODEL} and
+ *   {@link DEFAULT_TRANSCRIPTION_MODEL} — the model ids the client sends when
+ *   neither the request nor the client's defaults name one.
  */
 export {
   setOpenRouterClient,
   OpenRouterClient,
+  DEFAULT_CHAT_MODEL,
+  DEFAULT_EMBEDDINGS_MODEL,
+  DEFAULT_TRANSCRIPTION_MODEL,
   OpenRouterError,
   StreamTruncatedError,
   IdleTimeoutError,

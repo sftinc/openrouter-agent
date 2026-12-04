@@ -5,13 +5,14 @@
  * Every request field is sent; `dimensions`, `encoding_format`, `input_type`,
  * `user` and `provider` fall back to the defaults per field. Resolution for
  * `model`, lowest → highest priority:
- *   1. Hardcoded fallback `"openai/text-embedding-3-small"`.
+ *   1. The default embeddings model ({@link DEFAULT_EMBEDDINGS_MODEL}).
  *   2. {@link EmbeddingsDefaults.model} on the namespace.
  *   3. {@link EmbedRequest.model} per call.
  */
 
 import { toRequestOptions, type Transport, type RequestOptions } from "./transport.js";
 import { OpenRouterError } from "./errors.js";
+import { DEFAULT_EMBEDDINGS_MODEL } from "./models.js";
 import type { ErrorResponse } from "./types.js";
 
 /**
@@ -24,14 +25,13 @@ import type { ErrorResponse } from "./types.js";
  * const client = new OpenRouterClient({ apiKey: process.env.OPENROUTER_API_KEY });
  * const res = await client.embeddings.create({
  *   input: ["hello", "world"],
- *   model: "openai/text-embedding-3-small",
  * });
  * ```
  */
 export interface EmbedRequest {
   /** Any other request field is sent unchanged. */
   [key: string]: unknown;
-  /** Embedding model id. Falls through to client default → hardcoded fallback `"openai/text-embedding-3-small"`. */
+  /** Embedding model id. Falls through to client default → the default embeddings model. */
   model?: string;
   /**
    * What to embed. A string or an array of strings; token ids (`number[]`
@@ -120,11 +120,11 @@ export interface EmbedResponse {
 /**
  * Default values applied to every {@link EmbeddingsNamespace.create}
  * request unless overridden per call. All fields optional. Field-level
- * resolution: per-call request > these defaults > hardcoded fallback
- * (`"openai/text-embedding-3-small"` for `model`).
+ * resolution: per-call request > these defaults > the default embeddings
+ * model (for `model`).
  */
 export interface EmbeddingsDefaults {
-  /** Default embedding model. Falls back to `"openai/text-embedding-3-small"`. */
+  /** Default embedding model. Falls back to the default embeddings model. */
   model?: string;
   /** Default output dimensionality. */
   dimensions?: number;
@@ -149,7 +149,7 @@ export interface EmbeddingsDefaults {
  *
  * const client = new OpenRouterClient({
  *   apiKey: process.env.OPENROUTER_API_KEY,
- *   embeddings: { model: "openai/text-embedding-3-small", dimensions: 1536 },
+ *   embeddings: { dimensions: 1536 },
  * });
  * const res = await client.embeddings.create({ input: ["hello", "world"] });
  * const vecs = res.data.map((d) => d.embedding as number[]);
@@ -183,7 +183,7 @@ export class EmbeddingsNamespace {
    * @param request The embed request. `input` is required. Every field of
    *   the request is sent, including ones this library does not know about.
    *   `model` falls through to {@link EmbeddingsDefaults.model}, then to
-   *   `"openai/text-embedding-3-small"`; `dimensions`, `encoding_format`,
+   *   the default embeddings model; `dimensions`, `encoding_format`,
    *   `input_type`, `user` and `provider` each fall through to the same
    *   field of the defaults. A field set to `undefined` is not sent.
    * @param signalOrOptions Optional. Bare `AbortSignal` or {@link RequestOptions}.
@@ -208,7 +208,7 @@ export class EmbeddingsNamespace {
     const d = this.embeddingsDefaults;
     const body = {
       ...request,
-      model: request.model ?? d.model ?? "openai/text-embedding-3-small",
+      model: request.model ?? d.model ?? DEFAULT_EMBEDDINGS_MODEL,
       dimensions: request.dimensions ?? d.dimensions,
       encoding_format: request.encoding_format ?? d.encoding_format,
       input_type: request.input_type ?? d.input_type,

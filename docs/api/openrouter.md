@@ -12,6 +12,9 @@ The canonical import line for external consumers is:
 import {
   setOpenRouterClient,
   OpenRouterClient,
+  DEFAULT_CHAT_MODEL,
+  DEFAULT_EMBEDDINGS_MODEL,
+  DEFAULT_TRANSCRIPTION_MODEL,
   OpenRouterError,
   StreamTruncatedError,
   IdleTimeoutError,
@@ -47,7 +50,7 @@ All examples below assume that import path. Internal callers inside this repo im
 
 ## Migration: from flat client to namespaced client
 
-The `OpenRouterClient` surface is now organized into per-endpoint namespaces. There is no top-level `model`, `embedModel`, `temperature`, or other `LLMConfig` field on the client; every default lives under the namespace that consumes it. The hardcoded `DEFAULT_MODEL` constant has been removed — each namespace falls back to its own per-endpoint default model.
+The `OpenRouterClient` surface is now organized into per-endpoint namespaces. There is no top-level `model`, `embedModel`, `temperature`, or other `LLMConfig` field on the client; every default lives under the namespace that consumes it. The hardcoded `DEFAULT_MODEL` constant has been replaced by one default per endpoint: `DEFAULT_CHAT_MODEL` and its siblings, listed in [Default models](#default-models).
 
 | Before                                                                | After                                                                                              |
 | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -57,7 +60,7 @@ The `OpenRouterClient` surface is now organized into per-endpoint namespaces. Th
 | _(new)_                                                               | `client.audio.transcriptions.create(...)`                                                          |
 | `new OpenRouterClient({ model, temperature, max_completion_tokens })` | `new OpenRouterClient({ chat: { model, temperature, max_completion_tokens } })`                    |
 | `new OpenRouterClient({ embedModel })`                                | `new OpenRouterClient({ embeddings: { model } })`                                                  |
-| `import { DEFAULT_MODEL } from "@sftinc/openrouter-agent"`            | _(removed; per-namespace fallbacks)_                                                               |
+| `import { DEFAULT_MODEL } from "@sftinc/openrouter-agent"`            | `DEFAULT_CHAT_MODEL` and its siblings, see [Default models](#default-models)                       |
 | `client.llmDefaults`                                                  | `client.chat.defaults` (also `client.embeddings.defaults`, `client.audio.transcriptions.defaults`) |
 
 ---
@@ -105,7 +108,6 @@ setOpenRouterClient({
   referer: "https://example.com",
   title: "my-app",
   chat: {
-    model: "openai/gpt-6.1-terra",
     max_completion_tokens: 2000,
     temperature: 0.3,
   },
@@ -207,13 +209,13 @@ Each namespace exposes a `defaults` getter that returns a fresh shallow copy of 
 
 ```ts
 const client = new OpenRouterClient({
-  chat: { model: "openai/gpt-6.1-terra", temperature: 0.5 },
-  embeddings: { model: "openai/text-embedding-3-small" },
-  audio: { transcriptions: { model: "openai/gpt-transcribe" } },
+  chat: { model: "vendor/model", temperature: 0.5 },
+  embeddings: { model: "vendor/model" },
+  audio: { transcriptions: { model: "vendor/model" } },
 });
-console.log(client.chat.defaults); // { model: "openai/gpt-6.1-terra", temperature: 0.5 }
-console.log(client.embeddings.defaults); // { model: "openai/text-embedding-3-small" }
-console.log(client.audio.transcriptions.defaults); // { model: "openai/gpt-transcribe" }
+console.log(client.chat.defaults); // { model: "vendor/model", temperature: 0.5 }
+console.log(client.embeddings.defaults); // { model: "vendor/model" }
+console.log(client.audio.transcriptions.defaults); // { model: "vendor/model" }
 ```
 
 The agent loop reads `client.chat.defaults` to know which `LLMConfig` fields the client will already supply.
@@ -231,7 +233,7 @@ Drains `chat.completeStream` and assembles a single `CompletionsResponse`. The w
 
 #### Body precedence (lowest → highest)
 
-1. Hardcoded model fallback `"openai/gpt-6.1-terra"` and `options.sessionId` as `session_id`;
+1. The default chat model (`DEFAULT_CHAT_MODEL`) and `options.sessionId` as `session_id`;
 2. this namespace's `LLMConfig` defaults (constructor `chat` option);
 3. fields on `request`;
 4. `stream: true` (always forced; never overridable).
@@ -271,7 +273,7 @@ Same connection-level retry semantics as `chat.completeStream` (they share a cod
 import { OpenRouterClient } from "@sftinc/openrouter-agent";
 
 const client = new OpenRouterClient({
-  chat: { model: "openai/gpt-6.1-terra", temperature: 0.2 },
+  chat: { temperature: 0.2 },
 });
 
 const res = await client.chat.complete({
@@ -293,7 +295,7 @@ POSTs a chat completion with `stream: true` and yields parsed SSE `CompletionChu
 
 #### Body precedence (lowest → highest)
 
-1. Hardcoded model fallback `"openai/gpt-6.1-terra"` and `options.sessionId` as `session_id`;
+1. The default chat model (`DEFAULT_CHAT_MODEL`) and `options.sessionId` as `session_id`;
 2. this namespace's `LLMConfig` defaults (constructor `chat` option);
 3. fields on `request`;
 4. `stream: true` (always forced; never overridable).
@@ -325,9 +327,7 @@ Direct callers of `chat.completeStream` (without `Agent`) get connection-level r
 ```ts
 import { OpenRouterClient } from "@sftinc/openrouter-agent";
 
-const client = new OpenRouterClient({
-  chat: { model: "openai/gpt-6.1-terra" },
-});
+const client = new OpenRouterClient();
 
 for await (const chunk of client.chat.completeStream({
   messages: [{ role: "user", content: "Stream this." }],
@@ -344,14 +344,14 @@ POSTs a non-streaming embeddings request to `https://openrouter.ai/api/v1/embedd
 
 #### Parameters
 
-| Name              | Type                            | Required | Default     | Description                                                                                                                                                                                                                                                                                                                                                                          |
-| ----------------- | ------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `request`         | `EmbedRequest`                  | yes      | —           | The embed request body. `input` is required. Every request field is sent, including ones the type does not name. `model` falls back to `EmbeddingsDefaults.model`, then to `"openai/text-embedding-3-small"`; `dimensions`, `encoding_format`, `input_type`, `user` and `provider` each fall back to the same field of `EmbeddingsDefaults`. A field set to `undefined` is not sent. |
-| `signalOrOptions` | `AbortSignal \| RequestOptions` | no       | `undefined` | Cancellation/options. Bare `AbortSignal` is supported for back-compat.                                                                                                                                                                                                                                                                                                               |
+| Name              | Type                            | Required | Default     | Description                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------- | ------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `request`         | `EmbedRequest`                  | yes      | —           | The embed request body. `input` is required. Every request field is sent, including ones the type does not name. `model` falls back to `EmbeddingsDefaults.model`, then to the default embeddings model; `dimensions`, `encoding_format`, `input_type`, `user` and `provider` each fall back to the same field of `EmbeddingsDefaults`. A field set to `undefined` is not sent. |
+| `signalOrOptions` | `AbortSignal \| RequestOptions` | no       | `undefined` | Cancellation/options. Bare `AbortSignal` is supported for back-compat.                                                                                                                                                                                                                                                                                                          |
 
 #### Model precedence (lowest → highest)
 
-1. Hardcoded fallback `"openai/text-embedding-3-small"`;
+1. The default embeddings model (`DEFAULT_EMBEDDINGS_MODEL`);
 2. `EmbeddingsDefaults.model` (constructor `embeddings` option);
 3. `request.model` per call.
 
@@ -379,7 +379,6 @@ import { OpenRouterClient } from "@sftinc/openrouter-agent";
 
 const client = new OpenRouterClient({
   apiKey: process.env.OPENROUTER_API_KEY,
-  embeddings: { model: "openai/text-embedding-3-small" },
 });
 
 const res = await client.embeddings.create({
@@ -398,14 +397,14 @@ POSTs a transcription request to `https://openrouter.ai/api/v1/audio/transcripti
 
 #### Parameters
 
-| Name              | Type                            | Required | Default     | Description                                                                                                                                                                                                                                                              |
-| ----------------- | ------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `request`         | `TranscriptionRequest`          | yes      | —           | The transcription request body. Every field is sent as given. `input_audio` is required (`{ data: <base64>, format }` or `{ url }`). `model`, `language`, `temperature` and `provider` fall back to `TranscriptionsDefaults`; `model` then to `"openai/gpt-transcribe"`. |
-| `signalOrOptions` | `AbortSignal \| RequestOptions` | no       | `undefined` | Cancellation/options. Bare `AbortSignal` is supported for back-compat.                                                                                                                                                                                                   |
+| Name              | Type                            | Required | Default     | Description                                                                                                                                                                                                                                                                    |
+| ----------------- | ------------------------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `request`         | `TranscriptionRequest`          | yes      | —           | The transcription request body. Every field is sent as given. `input_audio` is required (`{ data: <base64>, format }` or `{ url }`). `model`, `language`, `temperature` and `provider` fall back to `TranscriptionsDefaults`; `model` then to the default transcription model. |
+| `signalOrOptions` | `AbortSignal \| RequestOptions` | no       | `undefined` | Cancellation/options. Bare `AbortSignal` is supported for back-compat.                                                                                                                                                                                                         |
 
 #### Model precedence (lowest → highest)
 
-1. Hardcoded fallback `"openai/gpt-transcribe"`;
+1. The default transcription model (`DEFAULT_TRANSCRIPTION_MODEL`);
 2. `TranscriptionsDefaults.model` (constructor `audio.transcriptions` option);
 3. `request.model` per call.
 
@@ -434,7 +433,7 @@ import { OpenRouterClient } from "@sftinc/openrouter-agent";
 
 const client = new OpenRouterClient({
   apiKey: process.env.OPENROUTER_API_KEY,
-  audio: { transcriptions: { model: "openai/gpt-transcribe", language: "en" } },
+  audio: { transcriptions: { language: "en" } },
 });
 
 const audio = await fs.readFile("voice.wav");
@@ -518,15 +517,15 @@ Constructor argument for `OpenRouterClient`. Top-level fields are transport-shar
 
 ### Fields
 
-| Field        | Type                                          | Required | Default                          | Description                                                                                                                                                                                                                                                                                      |
-| ------------ | --------------------------------------------- | -------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `apiKey`     | `string`                                      | no       | `process.env.OPENROUTER_API_KEY` | OpenRouter API key. The `Transport` constructor throws if neither this nor the env var is set.                                                                                                                                                                                                   |
-| `referer`    | `string`                                      | no       | `undefined`                      | Referer URL, sent as the `HTTP-Referer` header for OpenRouter rankings/attribution.                                                                                                                                                                                                              |
-| `title`      | `string`                                      | no       | `undefined`                      | Human-readable site/app name, sent as the `X-OpenRouter-Title` header. OpenRouter ignores it unless `referer` is also set; the constructor warns on mismatched configurations (including localhost referers without a title).                                                                    |
-| `retry`      | `RetryConfig`                                 | no       | built-in defaults                | Retry policy shared across all namespaces. See [Retry surface](#retry-surface).                                                                                                                                                                                                                  |
-| `chat`       | `LLMConfig`                                   | no       | `{}`                             | Per-call defaults for `client.chat.complete` / `client.chat.completeStream`. Every `LLMConfig` field (`model`, `temperature`, `max_completion_tokens`, `top_p`, `reasoning`, `response_format`, …) is valid here. Falls back to `"openai/gpt-6.1-terra"` when `model` is omitted at every layer. |
-| `embeddings` | `EmbeddingsDefaults`                          | no       | `{}`                             | Per-call defaults for `client.embeddings.create`. Falls back to `"openai/text-embedding-3-small"` when `model` is omitted at every layer.                                                                                                                                                        |
-| `audio`      | `{ transcriptions?: TranscriptionsDefaults }` | no       | `{}`                             | Container for audio sub-namespace defaults. `audio.transcriptions` falls back to `"openai/gpt-transcribe"` when `model` is omitted at every layer.                                                                                                                                               |
+| Field        | Type                                          | Required | Default                          | Description                                                                                                                                                                                                                                                                                    |
+| ------------ | --------------------------------------------- | -------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`     | `string`                                      | no       | `process.env.OPENROUTER_API_KEY` | OpenRouter API key. The `Transport` constructor throws if neither this nor the env var is set.                                                                                                                                                                                                 |
+| `referer`    | `string`                                      | no       | `undefined`                      | Referer URL, sent as the `HTTP-Referer` header for OpenRouter rankings/attribution.                                                                                                                                                                                                            |
+| `title`      | `string`                                      | no       | `undefined`                      | Human-readable site/app name, sent as the `X-OpenRouter-Title` header. OpenRouter ignores it unless `referer` is also set; the constructor warns on mismatched configurations (including localhost referers without a title).                                                                  |
+| `retry`      | `RetryConfig`                                 | no       | built-in defaults                | Retry policy shared across all namespaces. See [Retry surface](#retry-surface).                                                                                                                                                                                                                |
+| `chat`       | `LLMConfig`                                   | no       | `{}`                             | Per-call defaults for `client.chat.complete` / `client.chat.completeStream`. Every `LLMConfig` field (`model`, `temperature`, `max_completion_tokens`, `top_p`, `reasoning`, `response_format`, …) is valid here. Falls back to the default chat model when `model` is omitted at every layer. |
+| `embeddings` | `EmbeddingsDefaults`                          | no       | `{}`                             | Per-call defaults for `client.embeddings.create`. Falls back to the default embeddings model when `model` is omitted at every layer.                                                                                                                                                           |
+| `audio`      | `{ transcriptions?: TranscriptionsDefaults }` | no       | `{}`                             | Container for audio sub-namespace defaults. `audio.transcriptions` falls back to the default transcription model when `model` is omitted at every layer.                                                                                                                                       |
 
 ### Example
 
@@ -536,22 +535,42 @@ const options: OpenRouterClientOptions = {
   referer: "https://example.com",
   title: "my-app",
   chat: {
-    model: "openai/gpt-6.1-terra",
+    model: "vendor/model",
     max_completion_tokens: 2000,
     temperature: 0.3,
     reasoning: { effort: "low" },
   },
   embeddings: {
-    model: "openai/text-embedding-3-small",
+    model: "vendor/model",
     dimensions: 1536,
   },
   audio: {
-    transcriptions: { model: "openai/gpt-transcribe", language: "en" },
+    transcriptions: { model: "vendor/model", language: "en" },
   },
 };
 ```
 
 See also: `LLMConfig`, `EmbeddingsDefaults`, `TranscriptionsDefaults`, `OpenRouterClient`, `setOpenRouterClient`.
+
+---
+
+## Default models
+
+A call that names no model, at any layer, uses one of these. Each is a `string` constant exported from the package root. It is the default now and may change in a minor release; pin a model in the client's defaults when you need a stable one.
+
+| Constant                      | Id                              | Used by                                | Source                     |
+| ----------------------------- | ------------------------------- | -------------------------------------- | -------------------------- |
+| `DEFAULT_CHAT_MODEL`          | `openai/gpt-6.1-terra`          | `chat.complete`, `chat.completeStream` | `src/openrouter/models.ts` |
+| `DEFAULT_EMBEDDINGS_MODEL`    | `openai/text-embedding-3-small` | `embeddings.create`                    | `src/openrouter/models.ts` |
+| `DEFAULT_TRANSCRIPTION_MODEL` | `openai/gpt-transcribe`         | `audio.transcriptions.create`          | `src/openrouter/models.ts` |
+
+To change a default, edit `src/openrouter/models.ts`, edit this table, and update the test fixtures that name the old id (the failing tests list them).
+
+Look each family up at:
+
+- chat: `https://openrouter.ai/api/v1/models`
+- embeddings: `https://openrouter.ai/api/v1/embeddings/models`
+- transcription: `https://openrouter.ai/api/v1/audio/transcriptions/models`
 
 ---
 
@@ -565,7 +584,7 @@ The canonical "knobs" shape — every wire-body field except `messages` and `too
 
 | Field                   | Type                                                                                                                                                                                                                                                                                                                                                         | Required | Default                            | Description                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`                 | `string`                                                                                                                                                                                                                                                                                                                                                     | no       | `"openai/gpt-6.1-terra"`           | Chat model slug. Falls back through every layer (request → namespace defaults → hardcoded fallback `"openai/gpt-6.1-terra"`).                                                                                                                                                                                                                                                                                                |
+| `model`                 | `string`                                                                                                                                                                                                                                                                                                                                                     | no       | the default chat model             | Chat model slug. Falls back through every layer (request → namespace defaults → the default chat model).                                                                                                                                                                                                                                                                                                                     |
 | `max_completion_tokens` | `number`                                                                                                                                                                                                                                                                                                                                                     | no       | provider default                   | Hard cap on completion tokens, reasoning tokens included.                                                                                                                                                                                                                                                                                                                                                                    |
 | `temperature`           | `number`                                                                                                                                                                                                                                                                                                                                                     | no       | provider default (typically `1.0`) | Sampling temperature, range `[0, 2]`. Higher = more random.                                                                                                                                                                                                                                                                                                                                                                  |
 | `top_p`                 | `number`                                                                                                                                                                                                                                                                                                                                                     | no       | provider default (typically `1.0`) | Nucleus sampling cutoff, range `(0, 1]`.                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -596,7 +615,7 @@ The canonical "knobs" shape — every wire-body field except `messages` and `too
 
 ```ts
 const cfg: LLMConfig = {
-  model: "openai/gpt-6.1-terra",
+  model: "vendor/model",
   max_completion_tokens: 4000,
   temperature: 0.2,
   reasoning: { effort: "medium" },
@@ -704,7 +723,7 @@ Body POSTed to `/chat/completions`. Extends `LLMConfig` with the two fields the 
 
 ```ts
 const req: CompletionsRequest = {
-  model: "openai/gpt-6.1-terra",
+  model: "vendor/model",
   messages: [
     { role: "system", content: "You are concise." },
     { role: "user", content: "What is 2+2?" },
@@ -764,28 +783,28 @@ See also: `CompletionsRequest`, `NonStreamingChoice`, `Annotation`, `Usage`.
 
 ## `EmbedRequest`
 
-Body POSTed to `/embeddings`. Every field is sent as given, and the type has an index signature, so a field the type does not name compiles and is sent too. `model` is optional because it falls back through `EmbeddingsDefaults.model` and then to a hardcoded fallback. Source: `src/openrouter/embeddings.ts` (`EmbedRequest`).
+Body POSTed to `/embeddings`. Every field is sent as given, and the type has an index signature, so a field the type does not name compiles and is sent too. `model` is optional because it falls back through `EmbeddingsDefaults.model` and then to the default embeddings model. Source: `src/openrouter/embeddings.ts` (`EmbedRequest`).
 
 ### Fields
 
-| Field             | Type                                                                                           | Required | Default                                                            | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ----------------- | ---------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `model`           | `string`                                                                                       | no       | `EmbeddingsDefaults.model`, then `"openai/text-embedding-3-small"` | Embedding model id.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `input`           | `string \| string[] \| string[][] \| number[] \| number[][] \| Array<{ content: Array<...> }>` | yes      | —                                                                  | What to embed. A string or strings; `string[][]` (each inner array is the chunks of one document); token ids (`number[]`, `number[][]`); or multimodal inputs, each `{ content: [...] }` holding `{ type: "text"; text }`, `{ type: "image_url"; image_url: { url } }`, `{ type: "input_audio"; input_audio: { data; format? } }`, `{ type: "input_video"; input_video: { data; format? } }` or `{ type: "input_file"; input_file: { data; format? } }` parts. Which shapes work depends on the model. |
-| `dimensions`      | `number`                                                                                       | no       | provider default                                                   | Output dimensionality. Rejected by models that do not support it.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `encoding_format` | `"float" \| "base64" \| string`                                                                | no       | `"float"`                                                          | `"base64"` returns each vector as a base64 string. Open enum: other strings are sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `input_type`      | `string`                                                                                       | no       | none                                                               | Provider-specific classification (e.g. Cohere `"search_query"`/`"search_document"`/`"classification"`/`"clustering"`, Voyage `"query"`/`"document"`). Open-typed deliberately.                                                                                                                                                                                                                                                                                                                         |
-| `user`            | `string`                                                                                       | no       | none                                                               | End-user identifier. OpenRouter uses it; it is never sent to the provider.                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `provider`        | `Record<string, unknown>`                                                                      | no       | `EmbeddingsDefaults.provider`                                      | Provider routing preferences (`order`, `only`, `ignore`, `allow_fallbacks`, ...). Sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `session_id`      | `string`                                                                                       | no       | none                                                               | Session identifier for grouping requests. Sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `trace`           | `Record<string, unknown>`                                                                      | no       | none                                                               | Tracing metadata. Sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `[key: string]`   | `unknown`                                                                                      | no       | —                                                                  | Any other field is sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Field             | Type                                                                                           | Required | Default                                                       | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------- | ---------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `model`           | `string`                                                                                       | no       | `EmbeddingsDefaults.model`, then the default embeddings model | Embedding model id.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `input`           | `string \| string[] \| string[][] \| number[] \| number[][] \| Array<{ content: Array<...> }>` | yes      | —                                                             | What to embed. A string or strings; `string[][]` (each inner array is the chunks of one document); token ids (`number[]`, `number[][]`); or multimodal inputs, each `{ content: [...] }` holding `{ type: "text"; text }`, `{ type: "image_url"; image_url: { url } }`, `{ type: "input_audio"; input_audio: { data; format? } }`, `{ type: "input_video"; input_video: { data; format? } }` or `{ type: "input_file"; input_file: { data; format? } }` parts. Which shapes work depends on the model. |
+| `dimensions`      | `number`                                                                                       | no       | provider default                                              | Output dimensionality. Rejected by models that do not support it.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `encoding_format` | `"float" \| "base64" \| string`                                                                | no       | `"float"`                                                     | `"base64"` returns each vector as a base64 string. Open enum: other strings are sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `input_type`      | `string`                                                                                       | no       | none                                                          | Provider-specific classification (e.g. Cohere `"search_query"`/`"search_document"`/`"classification"`/`"clustering"`, Voyage `"query"`/`"document"`). Open-typed deliberately.                                                                                                                                                                                                                                                                                                                         |
+| `user`            | `string`                                                                                       | no       | none                                                          | End-user identifier. OpenRouter uses it; it is never sent to the provider.                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `provider`        | `Record<string, unknown>`                                                                      | no       | `EmbeddingsDefaults.provider`                                 | Provider routing preferences (`order`, `only`, `ignore`, `allow_fallbacks`, ...). Sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `session_id`      | `string`                                                                                       | no       | none                                                          | Session identifier for grouping requests. Sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `trace`           | `Record<string, unknown>`                                                                      | no       | none                                                          | Tracing metadata. Sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `[key: string]`   | `unknown`                                                                                      | no       | —                                                             | Any other field is sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ### Example
 
 ```ts
 const req: EmbedRequest = {
-  model: "openai/text-embedding-3-small",
+  model: "vendor/model",
   input: ["a", "b"],
   dimensions: 1536,
 };
@@ -831,25 +850,25 @@ See also: `EmbedRequest`, `EmbeddingsDefaults`, `OpenRouterClient` (`embeddings.
 
 ## `EmbeddingsDefaults`
 
-Per-namespace defaults applied to every `client.embeddings.create` request unless overridden per call. Field-level resolution: per-call request → these defaults → hardcoded fallback (`model` only). Source: `src/openrouter/embeddings.ts` (`EmbeddingsDefaults`).
+Per-namespace defaults applied to every `client.embeddings.create` request unless overridden per call. Field-level resolution: per-call request → these defaults → the default embeddings model (`model` only). Source: `src/openrouter/embeddings.ts` (`EmbeddingsDefaults`).
 
 ### Fields
 
-| Field             | Type                            | Required | Default                           | Description                                                                             |
-| ----------------- | ------------------------------- | -------- | --------------------------------- | --------------------------------------------------------------------------------------- |
-| `model`           | `string`                        | no       | `"openai/text-embedding-3-small"` | Default embedding model.                                                                |
-| `dimensions`      | `number`                        | no       | provider default                  | Default output dimensionality.                                                          |
-| `encoding_format` | `"float" \| "base64" \| string` | no       | `"float"`                         | Default output encoding.                                                                |
-| `input_type`      | `string`                        | no       | none                              | Default provider-specific input classification.                                         |
-| `user`            | `string`                        | no       | none                              | Default end-user identifier. OpenRouter uses it; it is never sent to the provider.      |
-| `provider`        | `Record<string, unknown>`       | no       | none                              | Default provider routing preferences. Replaced whole by `request.provider`, not merged. |
+| Field             | Type                            | Required | Default                      | Description                                                                             |
+| ----------------- | ------------------------------- | -------- | ---------------------------- | --------------------------------------------------------------------------------------- |
+| `model`           | `string`                        | no       | the default embeddings model | Default embedding model.                                                                |
+| `dimensions`      | `number`                        | no       | provider default             | Default output dimensionality.                                                          |
+| `encoding_format` | `"float" \| "base64" \| string` | no       | `"float"`                    | Default output encoding.                                                                |
+| `input_type`      | `string`                        | no       | none                         | Default provider-specific input classification.                                         |
+| `user`            | `string`                        | no       | none                         | Default end-user identifier. OpenRouter uses it; it is never sent to the provider.      |
+| `provider`        | `Record<string, unknown>`       | no       | none                         | Default provider routing preferences. Replaced whole by `request.provider`, not merged. |
 
 ### Example
 
 ```ts
 const client = new OpenRouterClient({
   embeddings: {
-    model: "openai/text-embedding-3-small",
+    model: "vendor/model",
     dimensions: 1536,
     encoding_format: "float",
   },
@@ -866,21 +885,21 @@ Body POSTed to `/audio/transcriptions`. Every field is sent unchanged; the inter
 
 ### Fields
 
-| Field                     | Type                                                                   | Required | Default                                                        | Description                                                                           |
-| ------------------------- | ---------------------------------------------------------------------- | -------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `model`                   | `string`                                                               | no       | `TranscriptionsDefaults.model`, then `"openai/gpt-transcribe"` | Transcription model slug.                                                             |
-| `input_audio`             | `{ data: string; format: string } \| { url: string; format?: string }` | yes      | —                                                              | Base64 audio bytes (NOT a data URI) with their format, or a URL.                      |
-| `language`                | `string`                                                               | no       | `TranscriptionsDefaults.language`, then auto-detected          | ISO-639-1 language hint (e.g. `"en"`, `"ja"`).                                        |
-| `temperature`             | `number`                                                               | no       | `TranscriptionsDefaults.temperature`, then provider default    | Sampling temperature in `[0, 1]`.                                                     |
-| `prompt`                  | `string`                                                               | no       | none                                                           | Text that biases the transcription.                                                   |
-| `keyterms`                | `string[]`                                                             | no       | none                                                           | Terms the audio is likely to contain.                                                 |
-| `response_format`         | `"json" \| "verbose_json" \| string`                                   | no       | provider default                                               | `"verbose_json"` adds `segments`, `words` and `entities` where the provider has them. |
-| `timestamp_granularities` | `Array<"word" \| "segment" \| string>`                                 | no       | none                                                           | Timestamp detail to return.                                                           |
-| `diarize`                 | `boolean`                                                              | no       | none                                                           | Label speakers in the output.                                                         |
-| `provider`                | `Record<string, unknown>`                                              | no       | `TranscriptionsDefaults.provider`                              | Provider routing preferences, sent as given.                                          |
-| `user`                    | `string`                                                               | no       | none                                                           | End-user identifier. Never sent to the provider.                                      |
-| `session_id`              | `string`                                                               | no       | none                                                           | Groups related requests under one session.                                            |
-| `trace`                   | `Record<string, unknown>`                                              | no       | none                                                           | Observability trace metadata.                                                         |
+| Field                     | Type                                                                   | Required | Default                                                              | Description                                                                           |
+| ------------------------- | ---------------------------------------------------------------------- | -------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `model`                   | `string`                                                               | no       | `TranscriptionsDefaults.model`, then the default transcription model | Transcription model slug.                                                             |
+| `input_audio`             | `{ data: string; format: string } \| { url: string; format?: string }` | yes      | —                                                                    | Base64 audio bytes (NOT a data URI) with their format, or a URL.                      |
+| `language`                | `string`                                                               | no       | `TranscriptionsDefaults.language`, then auto-detected                | ISO-639-1 language hint (e.g. `"en"`, `"ja"`).                                        |
+| `temperature`             | `number`                                                               | no       | `TranscriptionsDefaults.temperature`, then provider default          | Sampling temperature in `[0, 1]`.                                                     |
+| `prompt`                  | `string`                                                               | no       | none                                                                 | Text that biases the transcription.                                                   |
+| `keyterms`                | `string[]`                                                             | no       | none                                                                 | Terms the audio is likely to contain.                                                 |
+| `response_format`         | `"json" \| "verbose_json" \| string`                                   | no       | provider default                                                     | `"verbose_json"` adds `segments`, `words` and `entities` where the provider has them. |
+| `timestamp_granularities` | `Array<"word" \| "segment" \| string>`                                 | no       | none                                                                 | Timestamp detail to return.                                                           |
+| `diarize`                 | `boolean`                                                              | no       | none                                                                 | Label speakers in the output.                                                         |
+| `provider`                | `Record<string, unknown>`                                              | no       | `TranscriptionsDefaults.provider`                                    | Provider routing preferences, sent as given.                                          |
+| `user`                    | `string`                                                               | no       | none                                                                 | End-user identifier. Never sent to the provider.                                      |
+| `session_id`              | `string`                                                               | no       | none                                                                 | Groups related requests under one session.                                            |
+| `trace`                   | `Record<string, unknown>`                                              | no       | none                                                                 | Observability trace metadata.                                                         |
 
 ### Example
 
@@ -889,7 +908,7 @@ import fs from "node:fs/promises";
 
 const audio = await fs.readFile("voice.wav");
 const req: TranscriptionRequest = {
-  model: "openai/gpt-transcribe",
+  model: "vendor/model",
   input_audio: { data: audio.toString("base64"), format: "wav" },
   language: "en",
 };
@@ -941,16 +960,16 @@ See also: `TranscriptionRequest`, `TranscriptionsDefaults`, `OpenRouterClient` (
 
 ## `TranscriptionsDefaults`
 
-Per-namespace defaults applied to every `client.audio.transcriptions.create` request unless overridden per call. Field-level resolution: per-call request → these defaults → hardcoded fallback (`model` only). Source: `src/openrouter/audio/transcriptions.types.ts`.
+Per-namespace defaults applied to every `client.audio.transcriptions.create` request unless overridden per call. Field-level resolution: per-call request → these defaults → the default transcription model (`model` only). Source: `src/openrouter/audio/transcriptions.types.ts`.
 
 ### Fields
 
-| Field         | Type                      | Required | Default                   | Description                                                                             |
-| ------------- | ------------------------- | -------- | ------------------------- | --------------------------------------------------------------------------------------- |
-| `model`       | `string`                  | no       | `"openai/gpt-transcribe"` | Default transcription model.                                                            |
-| `language`    | `string`                  | no       | auto-detected             | Default ISO-639-1 language hint.                                                        |
-| `temperature` | `number`                  | no       | provider default          | Default sampling temperature.                                                           |
-| `provider`    | `Record<string, unknown>` | no       | none                      | Default provider routing preferences. Replaced whole by `request.provider`, not merged. |
+| Field         | Type                      | Required | Default                         | Description                                                                             |
+| ------------- | ------------------------- | -------- | ------------------------------- | --------------------------------------------------------------------------------------- |
+| `model`       | `string`                  | no       | the default transcription model | Default transcription model.                                                            |
+| `language`    | `string`                  | no       | auto-detected                   | Default ISO-639-1 language hint.                                                        |
+| `temperature` | `number`                  | no       | provider default                | Default sampling temperature.                                                           |
+| `provider`    | `Record<string, unknown>` | no       | none                            | Default provider routing preferences. Replaced whole by `request.provider`, not merged. |
 
 ### Example
 
@@ -958,7 +977,7 @@ Per-namespace defaults applied to every `client.audio.transcriptions.create` req
 const client = new OpenRouterClient({
   audio: {
     transcriptions: {
-      model: "openai/gpt-transcribe",
+      model: "vendor/model",
       language: "en",
       temperature: 0,
     },

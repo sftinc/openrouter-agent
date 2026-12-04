@@ -26,9 +26,9 @@ import type { RetryConfig } from "./retry.js";
  *   apiKey: process.env.OPENROUTER_API_KEY,
  *   referer: "https://myapp.com",
  *   title: "my-app",
- *   chat: { model: "openai/gpt-6.1-terra", temperature: 0.2 },
- *   embeddings: { model: "openai/text-embedding-3-small" },
- *   audio: { transcriptions: { model: "openai/gpt-transcribe" } },
+ *   chat: { model: "vendor/model", temperature: 0.2 },
+ *   embeddings: { model: "vendor/model" },
+ *   audio: { transcriptions: { model: "vendor/model" } },
  * });
  * ```
  */
@@ -66,7 +66,6 @@ export interface OpenRouterClientOptions {
  *
  * const client = new OpenRouterClient({
  *   apiKey: process.env.OPENROUTER_API_KEY,
- *   chat: { model: "openai/gpt-6.1-terra" },
  * });
  * const res = await client.chat.complete({
  *   messages: [{ role: "user", content: "hi" }],

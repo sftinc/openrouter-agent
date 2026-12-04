@@ -113,8 +113,8 @@ export interface ToolDeps {
    * `Result.usageLog`, attributed to the calling tool.
    *
    * @param request The embedding request. `model` falls through client
-   *   `embeddings.model` default → hardcoded fallback
-   *   (`"openai/text-embedding-3-small"`).
+   *   `embeddings.model` default → the default
+   *   embeddings model.
    * @returns The parsed {@link EmbedResponse}.
    * @throws Whatever {@link EmbeddingsNamespace.create} throws.
    * @example
@@ -131,8 +131,8 @@ export interface ToolDeps {
    * `Result.usageLog`, attributed to the calling tool.
    *
    * @param request The transcription request. `input_audio` is required;
-   *   `model` falls through client default → hardcoded fallback
-   *   (`"openai/gpt-transcribe"`).
+   *   `model` falls through client default → the default
+   *   transcription model.
    * @returns The parsed {@link TranscriptionResponse}.
    * @throws Whatever {@link TranscriptionsNamespace.create} throws.
    * @example

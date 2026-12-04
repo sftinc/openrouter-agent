@@ -32,9 +32,9 @@ export interface TranscriptionRequest {
   /** Any other request field; sent to OpenRouter unchanged. */
   [key: string]: unknown;
   /**
-   * Transcription model slug (e.g. `"openai/gpt-transcribe"`).
+   * Transcription model slug (e.g. `"vendor/model"`).
    * Falls back to {@link TranscriptionsDefaults.model}, then to the
-   * package-level default `"openai/gpt-transcribe"`.
+   * default transcription model.
    */
   model?: string;
   /**
@@ -136,11 +136,11 @@ export interface TranscriptionResponse {
 /**
  * Default values applied to every {@link TranscriptionsNamespace.create}
  * request unless overridden per call. All fields optional. Field-level
- * resolution: per-call request > these defaults > hardcoded fallback (model
- * only).
+ * resolution: per-call request > these defaults > the default transcription model
+ * (model only).
  */
 export interface TranscriptionsDefaults {
-  /** Default transcription model. Falls back to `"openai/gpt-transcribe"`. */
+  /** Transcription model for calls that name none. Falls back to the default transcription model. */
   model?: string;
   /** Default ISO-639-1 language hint. */
   language?: string;
