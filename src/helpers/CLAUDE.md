@@ -23,4 +23,4 @@ Headers go out before the first event, so once a stream has started a failure ca
 
 - `consumeEvents.ts` switches over every `AgentEvent` type and ends in a `never` check, so a new event variant fails to compile until it has a case here and a handler in `AgentEventHandlers`.
 - `streamText.ts` yields `message:delta` content, and falls back to the final assistant message only when no delta ever arrived.
-- `defaultDisplay` is defined in `src/agent/events.ts`; this folder re-exports it and wraps it in `displayOf`.
+- `defaultDisplay` is defined in `src/agent/events.ts` and imported through the agent folder index; this folder re-exports it and wraps it in `displayOf`.

@@ -30,12 +30,18 @@ export type {
 	TranscriptionRequest,
 	TranscriptionResponse,
 	TranscriptionsDefaults,
-} from "./audio/transcriptions.types.js";
+} from "./audio/index.js";
 
 export { setOpenRouterClient, getOpenRouterClient } from "./default.js";
 export { parseSseStream } from "./sse.js";
 export { assembleCompletionsResponse } from "./assembleCompletionsResponse.js";
 export { completionsResponseError } from "./completionsResponseError.js";
 export { OpenRouterError, StreamTruncatedError, IdleTimeoutError } from "./errors.js";
-export { defaultIsRetryable, RetryableProviderError } from "./retry.js";
+export {
+	defaultIsRetryable,
+	RetryableProviderError,
+	withRetry,
+	createRetryBudget,
+	resolveRetryConfig,
+} from "./retry.js";
 export type { RetryConfig } from "./retry.js";

@@ -42,7 +42,7 @@ Run a single test by name: `npm test -- -t "tool handler throws"`
 
 - **One entry point.** `src/index.ts` is the whole public API (`exports` in `package.json` exposes nothing else). A folder's `index.ts` may export more than the root does; those extras are internal to the repo.
 - **ESM with `NodeNext`.** Relative imports carry a `.js` extension.
-- **Dependency direction:** `types` ← `openrouter`, `session`, `tool` ← `agent` ← `helpers`. `tool` imports only types from `agent`. `lib` imports only `types`; `openrouter` and `agent` import `lib`; and `src/` has no runtime import cycle.
+- **Dependency direction:** `types` ← `openrouter`, `session`, `tool` ← `agent` ← `helpers`. `tool` imports only types from `agent`; `helpers` imports types plus `defaultDisplay` from `agent`. `lib` imports only `types`; `openrouter` and `agent` import `lib`; and `src/` has no runtime import cycle.
 - **Main flow:** `Agent.run()` takes a per-session lock and returns an `AgentRun`. The loop loads history from the `SessionStore`, streams a completion through `OpenRouterClient.chat.completeStream`, validates and runs any tool calls, and repeats until a stop reason. It writes the session back only after a clean stop.
 - **Retry spans two folders.** `src/openrouter` retries the connection; `src/agent/loop.ts` retries the stream until the first content delta. They share one budget per turn.
 - **Subagents:** `Agent extends Tool`, so an agent goes in another agent's `tools`. Its events carry `parentRunId`.
@@ -51,8 +51,8 @@ Run a single test by name: `npm test -- -t "tool handler throws"`
 ## Code organization
 
 - Organize code into subfolders by concern (e.g. `src/openrouter/`, `src/agent/`, `src/tool/`).
-- One primary export per file; name the file after what it exports (`FooClient.ts` exports `FooClient`).
-- Each subfolder has an `index.ts` that re-exports its public surface. Consumers import from the folder, not from individual files — e.g. `import { FooClient } from "./client"`, not `from "./client/FooClient"`.
+- One concern per file. Name the file after its main export when it has one (`Agent.ts`, `InMemorySessionStore.ts`), otherwise after its concern (`retry.ts`, `events.ts`, `types.ts`). An options type or a paired function may share the file. Don't rename files to fit.
+- Each subfolder's `index.ts` re-exports its surface, and only `index.ts` files re-export. Code in another top-level folder imports from that folder's `index.ts`, with `import type { … }` for types (never only inline `type` specifiers). A subfolder may import a file of its own parent folder (`src/openrouter/audio/` imports `../transport.js`).
 - Before adding a new class or function, check whether an existing one in the relevant subfolder can be reused or extended. Lift shared logic into a library folder rather than duplicating.
 
 ## JSDoc documentation

@@ -33,7 +33,7 @@ import type {
 } from "@sftinc/openrouter-agent";
 ```
 
-The folder's own barrel is at `src/helpers/index.ts`. `defaultDisplay` itself lives in `src/agent/events.ts` and is re-exported through the helpers barrel for ergonomic co-location with `displayOf`.
+The folder's own barrel is at `src/helpers/index.ts`. `defaultDisplay` itself lives in `src/agent/events.ts`; the helpers barrel takes it from `src/agent/index.ts` and re-exports it for ergonomic co-location with `displayOf`.
 
 ---
 

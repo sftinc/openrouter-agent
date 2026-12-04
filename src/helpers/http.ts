@@ -6,7 +6,7 @@
  * when you need custom logic between request receipt and stream start.
  */
 import type { Message } from "../types/index.js";
-import type { Agent, AgentRunOptions } from "../agent/index.js";
+import type { Agent, AgentRun, AgentRunOptions } from "../agent/index.js";
 import { SessionBusyError } from "../session/index.js";
 import {
   pipeEventsToNodeResponse,
@@ -92,13 +92,13 @@ export async function handleAgentRun(
     sessionId && echoHeader ? { [headerName]: sessionId } : {};
 
   const abort = new AbortController();
-  let run: AsyncIterable<unknown>;
+  let run: AgentRun;
   try {
     run = agent.run(input, {
       sessionId,
       signal: abort.signal,
       ...(options.runOptions ?? {}),
-    }) as AsyncIterable<unknown>;
+    });
   } catch (err) {
     if (err instanceof SessionBusyError) {
       if (options.onSessionBusy) {
@@ -119,7 +119,7 @@ export async function handleAgentRun(
   }
 
   await pipeEventsToNodeResponse(
-    run as AsyncIterable<import("../agent/events.js").AgentEvent>,
+    run,
     res,
     {
       abort,
@@ -169,13 +169,13 @@ export async function handleAgentRunWebResponse(
     sessionId && echoHeader ? { [headerName]: sessionId } : {};
 
   const abort = new AbortController();
-  let run: AsyncIterable<unknown>;
+  let run: AgentRun;
   try {
     run = agent.run(input, {
       sessionId,
       signal: abort.signal,
       ...(options.runOptions ?? {}),
-    }) as AsyncIterable<unknown>;
+    });
   } catch (err) {
     if (err instanceof SessionBusyError) {
       const headers: Record<string, string> = {
@@ -192,7 +192,7 @@ export async function handleAgentRunWebResponse(
   }
 
   return eventsToWebResponse(
-    run as AsyncIterable<import("../agent/events.js").AgentEvent>,
+    run,
     {
       abort,
       headers: { ...sessionHeader, ...(options.headers ?? {}) },

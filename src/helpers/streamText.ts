@@ -4,7 +4,7 @@
  * to the final assistant `message.content` if no deltas ever arrived (e.g.
  * non-streaming providers).
  */
-import type { AgentEvent } from "../agent/events.js";
+import type { AgentEvent } from "../agent/index.js";
 
 /**
  * Yield assistant text from an agent run.

@@ -11,7 +11,7 @@
  */
 import type { Message, ToolCall, Usage } from "../types/index.js";
 import type { Annotation, EmbedRequest, EmbedResponse, LLMConfig, OpenRouterClient, OpenRouterTool, TranscriptionRequest, TranscriptionResponse } from "../openrouter/index.js";
-import type { AgentEvent } from "../agent/events.js";
+import type { AgentEvent } from "../agent/index.js";
 
 /**
  * Normalized tool result. Tools may return any value: a bare string, number,

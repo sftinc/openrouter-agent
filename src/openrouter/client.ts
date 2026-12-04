@@ -10,7 +10,7 @@ import { ChatNamespace } from './chat.js'
 import { EmbeddingsNamespace, type EmbeddingsDefaults } from './embeddings.js'
 import { AudioNamespace } from './audio/index.js'
 import type { LLMConfig } from './types.js'
-import type { TranscriptionsDefaults } from './audio/transcriptions.types.js'
+import type { TranscriptionsDefaults } from './audio/index.js'
 import type { RetryConfig } from './retry.js'
 
 /**

@@ -8,17 +8,18 @@
  * {@link EventDisplay}, {@link EventEmit}).
  *
  * Consumer-facing helpers (`displayOf`, `consumeAgentEvents`) live in
- * `src/helpers/`. `defaultDisplay` is defined in `src/agent/events.ts` and
- * re-exported from `src/helpers/`. All three are re-exported through the
- * package root.
+ * `src/helpers/`. `defaultDisplay` is defined in `src/agent/events.ts`,
+ * exported here, and re-exported from `src/helpers/`. All three are
+ * re-exported through the package root.
  *
- * Consumers should import from this folder (e.g. `from "./agent"`) rather
- * than from individual files inside it.
+ * Code in other top-level folders imports from this folder, not from
+ * individual files inside it.
  */
 export { Agent } from "./Agent.js";
 export type { AgentConfig, AgentRunOptions } from "./Agent.js";
 export { AgentRun } from "./AgentRun.js";
 export { runLoop } from "./loop.js";
 export type { RunLoopConfig, RunLoopOptions } from "./loop.js";
+export { defaultDisplay } from "./events.js";
 export type { AgentDisplayHooks, AgentEvent, EventDisplay, EventEmit } from "./events.js";
 export type { CacheConfig, CacheControlInput } from "./applyCacheControl.js";

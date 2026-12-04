@@ -19,7 +19,7 @@
 import { z } from "zod";
 import type { FunctionTool } from "../openrouter/index.js";
 import type { ToolDeps } from "./types.js";
-import type { EventDisplay } from "../agent/events.js";
+import type { EventDisplay } from "../agent/index.js";
 
 /**
  * Optional hooks that produce per-phase {@link EventDisplay} fragments for

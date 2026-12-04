@@ -8,7 +8,7 @@
 export { displayOf } from "./displayOf.js";
 export { consumeAgentEvents } from "./consumeEvents.js";
 export type { AgentEventHandlers } from "./consumeEvents.js";
-export { defaultDisplay } from "../agent/events.js";
+export { defaultDisplay } from "../agent/index.js";
 export { streamText } from "./streamText.js";
 export { serializeEvent, serializeEventsAsNDJSON, readEventStream } from "./ndjson.js";
 export { pipeEventsToNodeResponse, eventsToWebResponse } from "./responseAdapters.js";

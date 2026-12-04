@@ -25,20 +25,21 @@ import type {
   TranscriptionRequest,
   TranscriptionResponse,
 } from "../openrouter/index.js";
-import { assembleCompletionsResponse, completionsResponseError } from "../openrouter/index.js";
-import type { ToolCall } from "../types/index.js";
-import { Tool } from "../tool/Tool.js";
-import type { ToolDeps, ToolResult } from "../tool/types.js";
-import type { SessionStore } from "../session/index.js";
-import type { AgentDisplayHooks, AgentEvent, EventDisplay, EventEmit } from "./events.js";
-import { generateId, mergeNumericRecords, buildToolResultMessage, buildToolErrorMessage, withoutUndefined } from "../lib/index.js";
 import {
+  assembleCompletionsResponse,
+  completionsResponseError,
   withRetry,
   createRetryBudget,
   resolveRetryConfig,
   RetryableProviderError,
   type RetryConfig,
-} from "../openrouter/retry.js";
+} from "../openrouter/index.js";
+import type { ToolCall } from "../types/index.js";
+import { Tool } from "../tool/index.js";
+import type { ToolDeps, ToolResult } from "../tool/index.js";
+import type { SessionStore } from "../session/index.js";
+import type { AgentDisplayHooks, AgentEvent, EventDisplay, EventEmit } from "./events.js";
+import { generateId, mergeNumericRecords, buildToolResultMessage, buildToolErrorMessage, withoutUndefined } from "../lib/index.js";
 import type { CacheConfig } from "./applyCacheControl.js";
 import { applyCacheControl } from "./applyCacheControl.js";
 

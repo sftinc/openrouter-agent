@@ -7,7 +7,7 @@
  * Deno, Bun, fetch-style handlers). Both delegate body production to
  * {@link serializeEventsAsNDJSON} from `./ndjson.js`.
  */
-import type { AgentEvent } from "../agent/events.js";
+import type { AgentEvent } from "../agent/index.js";
 import { serializeEventsAsNDJSON } from "./ndjson.js";
 
 /**

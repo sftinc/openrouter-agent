@@ -11,7 +11,7 @@
  * encounters malformed JSON). They use the same shape as the loop's `error`
  * variant so existing consumers render them without special handling.
  */
-import type { AgentEvent } from "../agent/events.js";
+import type { AgentEvent } from "../agent/index.js";
 
 /**
  * Encode a single {@link AgentEvent} as one JSON line. The result contains

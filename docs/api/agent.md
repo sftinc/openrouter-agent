@@ -37,13 +37,14 @@ Within the package, the folder index re-exports everything (`src/agent/index.ts`
 | `RunLoopConfig` | interface | `src/agent/loop.ts` |
 | `RunLoopOptions` | interface | `src/agent/loop.ts` |
 | `AgentEvent` | discriminated union | `src/agent/events.ts` |
+| `defaultDisplay` | function | `src/agent/events.ts` |
 | `AgentDisplayHooks` | interface | `src/agent/events.ts` |
 | `EventDisplay` | interface | `src/agent/events.ts` |
 | `EventEmit` | type alias | `src/agent/events.ts` |
 | `CacheConfig` | interface | `src/agent/applyCacheControl.ts` |
 | `CacheControlInput` | type alias | `src/agent/applyCacheControl.ts` |
 
-The `defaultDisplay` value-level helper is co-located in `src/agent/events.ts` but is re-exported from `@sftinc/openrouter-agent` via `src/helpers/`, not from this folder's index.
+`defaultDisplay` is defined in `src/agent/events.ts` and exported from this folder's index. The package root re-exports it from `src/helpers/`, which takes it from the folder index.
 
 `INNER_RESULT_KEY` is defined in `src/types/`; see [`INNER_RESULT_KEY`](./types.md#inner_result_key).
 

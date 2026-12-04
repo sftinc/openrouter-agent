@@ -236,7 +236,7 @@ export interface RetryBudget {
  * @returns A new budget. Mutate the returned object directly.
  *
  * @example
- * Internal to `src/openrouter/`.
+ * Folder-internal: exported from `src/openrouter/index.ts`, not from the package root.
  * ```ts
  * import { createRetryBudget, resolveRetryConfig } from "./retry.js"
  *
@@ -324,7 +324,7 @@ export function computeBackoffDelay(
  *   budget-exhaustion error, or `AbortError`).
  *
  * @example
- * Internal to `src/openrouter/`.
+ * Folder-internal: exported from `src/openrouter/index.ts`, not from the package root.
  * ```ts
  * import { withRetry, createRetryBudget, resolveRetryConfig } from "./retry.js"
  *
