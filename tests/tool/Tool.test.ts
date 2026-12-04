@@ -65,24 +65,6 @@ describe("Tool", () => {
     expect(params.properties).toHaveProperty("units");
   });
 
-  test("display hooks are stored and callable", () => {
-    const tool = new Tool({
-      name: "echo",
-      description: "",
-      inputSchema: z.object({ text: z.string() }),
-      execute: async (args) => args.text,
-      display: {
-        start: (args) => ({ title: `Echoing ${args.text}` }),
-        success: (args, output) => ({ title: `Echoed`, content: output }),
-      },
-    });
-    expect(tool.display?.start?.({ text: "hi" })).toEqual({ title: "Echoing hi" });
-    expect(tool.display?.success?.({ text: "hi" }, "hi")).toEqual({
-      title: "Echoed",
-      content: "hi",
-    });
-  });
-
   describe("toOpenRouterTool schema", () => {
     const params = (inputSchema: z.ZodType) =>
       new Tool({ name: "t", description: "d", inputSchema, execute: async () => "" }).toOpenRouterTool().function

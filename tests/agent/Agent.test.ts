@@ -2,6 +2,7 @@ import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { z } from 'zod'
 import { Agent } from '../../src/agent/Agent.js'
 import { Tool } from '../../src/tool/Tool.js'
+import type { AgentEvent } from '../../src/agent/events.js'
 import { SessionBusyError, InMemorySessionStore } from '../../src/session/index.js'
 import { OpenRouterClient, OpenRouterError } from '../../src/openrouter/index.js'
 import {
@@ -756,7 +757,47 @@ describe('Agent', () => {
 			cache_control: { type: 'ephemeral' },
 		})
 	})
+
+	test('lock releases after an aborted run', async () => {
+		fetchSpy.mockImplementation(async () => mockOkSse('ok'))
+		const agent = new Agent({ name: 'a', description: 'd' })
+		const ac = new AbortController()
+		ac.abort()
+		expect((await agent.run('one', { sessionId: 's1', signal: ac.signal })).stopReason).toBe('aborted')
+		expect((await agent.run('two', { sessionId: 's1' })).stopReason).toBe('done')
+	})
+
+	test('a consumer that breaks after the first event does not stop the run or keep the lock', async () => {
+		fetchSpy.mockImplementation(async () => mockOkSse('ok'))
+		const agent = new Agent({ name: 'a', description: 'd' })
+		const run = agent.run('one', { sessionId: 's1' })
+		for await (const _e of run) break
+		expect((await run.result).stopReason).toBe('done')
+		expect((await agent.run('two', { sessionId: 's1' })).stopReason).toBe('done')
+	})
+
+	test('a sub-agent ends aborted when its parent run is aborted', async () => {
+		const ac = new AbortController()
+		const stop = new Tool({ name: 'stop', description: 's', inputSchema: z.object({}), execute: async () => { ac.abort(); return 'stopped' } })
+		const child = new Agent({ name: 'child', description: 'c', tools: [stop] })
+		const parent = new Agent({ name: 'parent', description: 'p', tools: [child] })
+		fetchSpy
+			.mockResolvedValueOnce(toolCallSse('child', { input: 'go' }))
+			.mockResolvedValueOnce(toolCallSse('stop', {}))
+		const events: AgentEvent[] = []
+		for await (const e of parent.run('hi', { signal: ac.signal })) events.push(e)
+		const ends = events.filter((e): e is Extract<AgentEvent, { type: 'agent:end' }> => e.type === 'agent:end')
+		expect(ends.map((e) => e.result.stopReason)).toEqual(['aborted', 'aborted'])
+	})
 })
+
+/** An SSE response whose one turn calls tool `name` with `args`. */
+function toolCallSse(name: string, args: object): Response {
+	return sseOfChunks(mockCompletionChunks({
+		finish_reason: 'tool_calls',
+		tool_calls: [{ id: 'c-' + name, type: 'function', function: { name, arguments: JSON.stringify(args) } }],
+	}))
+}
 
 describe("Agent — function-form systemPrompt", () => {
   let fetchSpy: ReturnType<typeof vi.spyOn>
