@@ -7,9 +7,10 @@
  * vocabulary ({@link AgentEvent}, {@link AgentDisplayHooks},
  * {@link EventDisplay}, {@link EventEmit}).
  *
- * Consumer-facing helpers (`displayOf`, `consumeAgentEvents`,
- * `defaultDisplay`) now live in `src/helpers/` and are re-exported through
- * the package root.
+ * Consumer-facing helpers (`displayOf`, `consumeAgentEvents`) live in
+ * `src/helpers/`. `defaultDisplay` is defined in `src/agent/events.ts` and
+ * re-exported from `src/helpers/`. All three are re-exported through the
+ * package root.
  *
  * Consumers should import from this folder (e.g. `from "./agent"`) rather
  * than from individual files inside it.

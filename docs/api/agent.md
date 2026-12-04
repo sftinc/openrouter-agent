@@ -514,13 +514,14 @@ Source: `src/agent/events.ts`. Fires **once per failed retryable attempt**, *aft
 | `turn` | `number` | Zero-based turn index within the run. |
 | `attempt` | `number` | One-based; the attempt that just failed. The next attempt will be `attempt + 1`. |
 | `delayMs` | `number` | Computed backoff delay until the next attempt, in milliseconds. Honors `Retry-After` (capped at `maxDelayMs`). |
-| `error` | `{ code?: number; message: string; metadata?: Record<string, unknown> }` | The failure being retried. `code` is the HTTP status when the underlying error was an `OpenRouterError`; absent for transport-level errors. |
+| `error` | `{ code?: number; message: string; metadata?: Record<string, unknown> }` | The failure being retried. `code` is the provider's error code for a mid-stream provider error (`RetryableProviderError`). It is absent for the other triggers. |
 | `display` | `EventDisplay \| undefined` | Resolved display payload from `AgentDisplayHooks.retry`. Set only when that hook is configured; otherwise the key is absent. |
 
 Triggers (all must satisfy `isRetryable`, the per-turn retry budget must have remaining attempts, and the abort signal must not be set):
 - `StreamTruncatedError` (stream ends without `[DONE]`, a terminal `finish_reason` or a top-level `error` chunk) raised from the SSE consumer.
 - `IdleTimeoutError` (no chunk within `idleTimeoutMs`) raised from the SSE consumer.
 - Mid-stream `chunk.error` or `finish_reason: "error"` seen before any `message:delta` has been emitted, when its `code` is retryable (see `defaultIsRetryable`) or missing (translated by the loop into a synthetic retryable error). A non-retryable code such as `400` or `401` ends the run at once with that code and message.
+- Any other error thrown while the stream is read, such as a dropped connection or a frame that is not valid JSON. `defaultIsRetryable` retries these.
 
 HTTP 429 and 5xx retries made inside the client emit no `retry` event. The same goes for `408` and for transport errors before headers (DNS, ECONNRESET, ECONNREFUSED, ETIMEDOUT, TLS). The client retries them on the turn's shared budget, and the loop does not retry them again.
 
@@ -665,8 +666,8 @@ When an `Agent` is invoked as a tool, the wrapper `execute` (`src/agent/Agent.ts
 | Source | Resulting events | Terminal `stopReason` | Session persisted? |
 | --- | --- | --- | --- |
 | Tool throws / arguments invalid or fail `inputSchema` validation / unknown tool | `tool:end` (error variant); loop continues | `done` (or other) | yes |
-| Retryable failure before any `message:delta`, with budget remaining | `retry` × N then normal `message:delta` / `message` (turn ultimately succeeds) | `done` (or other) | yes |
-| Retryable failure before any `message:delta`, budget exhausted | `retry` × (N − 1) then `error`; loop breaks | `error` | no |
+| Retryable mid-stream or provider error before any `message:delta`, with budget remaining | `retry` × N then normal `message:delta` / `message` (turn ultimately succeeds) | `done` (or other) | yes |
+| Retryable mid-stream or provider error before any `message:delta`, budget exhausted | `retry` × (N − 1) then `error`; loop breaks | `error` | no |
 | Provider returns `error` chunk after a `message:delta` | `error`; loop breaks (not retried — outside the retry window) | `error` | no |
 | `completeStream` throws (non-abort) after a `message:delta` | `error`; loop breaks (not retried — outside the retry window) | `error` | no |
 | `completeStream` throws (abort) | none | `aborted` | no |
@@ -676,6 +677,8 @@ When an `Agent` is invoked as a tool, the wrapper `execute` (`src/agent/Agent.ts
 | Session store `get` or `set` throws or rejects | `error`; the run resolves and `agent:end` still fires (on `get`, no model call is made) | `error` | no |
 | Non-retryable error code mid-stream, before any content delta | `error`; loop breaks without retrying | `error` | no |
 | Abort during a tool batch | the running and not-yet-started calls get an `"Error: cancelled"` tool message (a sub-agent is awaited, since it stops on the signal itself) | `aborted` | no |
+
+HTTP errors and connection failures that the client retries emit no `retry` event. They spend the same per-turn budget.
 
 ---
 

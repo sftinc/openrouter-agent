@@ -135,8 +135,8 @@ export class Transport {
 	 * `Retry-After` ms.
 	 *
 	 * @param path Path under {@link BASE_URL} (e.g. `/chat/completions`).
-	 * @param init Standard `fetch` init. Must set `method` and `body`. Headers
-	 *   merged on top of `buildHeaders(extraHeaders)`.
+	 * @param init `{ method, body }`; headers come from
+	 *   `buildHeaders(extraHeaders)`.
 	 * @param opts Per-call cancel/retry options.
 	 * @param logPrefix Prefix used in the error console.error (e.g.
 	 *   `"[openrouter]"`, `"[openrouter:embed]"`).

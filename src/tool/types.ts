@@ -35,8 +35,8 @@ export type ToolResult =
        */
       content: unknown;
       /**
-       * Optional auxiliary data attached to the `tool:success` event. Never
-       * included in the message sent back to the model.
+       * Optional auxiliary data attached to the `tool:end` event (its success
+       * variant). Never included in the message sent back to the model.
        */
       metadata?: Record<string, unknown>;
     }
@@ -47,17 +47,17 @@ export type ToolResult =
        */
       error: string;
       /**
-       * Optional auxiliary data attached to the `tool:error` event. Never
-       * included in the message sent back to the model.
+       * Optional auxiliary data attached to the `tool:end` event (its error
+       * variant). Never included in the message sent back to the model.
        */
       metadata?: Record<string, unknown>;
     };
 
 /**
- * Dependencies injected into every tool's `execute()` call. Optional fields
- * are always populated by the agent loop; user tools can ignore them. Agents
- * used as subagents rely on `emit` and `runId` to bubble their own events
- * up into the parent's stream.
+ * Dependencies injected into every tool's `execute()` call. The loop always
+ * sets every field; they are optional so a direct `execute` call can pass
+ * fewer. Agents used as subagents rely on `emit` and `runId` to bubble their
+ * own events up into the parent's stream.
  *
  * Tools generally need only `complete` (for nested LLM calls) and `signal`
  * (to honor cancellation). The remaining fields exist for advanced cases
@@ -142,16 +142,13 @@ export interface ToolDeps {
    * example, when an `Agent` is wrapped as a tool. Subagents call this to
    * surface their internal lifecycle events (token deltas, nested tool
    * calls, etc.) to the outer consumer.
-   *
-   * Undefined when no parent emitter is wired up; tools that emit defensively
-   * should guard with `if (deps.emit)`.
    */
   emit?: (event: AgentEvent) => void;
   /**
-   * Abort signal tied to the current run. Aborts when the consumer calls
-   * `AgentRun.abort()` or when an outer `AbortController` fires. Tools
-   * performing I/O should pass this through to `fetch`, child processes,
-   * etc. so cancellation propagates promptly.
+   * Abort signal tied to the current run. Aborts when the run's `signal`
+   * (`AgentRunOptions.signal`) aborts. Tools performing I/O should pass
+   * this through to `fetch`, child processes, etc. so cancellation
+   * propagates promptly.
    *
    * The run doesn't wait for a tool that ignores it: on abort the tool is
    * abandoned and the call ends with the tool error `"cancelled"`. A
@@ -200,9 +197,8 @@ export interface ToolDeps {
    * top-level {@link Agent.run} call via {@link AgentRunOptions.context};
    * never seen by the LLM.
    *
-   * Treat as read-only: mutating this object does not affect subagents or
-   * sibling tool calls, and the framework reserves the right to freeze it
-   * in a future release. `undefined` when the caller did not supply one.
+   * Shared by reference with sibling tools, subagents and the caller; treat
+   * it as read-only. `undefined` when the caller did not supply one.
    *
    * @example
    * ```ts

@@ -10,7 +10,7 @@ import type { Result, UsageLogEntry } from "../types/index.js";
  * Flatten a `Result.usageLog` so every nested subagent's per-call entries
  * appear at the top level. Each `"agent"` entry is replaced by the
  * recursively-flattened entries of its inner `Result`. The returned array
- * contains only leaf entries — `"turn"`, `"tool"`, `"embed"` — never an
+ * contains only leaf entries — `"turn"`, `"tool"`, `"embed"`, `"transcribe"` — never an
  * `"agent"`.
  *
  * Subagent inner Results are reached via the {@link INNER_RESULT_KEY} Symbol

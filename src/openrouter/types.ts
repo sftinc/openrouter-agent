@@ -2,7 +2,7 @@
  * @file Type definitions for the OpenRouter chat completions API surface.
  *
  * Mirrors OpenRouter's HTTP request/response schemas — see
- * https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request
+ * https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion
  * — so callers can construct typed requests and consume both streaming
  * (`CompletionChunk`) and non-streaming (`CompletionsResponse`) responses
  * with full type safety.
@@ -40,7 +40,7 @@ export type CacheControl = { type: 'ephemeral'; ttl?: '5m' | '1h' | (string & {}
  * User-facing configuration mirroring OpenRouter's chat completions
  * request schema, minus `messages` and `tools` (handled by the loop
  * and the Agent respectively). Every field is optional. See
- * https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request
+ * https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion
  * for the full upstream schema.
  *
  * A pass-through type: the library spreads it into the request body and
@@ -48,10 +48,8 @@ export type CacheControl = { type: 'ephemeral'; ttl?: '5m' | '1h' | (string & {}
  * compile (typos included), but it cannot widen a field that is already
  * typed below.
  *
- * Used in three places, with later layers overriding earlier ones:
- *   1. as defaults on {@link OpenRouterClient} (set once at app startup);
- *   2. as defaults on an {@link Agent} (per-agent overrides);
- *   3. as per-call overrides on a {@link CompletionsRequest}.
+ * Used as defaults from the client's `chat` option, overridden per agent,
+ * per run and per call.
  *
  * @example
  * ```ts
@@ -264,7 +262,8 @@ export interface FunctionTool {
 	function: {
 		/**
 		 * Name the model uses to invoke this tool. Must be unique within a
-		 * single request and match the function regex (alnum + underscore).
+		 * single request and use only letters, digits, `_` and `-`, at most 64
+		 * characters.
 		 */
 		name: string
 		/** Natural-language description shown to the model. */
@@ -367,7 +366,7 @@ export interface ErrorResponse {
 
 /**
  * Full non-streaming response from `/chat/completions`. Returned by
- * {@link OpenRouterClient.complete}.
+ * {@link ChatNamespace.complete}.
  */
 export interface CompletionsResponse {
 	/** Server-assigned generation id. Use to look up the generation in OpenRouter logs. */
@@ -387,7 +386,7 @@ export interface CompletionsResponse {
 	/**
 	 * Upstream provider that served the response (e.g. `"OpenAI"`,
 	 * `"Anthropic"`). Surfaced verbatim by OpenRouter on streaming chunks
-	 * and preserved here when assembled by {@link OpenRouterClient.complete}.
+	 * and preserved here when assembled by {@link ChatNamespace.complete}.
 	 */
 	provider?: string
 	/**
@@ -410,9 +409,8 @@ export interface CompletionsRequest extends LLMConfig {
 	/** Tools available to the model on this turn. */
 	tools?: OpenRouterTool[]
 	/**
-	 * Whether to stream via SSE. The {@link OpenRouterClient} hardcodes this
-	 * per-method (`false` for {@link OpenRouterClient.complete}, `true` for
-	 * {@link OpenRouterClient.completeStream}), so callers normally leave it
+	 * Whether to stream via SSE. The client always streams:
+	 * `chat.completeStream` and `chat.complete` both send `true`. Leave it
 	 * unset.
 	 */
 	stream?: boolean

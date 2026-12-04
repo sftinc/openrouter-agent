@@ -25,8 +25,9 @@ import { StreamTruncatedError, IdleTimeoutError } from './errors.js'
  * @returns Milliseconds to wait, or `undefined` if the value cannot be parsed.
  *
  * @example
+ * Internal to `src/openrouter/`.
  * ```ts
- * import { parseRetryAfter } from './openrouter'
+ * import { parseRetryAfter } from "./retry.js"
  *
  * const ms = parseRetryAfter(response.headers.get('Retry-After'))
  * if (ms != null) console.log(`provider asked us to wait ${ms}ms`)
@@ -81,7 +82,7 @@ const RETRYABLE_STATUS = new Set<number>([408, 429, 500, 502, 503, 504, 524, 529
  *
  * @example
  * ```ts
- * import { defaultIsRetryable } from './openrouter'
+ * import { defaultIsRetryable } from "@sftinc/openrouter-agent"
  *
  * const isRetryable = (e: unknown) =>
  *   defaultIsRetryable(e) || (e instanceof Error && e.message === 'transient')
@@ -179,8 +180,9 @@ export function resolveRetryConfig(cfg: RetryConfig | undefined): Required<Retry
  *   `AbortError` (`Error` with `name === "AbortError"`) on signal.
  *
  * @example
+ * Internal to `src/openrouter/`.
  * ```ts
- * import { abortableSleep } from './openrouter'
+ * import { abortableSleep } from "./retry.js"
  *
  * const ctrl = new AbortController()
  * await abortableSleep(1000, ctrl.signal)
@@ -234,8 +236,9 @@ export interface RetryBudget {
  * @returns A new budget. Mutate the returned object directly.
  *
  * @example
+ * Internal to `src/openrouter/`.
  * ```ts
- * import { createRetryBudget, resolveRetryConfig } from './openrouter'
+ * import { createRetryBudget, resolveRetryConfig } from "./retry.js"
  *
  * const cfg = resolveRetryConfig(undefined)
  * const budget = createRetryBudget(cfg)
@@ -288,8 +291,9 @@ export interface WithRetryOptions {
  * @returns Delay in ms, in `[0, maxDelayMs]`.
  *
  * @example
+ * Internal to `src/openrouter/`.
  * ```ts
- * import { computeBackoffDelay, resolveRetryConfig } from './openrouter'
+ * import { computeBackoffDelay, resolveRetryConfig } from "./retry.js"
  *
  * const cfg = resolveRetryConfig(undefined)
  * const delay = computeBackoffDelay(1, cfg, undefined)
@@ -320,8 +324,9 @@ export function computeBackoffDelay(
  *   budget-exhaustion error, or `AbortError`).
  *
  * @example
+ * Internal to `src/openrouter/`.
  * ```ts
- * import { withRetry, createRetryBudget, resolveRetryConfig } from './openrouter'
+ * import { withRetry, createRetryBudget, resolveRetryConfig } from "./retry.js"
  *
  * const config = resolveRetryConfig(undefined)
  * const budget = createRetryBudget(config)

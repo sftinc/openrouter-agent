@@ -397,7 +397,7 @@ function pickAgentEndHook(
  * Extracted from runLoop's main loop so the per-turn flow stays readable.
  *
  * Side effects: emits exactly one `tool:start` and one `tool:end` event on
- * `emit`. Logs the result to stderr when `OPENROUTER_DEBUG` is set.
+ * `emit`. Logs the result with `console.log` when `OPENROUTER_DEBUG` is set.
  *
  * Cancellation: if `deps.signal` has fired by the time `tool:start` has been
  * emitted, `execute` is not called and the call ends with the tool error

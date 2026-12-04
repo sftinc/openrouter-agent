@@ -1,6 +1,6 @@
 /**
- * Public surface of the `lib/` folder — shared utilities used across the
- * agent runtime, OpenRouter client, tool layer, and session store.
+ * Public surface of the `lib/` folder — shared utilities used by the agent
+ * loop.
  *
  * Consumers should import from this barrel rather than from individual files,
  * e.g. `import { generateId } from "../lib"`.

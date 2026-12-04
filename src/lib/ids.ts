@@ -24,12 +24,12 @@
  *
  * @param prefix - String prepended to the random suffix. May be empty. The
  *   prefix is NOT validated or sanitized; callers typically pass short tags
- *   such as `"run_"` or `"tool_"` to make IDs self-describing in logs.
+ *   such as `"run-"` or `"tool_"` to make IDs self-describing in logs.
  * @returns The concatenation of `prefix` and an 8-character base36 suffix.
  *
  * @example
  * ```ts
- * generateId("run_");  // => "run_k3f2a9bz"
+ * generateId("run-");  // => "run-k3f2a9bz"
  * generateId("tool_"); // => "tool_p7q1m4xc"
  * ```
  */

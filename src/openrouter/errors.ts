@@ -2,8 +2,8 @@
  * @file Stream-level error classes raised from the SSE consumer.
  *
  * `StreamTruncatedError` and `IdleTimeoutError` are part of the retry surface
- * (see `src/openrouter/retry.ts`). Both abort the underlying `fetch` before
- * being thrown so the socket is freed.
+ * (see `src/openrouter/retry.ts`). The response body is cancelled when
+ * iteration ends, which frees the socket.
  */
 
 /**
@@ -17,7 +17,7 @@
  * import { StreamTruncatedError } from "./openrouter";
  *
  * try {
- *   for await (const chunk of client.completeStream({ messages })) { ... }
+ *   for await (const chunk of client.chat.completeStream({ messages })) { ... }
  * } catch (err) {
  *   if (err instanceof StreamTruncatedError) {
  *     console.warn(`upstream truncated after ${err.partialContentLength} chars`);
@@ -56,7 +56,7 @@ export class StreamTruncatedError extends Error {
  * import { IdleTimeoutError } from "./openrouter";
  *
  * try {
- *   for await (const chunk of client.completeStream({ messages })) { ... }
+ *   for await (const chunk of client.chat.completeStream({ messages })) { ... }
  * } catch (err) {
  *   if (err instanceof IdleTimeoutError) {
  *     console.warn(`upstream wedged: no chunk in ${err.idleMs}ms`);
@@ -99,7 +99,7 @@ export class IdleTimeoutError extends Error {
  * import { OpenRouterClient, OpenRouterError } from "./openrouter";
  *
  * try {
- *   await client.complete({ messages });
+ *   await client.chat.complete({ messages });
  * } catch (err) {
  *   if (err instanceof OpenRouterError) {
  *     if (err.code === 429) console.warn("rate limited", err.metadata);

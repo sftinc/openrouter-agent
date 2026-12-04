@@ -2,7 +2,7 @@
  * Public surface for the `types` module.
  *
  * Re-exports the core conversation type definitions used across the
- * sft-agent codebase: the {@link Message} discriminated union and its
+ * `@sftinc/openrouter-agent` codebase: the {@link Message} discriminated union and its
  * supporting shapes ({@link ContentPart}, {@link ToolCall},
  * {@link ReasoningDetail}, {@link Annotation}), the cumulative
  * {@link Usage} accounting record, and the agent-run {@link Result}. Also

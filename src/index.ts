@@ -32,8 +32,8 @@
  *   {@link Result} returned from `Agent.run()`.
  *
  * Internal helpers in `src/lib/` (id generation, metric merging, tool-message
- * builders) are not re-exported from this entrypoint; consumers should not
- * depend on them.
+ * builders) are not re-exported from this entrypoint, except
+ * {@link flattenUsageLog}; consumers should not depend on them.
  *
  * ## Subfolder map
  *
@@ -41,6 +41,7 @@
  * - `src/tool/` — {@link Tool} class and tool-result/dependency types.
  * - `src/agent/` — {@link Agent}, the run loop, and event types.
  * - `src/session/` — pluggable session persistence.
+ * - `src/helpers/` — event display, consumption, NDJSON codec, HTTP adapters.
  * - `src/types/` — shared message / content-part / usage / result shapes.
  * - `src/lib/` — internal shared utilities (not part of the public API).
  *
@@ -52,12 +53,12 @@
  * import { setOpenRouterClient, Tool, Agent } from "@sftinc/openrouter-agent";
  *
  * setOpenRouterClient({
+ *   title: "my-app",
  *   chat: {
  *     model: "anthropic/claude-haiku-4.5",
  *     max_completion_tokens: 2000,
  *     temperature: 0.3,
  *   },
- *   title: "my-app",
  * });
  *
  * const calculator = new Tool({
@@ -131,9 +132,10 @@ export {
  *   (project client, agent, run, tool call).
  * - {@link CacheControl} — the `{ type: "ephemeral", ttl? }` prompt-cache
  *   marker used by `LLMConfig.cache_control` and `AgentConfig.cache`.
- * - {@link OpenRouterClientOptions} — `LLMConfig` plus transport fields
- *   (`apiKey`, `title`, `referer`) accepted by
- *   `new OpenRouterClient(options)` and {@link setOpenRouterClient}.
+ * - {@link OpenRouterClientOptions} — transport fields (`apiKey`, `title`,
+ *   `referer`, `retry`) plus per-namespace defaults (`chat`, `embeddings`,
+ *   `audio`), accepted by `new OpenRouterClient(options)` and
+ *   {@link setOpenRouterClient}.
  * - {@link OpenRouterTool} — the wire shape advertised to the model for a
  *   callable tool (a function tool or a {@link ServerTool}).
  * - {@link ServerTool} — an OpenRouter-hosted tool (`{ type: "openrouter:…",
@@ -141,7 +143,7 @@ export {
  * - {@link CompletionsRequest} — the request body posted to
  *   `/chat/completions`: `LLMConfig` + `messages` + optional `tools`.
  * - {@link CompletionsResponse} — the parsed response body returned from
- *   {@link OpenRouterClient.complete}.
+ *   `client.chat.complete()`.
  */
 export type {
   CacheControl,
@@ -182,9 +184,10 @@ export { Tool } from "./tool/index.js";
  *   (`title`, `start`, `success`, `error`) attached to tool
  *   events so consumers can render structured tool cards.
  * - {@link ToolDeps} — the second argument every `execute` receives:
- *   inner `complete` for nested LLM calls, `emit` for custom events, the
- *   run's `signal` / `runId` / `parentRunId`, and `getMessages` for a
- *   live snapshot of the loop's conversation.
+ *   inner `complete` for nested LLM calls, `embed` for embeddings,
+ *   `transcribe` for audio transcription, `emit` for custom events, the
+ *   run's `signal` / `runId` / `parentRunId`, `getMessages` for a live
+ *   snapshot of the loop's conversation, and the caller's `context`.
  * - {@link ToolResult} — the normalized success/error shape `execute` may
  *   return (`{ content, metadata? }` or `{ error, metadata? }`); plain
  *   strings and other values are coerced into this shape.
@@ -351,7 +354,8 @@ export type {
  *   `stopReason === "error"`).
  * - {@link UsageLogSource} / {@link UsageLogEntry} — discriminator and shape
  *   for the per-call entries appended to {@link Result.usageLog}. Each entry
- *   accounts for one LLM call (`turn`, `tool`, `agent`, or `embed`) and folds
+ *   accounts for one LLM call (`turn`, `tool`, `agent`, `embed`, or
+ *   `transcribe`) and folds
  *   field-by-field into {@link Result.usage}.
  */
 export type {
@@ -373,6 +377,6 @@ export type {
  * appear in `usageLog` as a single `"agent"` summary entry; this helper
  * recurses into each subagent's inner log (reachable via the
  * {@link INNER_RESULT_KEY} Symbol on the entry) and returns a flat array of
- * leaf entries (`"turn"`, `"tool"`, `"embed"`).
+ * leaf entries (`"turn"`, `"tool"`, `"embed"`, `"transcribe"`).
  */
 export { flattenUsageLog } from "./lib/index.js";

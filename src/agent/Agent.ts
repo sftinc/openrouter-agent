@@ -36,8 +36,7 @@ import type { CacheConfig } from "./applyCacheControl.js";
  *
  * @example
  * ```ts
- * import { Agent } from "./agent";
- * import { Tool } from "./tool";
+ * import { Agent, type AgentConfig } from "@sftinc/openrouter-agent";
  *
  * const config: AgentConfig<{ input: string }> = {
  *   name: "writer",
@@ -92,16 +91,18 @@ export interface AgentConfig<Input> {
    *
    * @example
    * ```ts
-   * import { Agent } from "./agent";
+   * import { Agent } from "@sftinc/openrouter-agent";
    *
    * const agent = new Agent({
-   *   model: "anthropic/claude-sonnet-4-6",
+   *   name: "assistant",
+   *   description: "General assistant.",
+   *   client: { model: "anthropic/claude-sonnet-4.6" },
    *   systemPrompt: (ctx) => {
    *     const tz = (ctx?.timezone as string) ?? "UTC";
-   *     const now = new Intl.DateTimeFormat("en-US", {
-   *       timeZone: tz, dateStyle: "full", timeStyle: "long",
+   *     const today = new Intl.DateTimeFormat("en-US", {
+   *       timeZone: tz, dateStyle: "full",
    *     }).format(new Date());
-   *     return `You are an assistant. Local time: ${now} (${tz}).`;
+   *     return `You are an assistant. Today is ${today} (${tz}).`;
    *   },
    * });
    * ```
@@ -170,7 +171,7 @@ export interface AgentConfig<Input> {
      * field when this agent finishes a subagent invocation. Called once,
      * synchronously, after the inner run resolves but before the wrapper's
      * ToolResult is returned to the parent's loop. Receives the inner
-     * {@link Result} (`text`, `usage`, `stopReason`, `messages`) and the
+     * {@link Result} (`content`, `usage`, `stopReason`, `messages`) and the
      * validated input args the parent passed.
      *
      * Returning `undefined` is equivalent to not setting the hook — no
@@ -211,6 +212,10 @@ export interface AgentConfig<Input> {
    * Google and Alibaba models and are converted for OpenAI GPT-5.6 and
    * later, which drops `ttl`. For automatic caching of the whole request,
    * set `client: { cache_control: { type: "ephemeral" } }` instead.
+   *
+   * A function-form `systemPrompt` that returns different text per request
+   * (the time to the second, a request id) changes the cached prefix and
+   * defeats `cache.systemPrompt`.
    *
    * @example
    * ```ts
@@ -385,9 +390,9 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
    * that invoking this agent as a tool from a parent runs a nested
    * {@link runLoop}, forwarding child events into the parent's stream via
    * `deps.emit` — except any `message*` event (currently `message`,
-   * `message:delta`, and `message:preamble`), which remains on the inner
-   * `AgentRun` only so subagent reasoning artifacts don't pollute the
-   * parent's chat-bubble path.
+   * `message:delta`, and `message:preamble`), which is not forwarded to the
+   * parent, so subagent reasoning artifacts don't pollute the parent's
+   * chat-bubble path.
    *
    * @param config The agent configuration. See {@link AgentConfig}.
    * @throws Zod's error when `inputSchema` has no JSON Schema form (for

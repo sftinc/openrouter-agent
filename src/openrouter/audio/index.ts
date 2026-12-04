@@ -1,7 +1,6 @@
 /**
- * @file Aggregator for the audio sub-namespace. Currently exposes only
- * `transcriptions`; future audio endpoints (e.g. text-to-speech) will be
- * added here as additional sub-namespaces.
+ * @file Aggregator for the audio sub-namespace. Only transcriptions are
+ * wrapped.
  */
 
 import { Transport } from "../transport.js";

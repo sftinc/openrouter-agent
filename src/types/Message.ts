@@ -1,5 +1,5 @@
 /**
- * Core conversation type definitions for the sft-agent.
+ * Core conversation type definitions for `@sftinc/openrouter-agent`.
  *
  * This module declares the discriminated-union {@link Message} shape exchanged
  * with OpenRouter (and any OpenAI-compatible chat completions endpoint), the
@@ -10,7 +10,7 @@
  *
  * The shapes here are intentionally aligned with the OpenAI-compatible chat
  * completions request and response schemas that OpenRouter speaks. See
- * https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request
+ * https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion
  * for the upstream wire contract.
  *
  * @module types/Message
@@ -23,10 +23,9 @@
  * mirrors one of the four message kinds accepted by OpenRouter's chat
  * completions endpoint. The variants are:
  *
- * - `system` — instructional preamble authored by the application. By
- *   convention these are sourced from `Agent` configuration rather than
- *   stored in {@link Result.messages}; see the codebase note
- *   "Sessions do not store system messages".
+ * - `system` — instructional preamble authored by the application. The
+ *   loop strips system messages from history and input, and sends the
+ *   system prompt only on the wire, so a session never holds one.
  * - `user` — input from the human end-user. May be a plain string, or an
  *   array of {@link ContentPart} objects for multimodal (text + image)
  *   inputs.
@@ -559,7 +558,10 @@ export interface Result {
    * attached to the entry. Use {@link flattenUsageLog} to recurse.
    */
   usageLog: UsageLogEntry[];
-  /** Every `response.id` OpenRouter returned, in order. */
+  /**
+   * The id of each turn's response, in order, including the ids of retried
+   * attempts (calls made through `deps.complete` are not included).
+   */
   generationIds: string[];
   /**
    * Populated iff `stopReason === "error"`.
@@ -620,9 +622,9 @@ export interface UsageLogEntry {
   runId: string;
   /** Outer run id when this entry was produced inside a subagent (or, for `"agent"` entries, the parent's runId). Undefined for top-level activity. */
   parentRunId?: string;
-  /** OpenRouter generation id, when the provider returned one. Present on `"turn"` entries; opportunistic on `"tool"` and `"embed"`. */
+  /** OpenRouter generation id, when the provider returned one. Present on `"turn"` entries; opportunistic on `"tool"` and `"embed"`; absent on `"transcribe"`. */
   generationId?: string;
-  /** Identifier of the tool call this LLM call belongs to. Present on `"tool"`, `"agent"`, `"embed"`. Absent on `"turn"`. */
+  /** Identifier of the tool call this LLM call belongs to. Present on `"tool"`, `"agent"`, `"embed"`, `"transcribe"`. Absent on `"turn"`. */
   toolUseId?: string;
   /** Tool name. Present whenever {@link UsageLogEntry.toolUseId} is. */
   toolName?: string;

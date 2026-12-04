@@ -15,7 +15,7 @@
  *   3. Fields supplied on the per-call request.
  *   4. `stream` is forced (`true`) and never overridable.
  *
- * See https://openrouter.ai/docs/api/api-reference/chat/send-chat-completion-request.
+ * See https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion.
  */
 
 import { Transport, type RequestOptions } from "./transport.js";

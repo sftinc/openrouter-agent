@@ -41,10 +41,15 @@ let projectClient: OpenRouterClient | undefined;
  *
  * @example
  * ```ts
+ * import { setOpenRouterClient } from "@sftinc/openrouter-agent";
+ *
  * setOpenRouterClient({
- *   apiKey: process.env.OPENROUTER_API_KEY,
- *   chat: { model: "anthropic/claude-haiku-4.5" },
  *   title: "my-app",
+ *   chat: {
+ *     model: "anthropic/claude-haiku-4.5",
+ *     max_completion_tokens: 2000,
+ *     temperature: 0.3,
+ *   },
  * });
  * ```
  */

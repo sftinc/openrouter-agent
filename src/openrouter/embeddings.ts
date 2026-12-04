@@ -1,6 +1,6 @@
 /**
  * @file Embeddings namespace. Wraps OpenRouter's `/embeddings` endpoint. See
- * https://openrouter.ai/docs/api/api-reference/embeddings/create-embeddings.
+ * https://openrouter.ai/docs/api/api-reference/embeddings/submit-an-embedding-request.
  *
  * Every request field is sent; `dimensions`, `encoding_format`, `input_type`,
  * `user` and `provider` fall back to the defaults per field. Resolution for

@@ -8,8 +8,8 @@
  *    the tool, with dependencies (LLM completion, abort signal, message
  *    snapshot, etc.) injected via {@link ToolDeps}.
  * 3. Optional {@link ToolDisplayHooks} that shape the human-readable
- *    `display` payloads emitted on `tool:start`, `tool:success`, and
- *    `tool:error` agent events.
+ *    `display` payloads emitted on `tool:start` and `tool:end` (its success
+ *    or error variant) agent events.
  *
  * Tool instances are immutable after construction and may be reused across
  * multiple `Agent`s and concurrent runs.
@@ -24,7 +24,7 @@ import type { EventDisplay } from "../agent/events.js";
 /**
  * Optional hooks that produce per-phase {@link EventDisplay} fragments for
  * a tool. The agent loop calls the relevant hook when emitting a
- * `tool:start`, `tool:success`, or `tool:error` event and
+ * `tool:start` or `tool:end` (its success or error variant) event and
  * merges the returned partial onto a base display object.
  *
  * A hook's return value is merged with the display-level `title` default. If
@@ -114,8 +114,8 @@ export interface ToolDisplayHooks<Args> {
 export interface ToolConfig<Args> {
   /**
    * Stable identifier the model uses to invoke the tool. Must be unique
-   * within a given Agent's tool set and conform to OpenRouter's allowed
-   * function-name pattern (`[A-Za-z0-9_-]+`).
+   * within a given Agent's tool set and use only letters, digits, `_` and
+   * `-`, at most 64 characters.
    */
   name: string;
   /**
@@ -262,8 +262,8 @@ export class Tool<Args = unknown> {
    * returning `{ error: string }` both signal failure to the loop.
    *
    * Errors thrown inside `execute` propagate to the loop, which converts
-   * them into a `tool:error` event and a `role: "tool"` error message
-   * appended to the conversation so the model can recover.
+   * them into a `tool:end` event (its error variant) and a `role: "tool"`
+   * error message appended to the conversation so the model can recover.
    *
    * @param args The validated input arguments for this call.
    * @param deps Loop-injected helpers — see {@link ToolDeps}.
@@ -279,9 +279,7 @@ export class Tool<Args = unknown> {
    * Return the {@link FunctionTool} shape OpenRouter expects in the `tools`
    * array of a completion request. The Zod schema was converted to JSON
    * Schema in the constructor via Zod 4's built-in `z.toJSONSchema()` with
-   * the `draft-7` target so it round-trips through OpenRouter's parameter
-   * validation cleanly (OpenAPI 3.0 uses a JSON Schema dialect derived from
-   * draft-7).
+   * the `draft-7` target.
    *
    * The schema describes the arguments the model sends (`io: "input"`): a
    * `.default()` field is optional and not listed in `required`, and a
