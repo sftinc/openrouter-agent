@@ -81,7 +81,9 @@ export class ChatNamespace {
 	 *
 	 * Side effect: with `OPENROUTER_DEBUG` set, a non-2xx error body is
 	 * logged, and the chunks are kept, folded with
-	 * {@link assembleCompletionsResponse} and logged once the stream ends.
+	 * {@link assembleCompletionsResponse} and logged once the stream ends. That
+	 * includes a stream that ends without `[DONE]` after a terminal
+	 * `finish_reason` or error chunk; a stream that throws mid-way is not logged.
 	 *
 	 * @example
 	 * ```ts
@@ -146,15 +148,27 @@ export class ChatNamespace {
 		let sawTerminalFinishReason = false;
 		let partialContentLength = 0;
 		try {
-			for await (const payload of parseSseStream(response.body, { idleTimeoutMs: opts.retryConfig?.idleTimeoutMs ?? this.transport.retry.idleTimeoutMs })) {
-				const chunk = payload as CompletionChunk;
-				if (debug) debugChunks.push(chunk);
-				if (chunk.error) sawTerminalFinishReason = true;
-				for (const c of chunk.choices ?? []) {
-					if (c.finish_reason != null) sawTerminalFinishReason = true;
-					if (typeof c.delta?.content === "string") partialContentLength += c.delta.content.length;
+			try {
+				for await (const payload of parseSseStream(response.body, { idleTimeoutMs: opts.retryConfig?.idleTimeoutMs ?? this.transport.retry.idleTimeoutMs })) {
+					const chunk = payload as CompletionChunk;
+					if (debug) debugChunks.push(chunk);
+					if (chunk.error) sawTerminalFinishReason = true;
+					for (const c of chunk.choices ?? []) {
+						if (c.finish_reason != null) sawTerminalFinishReason = true;
+						if (typeof c.delta?.content === "string") partialContentLength += c.delta.content.length;
+					}
+					yield chunk;
 				}
-				yield chunk;
+			} catch (err) {
+				if (!(err instanceof StreamTruncatedError)) throw err;
+				// A terminal finish_reason or error chunk makes a missing [DONE] harmless.
+				if (!sawTerminalFinishReason) {
+					throw new StreamTruncatedError({
+						message: err.message,
+						generationId: err.generationId,
+						partialContentLength,
+					});
+				}
 			}
 			if (debug) {
 				const assembled = assembleCompletionsResponse(debugChunks);
@@ -165,16 +179,6 @@ export class ChatNamespace {
 				// eslint-disable-next-line no-console
 				console.log("[openrouter:stream] response:", hasToolCalls ? `\x1b[33m${debugBody}\x1b[0m` : debugBody);
 			}
-		} catch (err) {
-			if (err instanceof StreamTruncatedError) {
-				if (sawTerminalFinishReason) return;
-				throw new StreamTruncatedError({
-					message: err.message,
-					generationId: err.generationId,
-					partialContentLength,
-				});
-			}
-			throw err;
 		} finally {
 			response.body.cancel().catch(() => {});
 		}
@@ -196,9 +200,9 @@ export class ChatNamespace {
 	 * response, with whatever output arrived, is on `err.body`. A choice that ends
 	 * with `finish_reason: "error"` and no error object gets code `502`.
 	 *
-	 * Side effect: with `OPENROUTER_DEBUG` set, logs the assembled response
-	 * (also when it is about to be thrown), on top of the log
-	 * {@link ChatNamespace.completeStream} writes.
+	 * Side effect: with `OPENROUTER_DEBUG` set, the assembled response is logged
+	 * once, by {@link ChatNamespace.completeStream}, also when a provider error
+	 * then makes `complete` throw.
 	 *
 	 * @example
 	 * ```ts
@@ -239,14 +243,6 @@ export class ChatNamespace {
 			chunks.push(chunk);
 		}
 		const assembled = assembleCompletionsResponse(chunks);
-		if (process.env.OPENROUTER_DEBUG) {
-			const hasToolCalls = (assembled.choices ?? []).some(
-				(c) => Array.isArray(c.message?.tool_calls) && c.message.tool_calls.length > 0,
-			);
-			const debugBody = JSON.stringify(assembled);
-			// eslint-disable-next-line no-console
-			console.log("[openrouter] response:", hasToolCalls ? `\x1b[33m${debugBody}\x1b[0m` : debugBody);
-		}
 		const err = completionsResponseError(assembled);
 		if (err) throw err;
 		return assembled;

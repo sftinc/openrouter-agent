@@ -252,7 +252,7 @@ Not assembled: images, audio, logprobs, the `debug` echo and `openrouter_metadat
 
 #### Side effects
 
-- Logs the parsed response to stdout when `process.env.OPENROUTER_DEBUG` is set (yellow if it contains tool calls).
+- One log line to stdout with the `[openrouter:stream] response:` prefix when `process.env.OPENROUTER_DEBUG` is set, written by `chat.completeStream` (yellow when it has tool calls), also when a provider error then makes the call throw.
 
 #### Retry behavior
 
@@ -311,7 +311,7 @@ Direct callers of `chat.completeStream` (without `Agent`) get connection-level r
 
 #### Side effects
 
-- When `process.env.OPENROUTER_DEBUG` is set, every chunk is captured and reassembled, then logged after the stream completes.
+- When `process.env.OPENROUTER_DEBUG` is set, every chunk is captured and reassembled, then logged once the stream ends. That includes a stream that ends without `[DONE]` after a terminal `finish_reason`; a stream that throws mid-way is not logged.
 
 #### Example
 
