@@ -3,9 +3,6 @@
  * namespace classes (chat, embeddings, audio.transcriptions). Each
  * endpoint owns its own defaults and request/response types; transport-level
  * concerns (auth, headers, retry) live on the shared {@link Transport}.
- *
- * Re-exports {@link OpenRouterError} (defined in `errors.ts`) and the
- * public {@link RequestOptions} type.
  */
 
 import { Transport, isLocalhostUrl } from './transport.js'
@@ -14,10 +11,7 @@ import { EmbeddingsNamespace } from './embeddings.js'
 import { AudioNamespace } from './audio/index.js'
 import type { ErrorResponse, LLMConfig } from './types.js'
 import type { TranscriptionsDefaults } from './audio/transcriptions.types.js'
-import type { RetryConfig, RetryBudget } from './retry.js'
-
-export { OpenRouterError } from './errors.js'
-export type { RequestOptions } from './transport.js'
+import type { RetryConfig } from './retry.js'
 
 /**
  * Body of a request to {@link EmbeddingsNamespace.create}. Mirrors
@@ -267,6 +261,3 @@ export class OpenRouterClient {
 		this.audio = new AudioNamespace(transport, options.audio)
 	}
 }
-
-/** Re-export for callers that share a budget across layers. */
-export type { RetryBudget }

@@ -22,7 +22,7 @@ import {
  * Base URL for OpenRouter v1. All namespace classes form their endpoint URL
  * by appending a path (e.g. `/chat/completions`).
  */
-export const BASE_URL = "https://openrouter.ai/api/v1";
+const BASE_URL = "https://openrouter.ai/api/v1";
 
 /**
  * Constructor options for {@link Transport}. Mirrors the transport-only
@@ -78,7 +78,7 @@ export function isLocalhostUrl(value: string): boolean {
 /**
  * Shared HTTP transport. Holds connection-level state (auth, headers, retry
  * config) and exposes the small set of helpers each namespace needs:
- * `buildHeaders`, `fetchWithRetry`, `safeParseJson`.
+ * `buildHeaders`, `fetchWithRetry`.
  */
 export class Transport {
 	/** Resolved API key (constructor or `OPENROUTER_API_KEY`). */
@@ -134,7 +134,7 @@ export class Transport {
 	 * non-2xx, throws {@link OpenRouterError} with parsed body, metadata, and
 	 * `Retry-After` ms.
 	 *
-	 * @param path Path under {@link BASE_URL} (e.g. `/chat/completions`).
+	 * @param path Path under `BASE_URL` (e.g. `/chat/completions`).
 	 * @param init `{ method, body }`; headers come from
 	 *   `buildHeaders(extraHeaders)`.
 	 * @param opts Per-call cancel/retry options.
@@ -193,7 +193,7 @@ export class Transport {
 	 * throwing — used by error paths where surfacing the raw status matters
 	 * more than the body.
 	 */
-	async safeParseJson(response: Response): Promise<unknown> {
+	private async safeParseJson(response: Response): Promise<unknown> {
 		try {
 			return await response.json();
 		} catch {

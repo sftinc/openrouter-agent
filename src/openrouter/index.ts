@@ -21,14 +21,14 @@ export type {
 } from "./types.js";
 export type { Annotation, UrlCitationAnnotation } from "../types/index.js";
 
-export { OpenRouterClient, OpenRouterError } from "./client.js";
+export { OpenRouterClient } from "./client.js";
 export type {
 	OpenRouterClientOptions,
 	EmbedRequest,
 	EmbedResponse,
 	EmbeddingsDefaults,
-	RequestOptions,
 } from "./client.js";
+export type { RequestOptions } from "./transport.js";
 
 export type {
 	TranscriptionRequest,
@@ -40,6 +40,6 @@ export { setOpenRouterClient, getOpenRouterClient } from "./default.js";
 export { parseSseStream } from "./sse.js";
 export { assembleCompletionsResponse } from "./assembleCompletionsResponse.js";
 export { completionsResponseError } from "./completionsResponseError.js";
-export { StreamTruncatedError, IdleTimeoutError } from "./errors.js";
+export { OpenRouterError, StreamTruncatedError, IdleTimeoutError } from "./errors.js";
 export { defaultIsRetryable, RetryableProviderError } from "./retry.js";
 export type { RetryConfig } from "./retry.js";

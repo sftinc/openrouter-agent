@@ -1,6 +1,6 @@
 import { describe, test, expect } from "vitest";
 import { StreamTruncatedError, IdleTimeoutError } from "../../src/openrouter/errors.js";
-import { OpenRouterError } from "../../src/openrouter/client.js";
+import { OpenRouterError } from "../../src/openrouter/index.js";
 
 describe("StreamTruncatedError", () => {
   test("carries name, message, generationId, and partialContentLength", () => {

@@ -28,7 +28,7 @@ import type {
 import { flattenUsageLog, INNER_RESULT_KEY } from "@sftinc/openrouter-agent";
 ```
 
-All nine types, the `INNER_RESULT_KEY` symbol and the `flattenUsageLog` helper above are re-exported from the package root. Two additional helpers — the runtime arrays `MESSAGE_ROLES` / `STOP_REASONS` and their derived literal-union aliases `MessageRole` / `StopReason` — are exported from `src/types/index.ts` but are **not** currently re-exported from the package entrypoint. They are documented at the bottom of this page.
+All nine types, the `INNER_RESULT_KEY` symbol and the `flattenUsageLog` helper above are re-exported from the package root.
 
 ## `Message`
 
@@ -470,7 +470,7 @@ const flat = flattenUsageLog(result);
 
 ## `stopReason` values
 
-`Result.stopReason` is the discriminator over how the agent loop terminated. Defined as a union literal at `src/types/Message.ts` and re-exported as the runtime array `STOP_REASONS` and the `StopReason` literal-union alias at `src/types/Message.ts`.
+`Result.stopReason` is the discriminator over how the agent loop terminated. Defined as a union literal at `src/types/Message.ts`.
 
 | Value              | Required `error` field? | When it occurs                                                                                                                              |
 | ------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -480,40 +480,3 @@ const flat = flattenUsageLog(result);
 | `"length"`         | no                      | The provider truncated output because it hit its own length cap (e.g. `max_tokens` saturated or a context-window ceiling was reached).       |
 | `"content_filter"` | no                      | The provider refused or filtered the response under its content policy.                                                                     |
 | `"error"`          | **yes**                 | A runtime or transport error occurred (network failure, provider 5xx, malformed response, a session store `get` or `set` that throws, etc.). `Result.error` is populated with `{ code?, message, metadata? }`. |
-
-## Folder-internal exports (not on package root)
-
-These are exported from `src/types/index.ts` but are **not** re-exported from the package root in `src/index.ts`. They are internal to `src/types/`; the package's `exports` map blocks deep imports.
-
-### `MESSAGE_ROLES`
-
-Runtime tuple of valid `Message.role` values, declared `as const`. `src/types/Message.ts`.
-
-```ts
-const MESSAGE_ROLES = ["system", "user", "assistant", "tool"] as const;
-```
-
-Use when validating untrusted input or building UIs that need to enumerate roles.
-
-### `MessageRole`
-
-Literal-union type derived from `MESSAGE_ROLES`. `src/types/Message.ts`. Equivalent to `"system" | "user" | "assistant" | "tool"`.
-
-### `STOP_REASONS`
-
-Runtime tuple of valid `Result.stopReason` values, declared `as const`. `src/types/Message.ts`. Order matches the union in `Result.stopReason`.
-
-```ts
-const STOP_REASONS = [
-  "done",
-  "max_turns",
-  "aborted",
-  "length",
-  "content_filter",
-  "error",
-] as const;
-```
-
-### `StopReason`
-
-Literal-union type derived from `STOP_REASONS`. `src/types/Message.ts`. Equivalent to `"done" | "max_turns" | "aborted" | "length" | "content_filter" | "error"`.

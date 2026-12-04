@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
-import { OpenRouterClient, OpenRouterError } from "../../src/openrouter/client.js";
+import { OpenRouterClient, OpenRouterError } from "../../src/openrouter/index.js";
 import { resolveRetryConfig, createRetryBudget } from "../../src/openrouter/retry.js";
 import { mockOkSse, sseOfLines } from "../fixtures/completions.js";
 

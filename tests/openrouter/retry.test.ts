@@ -1,7 +1,7 @@
 import { describe, test, expect, vi } from "vitest";
 import { parseRetryAfter, defaultIsRetryable, resolveRetryConfig, computeBackoffDelay, abortableSleep, createRetryBudget, withRetry, type RetryBudget, type RetryConfig } from "../../src/openrouter/retry.js";
 import { StreamTruncatedError, IdleTimeoutError } from "../../src/openrouter/errors.js";
-import { OpenRouterError } from "../../src/openrouter/client.js";
+import { OpenRouterError } from "../../src/openrouter/index.js";
 
 describe("parseRetryAfter", () => {
   test("returns undefined when header is missing", () => {

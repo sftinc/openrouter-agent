@@ -67,7 +67,6 @@
  *
  * @see {@link ContentPart}
  * @see {@link ToolCall}
- * @see {@link MessageRole}
  */
 export type Message =
   /**
@@ -517,7 +516,6 @@ export interface Usage {
  * {@link Usage}, every OpenRouter generation id observed, and — only for
  * `stopReason === "error"` — a structured error.
  *
- * @see {@link StopReason}
  * @see {@link Usage}
  */
 export interface Result {
@@ -534,7 +532,7 @@ export interface Result {
   /**
    * Why the loop stopped. `done` is the clean path; the others indicate a
    * truncation, cancellation, provider-imposed limit, content-policy block,
-   * or runtime error respectively. See {@link StopReason}.
+   * or runtime error respectively.
    */
   stopReason:
     | "done"
@@ -664,46 +662,3 @@ export interface UsageLogEntry {
  *   through `"agent"` entries using this slot.
  */
 export const INNER_RESULT_KEY: unique symbol = Symbol("agentInnerResult");
-
-/**
- * All valid `Message.role` values, exported for runtime iteration/validation.
- *
- * Declared `as const` so the array literal narrows to a readonly tuple of
- * string literals. Use this when validating untrusted input or building UIs
- * that need to enumerate roles.
- */
-export const MESSAGE_ROLES = ["system", "user", "assistant", "tool"] as const;
-
-/**
- * Union of legal {@link Message} role values, derived from
- * {@link MESSAGE_ROLES}. Equivalent to `"system" | "user" | "assistant" | "tool"`.
- */
-export type MessageRole = typeof MESSAGE_ROLES[number];
-
-/**
- * All valid `Result.stopReason` values, exported for runtime iteration/validation.
- *
- * Declared `as const` so the array literal narrows to a readonly tuple of
- * string literals. Order matches the union in {@link Result.stopReason}:
- *
- * - `"done"` — clean termination; the assistant produced a final text reply.
- * - `"max_turns"` — the run hit the configured maximum turn count.
- * - `"aborted"` — the caller cancelled via `AbortSignal` or equivalent.
- * - `"length"` — the provider truncated output due to its own length cap.
- * - `"content_filter"` — the provider refused or filtered the response.
- * - `"error"` — a runtime or transport error occurred; see {@link Result.error}.
- */
-export const STOP_REASONS = [
-  "done",
-  "max_turns",
-  "aborted",
-  "length",
-  "content_filter",
-  "error",
-] as const;
-
-/**
- * Union of legal {@link Result.stopReason} values, derived from
- * {@link STOP_REASONS}.
- */
-export type StopReason = typeof STOP_REASONS[number];

@@ -2,10 +2,11 @@
  * @file Retry helpers for the OpenRouter transport layer.
  *
  * Exports: `parseRetryAfter` (Retry-After header parser), `defaultIsRetryable`
- * (error predicate), `RetryConfig` type, `DEFAULT_RETRY_CONFIG`, and
- * `resolveRetryConfig` (config resolver). Also exports `abortableSleep`,
- * `RetryBudget`, `createRetryBudget`, `withRetry`, and `computeBackoffDelay`
- * for cooperative full-jitter exponential backoff with per-turn budget sharing.
+ * (error predicate), `RetryConfig` type, and `resolveRetryConfig` (config
+ * resolver). Also exports `abortableSleep`, `RetryBudget`, `createRetryBudget`,
+ * `withRetry`, and `computeBackoffDelay` for cooperative full-jitter
+ * exponential backoff with per-turn budget sharing. The default policy,
+ * `DEFAULT_RETRY_CONFIG`, is module-private.
  */
 
 import { OpenRouterError } from './errors.js'
@@ -141,10 +142,9 @@ export interface RetryConfig {
 }
 
 /**
- * Built-in defaults for {@link RetryConfig}. Exported for callers that want
- * to inspect what they will get if they pass `undefined`.
+ * Built-in defaults for {@link RetryConfig}, applied by {@link resolveRetryConfig}.
  */
-export const DEFAULT_RETRY_CONFIG: Required<RetryConfig> = {
+const DEFAULT_RETRY_CONFIG: Required<RetryConfig> = {
 	maxAttempts: 3,
 	initialDelayMs: 500,
 	maxDelayMs: 8000,
