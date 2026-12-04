@@ -2000,42 +2000,6 @@ describe("runLoop — server tools", () => {
   });
 });
 
-describe("runLoop — tool schema conversion", () => {
-  test("a tool schema that can't be converted ends the run with error", async () => {
-    const tool = new Tool({
-      name: "when",
-      description: "d",
-      inputSchema: z.object({ when: z.date() }),
-      execute: async () => "x",
-    });
-    const cfg = mkConfig({ tools: [tool] });
-    const events: AgentEvent[] = [];
-    await runLoop(cfg, "hi", {}, collect(events));
-    expect(events.map((e) => e.type).slice(-2)).toEqual(["error", "agent:end"]);
-    expect(endOf(events).stopReason).toBe("error");
-    expect(cfg.openrouter.completeStream).not.toHaveBeenCalled();
-  });
-
-  test("a store failure and an unconvertible tool schema report one error", async () => {
-    const tool = new Tool({
-      name: "when",
-      description: "d",
-      inputSchema: z.object({ when: z.date() }),
-      execute: async () => "x",
-    });
-    const store: SessionStore = {
-      get: () => Promise.reject(new Error("db down")),
-      set: async () => {},
-      delete: async () => {},
-    };
-    const cfg = mkConfig({ tools: [tool], sessionStore: store });
-    const events: AgentEvent[] = [];
-    await runLoop(cfg, "hi", { sessionId: "s1" }, collect(events));
-    expect(events.filter((e) => e.type === "error")).toHaveLength(1);
-    expect(endOf(events)).toMatchObject({ stopReason: "error", error: { message: "db down" } });
-  });
-});
-
 describe("runLoop — unserializable tool results", () => {
   const toolReturning = (value: unknown) =>
     new Tool({ name: "big", description: "b", inputSchema: z.object({}), execute: async () => value as any });

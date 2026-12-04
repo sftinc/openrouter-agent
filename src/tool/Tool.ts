@@ -17,7 +17,7 @@
  * @module tool/Tool
  */
 import { z } from "zod";
-import type { OpenRouterTool } from "../openrouter/index.js";
+import type { FunctionTool } from "../openrouter/index.js";
 import type { ToolDeps } from "./types.js";
 import type { EventDisplay } from "../agent/events.js";
 
@@ -211,14 +211,37 @@ export class Tool<Args = unknown> {
    * {@link Tool.execute} so the public surface stays narrow and stable.
    */
   private readonly executeFn: (args: Args, deps: ToolDeps) => Promise<unknown>;
+  /**
+   * The wire descriptor built once in the constructor and returned by
+   * {@link Tool.toOpenRouterTool}.
+   */
+  private readonly functionTool: FunctionTool;
 
   /**
-   * Build a tool from a {@link ToolConfig}. No validation of `name` or
-   * `description` is performed here; OpenRouter rejects the request later
-   * if either is malformed. Display hooks are stored verbatim.
+   * Build a tool from a {@link ToolConfig}. The JSON Schema sent to
+   * OpenRouter is built here, once, with Zod 4's `z.toJSONSchema()` (see
+   * {@link Tool.toOpenRouterTool}). No validation of `name` or
+   * `description` is performed; OpenRouter rejects the request later if
+   * either is malformed. Display hooks are stored verbatim.
+   *
+   * @example
+   * ```ts
+   * import { z } from "zod";
+   * import { Tool } from "./tool";
+   *
+   * const echo = new Tool({
+   *   name: "echo",
+   *   description: "Echo the input back to the model.",
+   *   inputSchema: z.object({ text: z.string() }),
+   *   execute: async ({ text }) => text,
+   * });
+   * ```
    *
    * @param config The tool's name, description, schema, executor, and
-   *   optional display hooks.
+   *   optional display hooks. All required except `display`.
+   * @throws Zod's error when `inputSchema` has no JSON Schema form (for
+   *   example `z.date()` or `z.bigint()`).
+   * @see {@link Tool.toOpenRouterTool}
    */
   constructor(config: ToolConfig<Args>) {
     this.name = config.name;
@@ -226,6 +249,22 @@ export class Tool<Args = unknown> {
     this.inputSchema = config.inputSchema;
     this.executeFn = config.execute;
     this.display = config.display;
+    this.functionTool = {
+      type: "function",
+      function: {
+        name: config.name,
+        description: config.description,
+        parameters: z.toJSONSchema(config.inputSchema, {
+          target: "draft-7",
+          io: "input",
+          override: ({ jsonSchema }) => {
+            if (jsonSchema.type === "object" && jsonSchema.additionalProperties === undefined) {
+              jsonSchema.additionalProperties = false;
+            }
+          },
+        }) as object,
+      },
+    };
   }
 
   /**
@@ -249,12 +288,12 @@ export class Tool<Args = unknown> {
   }
 
   /**
-   * Serialize this tool into the {@link OpenRouterTool} shape OpenRouter
-   * expects in the `tools` array of a completion request. The Zod schema
-   * is converted to JSON Schema via Zod 4's built-in `z.toJSONSchema()`
-   * with the `draft-7` target so it round-trips through OpenRouter's
-   * parameter validation cleanly (OpenAPI 3.0 uses a JSON Schema dialect
-   * derived from draft-7).
+   * Return the {@link FunctionTool} shape OpenRouter expects in the `tools`
+   * array of a completion request. The Zod schema was converted to JSON
+   * Schema in the constructor via Zod 4's built-in `z.toJSONSchema()` with
+   * the `draft-7` target so it round-trips through OpenRouter's parameter
+   * validation cleanly (OpenAPI 3.0 uses a JSON Schema dialect derived from
+   * draft-7).
    *
    * The schema describes the arguments the model sends (`io: "input"`): a
    * `.default()` field is optional and not listed in `required`, and a
@@ -262,31 +301,28 @@ export class Tool<Args = unknown> {
    * `additionalProperties` (via `.catchall()` or `z.looseObject()`) gets
    * `additionalProperties: false`.
    *
-   * Called once per run by the agent loop; no caching is performed
-   * here, so callers that re-serialize repeatedly may want to memoize.
+   * Returns the same object on every call; do not mutate it.
    *
-   * @returns The OpenRouter `function`-typed tool descriptor.
-   * @throws Zod's error when the schema has no JSON Schema form (for example
-   *   `z.date()` or `z.bigint()`). The agent loop catches it and ends the run
-   *   with `stopReason: "error"`.
+   * @example
+   * ```ts
+   * import { z } from "zod";
+   * import { Tool } from "./tool";
+   *
+   * const echo = new Tool({
+   *   name: "echo",
+   *   description: "Echo the input back to the model.",
+   *   inputSchema: z.object({ text: z.string() }),
+   *   execute: async ({ text }) => text,
+   * });
+   * const wire = echo.toOpenRouterTool(); // { type: "function", function: { name: "echo", ... } }
+   * ```
+   *
+   * @returns The OpenRouter `function`-typed tool descriptor built at
+   *   construction.
+   * @see {@link Tool} for the constructor, which throws for a schema with no
+   *   JSON Schema form.
    */
-  toOpenRouterTool(): OpenRouterTool {
-    const schema = z.toJSONSchema(this.inputSchema, {
-      target: "draft-7",
-      io: "input",
-      override: ({ jsonSchema }) => {
-        if (jsonSchema.type === "object" && jsonSchema.additionalProperties === undefined) {
-          jsonSchema.additionalProperties = false;
-        }
-      },
-    });
-    return {
-      type: "function",
-      function: {
-        name: this.name,
-        description: this.description,
-        parameters: schema as object,
-      },
-    };
+  toOpenRouterTool(): FunctionTool {
+    return this.functionTool;
   }
 }

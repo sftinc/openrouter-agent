@@ -78,7 +78,7 @@ new Agent<Input = { input: string }>(config: AgentConfig<Input>)
 The constructor does the following work, in order:
 
 1. Resolves `inputSchema` (default `z.object({ input: z.string() })` — `src/agent/Agent.ts:120`).
-2. Calls `super(...)` to register a `Tool` whose `execute` runs a nested `runLoop`, forwarding child events to the parent via `deps.emit` and returning either `{ content: result.content }` or `{ error }` based on `result.stopReason` (`src/agent/Agent.ts:175-203`).
+2. Calls `super(...)` to register a `Tool` whose `execute` runs a nested `runLoop`, forwarding child events to the parent via `deps.emit` and returning either `{ content: result.content }` or `{ error }` based on `result.stopReason` (`src/agent/Agent.ts:175-203`). The `Tool` constructor converts `inputSchema` to JSON Schema, so `new Agent` throws whatever `z.toJSONSchema()` throws when the schema has no JSON Schema form (for example `z.date()` or `z.bigint()`), even for a top-level agent whose schema is never sent.
 3. Stores the per-agent `client` overrides, `systemPrompt`, `tools`, `maxTurns`, `sessionStore`, and `display`.
 4. Resolves the OpenRouter client via `getOpenRouterClient()` and falls back to `new OpenRouterClient({})` if no project-wide client has been registered (`src/agent/Agent.ts:211`).
 
@@ -562,9 +562,8 @@ Source: `src/agent/loop.ts:579-805`. `runLoop` is the lower-level driver behind 
 
 1. **`agent:start`** — emitted immediately with the assigned `runId`, before any I/O (`src/agent/loop.ts:595-602`).
 2. **Session load** — if both `options.sessionId` and `config.sessionStore` are set, prior messages are read; a `get` that throws ends the run with `stopReason = "error"` (an `error` event, then `agent:end`) and no turn runs. `system`-role messages from the store are stripped (the system prompt is agent config, not conversation) (`src/agent/loop.ts:608-617`, `src/agent/loop.ts:436-440`).
-3. **Tool schemas** — each tool is converted with `toOpenRouterTool()` once per run; a schema with no JSON Schema form (`z.date()`, `z.bigint()`) ends the run with `stopReason = "error"` (an `error` event, then `agent:end`) and no turn runs.
-4. **Initial messages** — built per `resolveInitialMessages` precedence (`options.system` > embedded `system` in `input` > `config.systemPrompt`). The system message is prepended only on the wire, never stored on the in-memory conversation list (`src/agent/loop.ts:619-622`).
-5. **Turn loop**, up to `maxTurns`:
+3. **Initial messages** — built per `resolveInitialMessages` precedence (`options.system` > embedded `system` in `input` > `config.systemPrompt`). The system message is prepended only on the wire, never stored on the in-memory conversation list (`src/agent/loop.ts:619-622`).
+4. **Turn loop**, up to `maxTurns`:
    - If `signal.aborted`, set `stopReason = "aborted"` and break.
    - Stream a completion (`config.openrouter.completeStream`). Per-chunk: accumulate text, emit `message:delta` per non-empty content, merge tool-call deltas into the per-index buffer, capture `finish_reason` and any chunk error.
    - On thrown stream error: if aborted, `stopReason = "aborted"`; otherwise `stopReason = "error"`, emit `error`, break.
@@ -575,9 +574,9 @@ Source: `src/agent/loop.ts:579-805`. `runLoop` is the lower-level driver behind 
    - If no tool calls: `stopReason = "done"`, break.
    - Otherwise dispatch each tool call sequentially via `executeToolCall`, append `role: "tool"` messages, continue. This includes a `stop` turn that carries tool calls.
    - An abort during the batch ends it at once. The running tool's `execute` is raced against the signal; it gets a `tool:end` with error `"cancelled"`. A running subagent (an `Agent` used as a tool) is the exception: it stops on the signal itself, so it is awaited and returns its aborted `Result` as usual (its `agent:end` comes before its `tool:end`, and its usage is folded in as an `"agent"` usage-log entry). Each call not yet started is skipped (no `tool:start` or `tool:end`). The running call (unless it is a subagent) and every skipped call get a `role: "tool"` message with content `"Error: cancelled"`, so every `tool_call` in `Result.messages` has a result. Then `stopReason = "aborted"`, break, even on the last allowed turn (the run never ends as `max_turns` after an abort).
-6. **Loop fall-through** — if the loop exited without setting `stopReason`, set `"max_turns"` (`src/agent/loop.ts:772`).
-7. **Transactional persistence** — only on a clean terminal stop reason (`done`, `max_turns`, `length`, `content_filter`) is the conversation written back to the session store; a `set` that throws ends the run with `stopReason = "error"` and an `error` event. On `error` or `aborted` the session is left exactly as it was, so the client can safely retry with the same input (`src/agent/loop.ts:777-784`).
-8. **`agent:end`** — emitted last with the final `Result`, including the run's `runId`, `content` (last assistant text), full `messages` produced this run, `stopReason`, accumulated `usage`, the per-call `usageLog` breakdown (with subagent invocations rolled up as single `"agent"` entries; use `flattenUsageLog` to recurse), every observed `generationIds`, and `error?` (only when `stopReason === "error"`).
+5. **Loop fall-through** — if the loop exited without setting `stopReason`, set `"max_turns"` (`src/agent/loop.ts:772`).
+6. **Transactional persistence** — only on a clean terminal stop reason (`done`, `max_turns`, `length`, `content_filter`) is the conversation written back to the session store; a `set` that throws ends the run with `stopReason = "error"` and an `error` event. On `error` or `aborted` the session is left exactly as it was, so the client can safely retry with the same input (`src/agent/loop.ts:777-784`).
+7. **`agent:end`** — emitted last with the final `Result`, including the run's `runId`, `content` (last assistant text), full `messages` produced this run, `stopReason`, accumulated `usage`, the per-call `usageLog` breakdown (with subagent invocations rolled up as single `"agent"` entries; use `flattenUsageLog` to recurse), every observed `generationIds`, and `error?` (only when `stopReason === "error"`).
 
 ### `Result.messages`
 
@@ -600,7 +599,7 @@ Source: `src/types/Message.ts:303-309`.
 
 `options.signal` is checked at the top of every turn (`src/agent/loop.ts:671-674`) and propagated to `config.openrouter.completeStream` so in-flight HTTP requests are cancelled at the transport layer (`src/agent/loop.ts:683-687`). An aborted run terminates with `stopReason: "aborted"` and **never** emits an `error` event. An abort during a retry backoff sleep gives up immediately — no further attempts, no `retry` event for the give-up.
 
-An abort during a tool batch ends the run without waiting for the running tool, unless it is a subagent: a subagent stops on the signal itself, so it is awaited and keeps its usage and `agent:end`. A tool that ignores `deps.signal` is abandoned: it keeps running in the background, but from the moment the final `Result` is built (just before `agent:end`), its `deps.emit` events and the usage of its `deps.complete` / `deps.embed` / `deps.transcribe` calls are dropped, so nothing is emitted after `agent:end` and the returned `Result` (including `usageLog`) doesn't change. The session lock is released as soon as the run ends. See [Lifecycle](#lifecycle) step 5 for the `"Error: cancelled"` tool messages.
+An abort during a tool batch ends the run without waiting for the running tool, unless it is a subagent: a subagent stops on the signal itself, so it is awaited and keeps its usage and `agent:end`. A tool that ignores `deps.signal` is abandoned: it keeps running in the background, but from the moment the final `Result` is built (just before `agent:end`), its `deps.emit` events and the usage of its `deps.complete` / `deps.embed` / `deps.transcribe` calls are dropped, so nothing is emitted after `agent:end` and the returned `Result` (including `usageLog`) doesn't change. The session lock is released as soon as the run ends. See [Lifecycle](#lifecycle) step 4 for the `"Error: cancelled"` tool messages.
 
 ### Retry behavior
 

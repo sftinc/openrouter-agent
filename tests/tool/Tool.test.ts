@@ -11,6 +11,15 @@ const noopDeps: ToolDeps = {
 };
 
 describe("Tool", () => {
+  test("throws at construction when the schema has no JSON Schema form", () => {
+    expect(() => new Tool({ name: "when", description: "d", inputSchema: z.object({ when: z.date() }), execute: async () => "x" })).toThrow();
+  });
+
+  test("toOpenRouterTool returns the object built at construction", () => {
+    const t = new Tool({ name: "t", description: "d", inputSchema: z.object({ a: z.string() }), execute: async () => "" });
+    expect(t.toOpenRouterTool()).toBe(t.toOpenRouterTool());
+  });
+
   test("stores name, description, and schema", () => {
     const tool = new Tool({
       name: "echo",

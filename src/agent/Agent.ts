@@ -347,6 +347,9 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
    * parent's chat-bubble path.
    *
    * @param config The agent configuration. See {@link AgentConfig}.
+   * @throws Zod's error when `inputSchema` has no JSON Schema form (for
+   *   example `z.date()` or `z.bigint()`), even for a top-level agent whose
+   *   schema is never sent.
    */
   constructor(config: AgentConfig<Input>) {
     const inputSchema =

@@ -11,6 +11,10 @@ import {
 } from '../fixtures/completions.js'
 
 describe('Agent', () => {
+	test('new Agent throws when inputSchema has no JSON Schema form', () => {
+		expect(() => new Agent({ name: 'a', description: 'd', inputSchema: z.object({ when: z.date() }) as any })).toThrow()
+	})
+
 	let fetchSpy: ReturnType<typeof vi.spyOn>
 
 	beforeEach(() => {

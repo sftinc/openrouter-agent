@@ -47,7 +47,7 @@ class Tool<Args = unknown> {
 
   constructor(config: ToolConfig<Args>);
   execute(args: Args, deps: ToolDeps): Promise<unknown>;
-  toOpenRouterTool(): OpenRouterTool;
+  toOpenRouterTool(): FunctionTool;
 }
 ```
 
@@ -141,20 +141,20 @@ const out = await echo.execute(
 ### `Tool.toOpenRouterTool()`
 
 ```ts
-toOpenRouterTool(): OpenRouterTool
+toOpenRouterTool(): FunctionTool
 ```
 
 Source: `src/tool/Tool.ts:273`.
 
-Serialize this tool into the `OpenRouterTool` shape OpenRouter expects in the `tools` array of a completion request. The Zod schema is converted to JSON Schema via Zod 4's built-in `z.toJSONSchema()` with the `target: "draft-7"` option so it round-trips through OpenRouter's parameter validation cleanly (OpenAPI 3.0 uses a JSON Schema dialect derived from draft-7).
+Return the `FunctionTool` shape OpenRouter expects in the `tools` array of a completion request. The Zod schema was converted to JSON Schema in the constructor via Zod 4's built-in `z.toJSONSchema()` with the `target: "draft-7"` option so it round-trips through OpenRouter's parameter validation cleanly (OpenAPI 3.0 uses a JSON Schema dialect derived from draft-7).
 
 The schema describes the arguments the model sends (`io: "input"`): a `.default()` field is optional and not listed in `required`, and a `.transform()` schema converts. Every object that does not set its own `additionalProperties` (through `.catchall()` or `z.looseObject()`) gets `additionalProperties: false`.
 
-Called once per run by the agent loop; **no caching is performed**, so callers that re-serialize repeatedly may want to memoize.
+Returns the same object on every call; do not mutate it.
 
 **Parameters:** none.
 
-**Returns:** `OpenRouterTool` — a `function`-typed tool descriptor of the form:
+**Returns:** `FunctionTool` — a `function`-typed tool descriptor of the form:
 
 ```ts
 {
@@ -167,7 +167,7 @@ Called once per run by the agent loop; **no caching is performed**, so callers t
 }
 ```
 
-**Throws:** propagates whatever `z.toJSONSchema()` throws if the schema is unsupported (for example `z.date()` or `z.bigint()`). The agent loop catches it and ends the run with `stopReason: "error"` (an `error` event, then `agent:end`) before any request is sent.
+**Throws:** nothing. The schema is built in the `Tool` constructor, which throws whatever `z.toJSONSchema()` throws if the schema is unsupported (for example `z.date()` or `z.bigint()`); `new Agent` throws the same way.
 
 **Example:**
 
@@ -379,7 +379,7 @@ After normalization:
 
 Argument validation and JSON Schema generation both run off of `Tool.inputSchema` (a `z.ZodType<Args>`):
 
-1. **JSON Schema generation.** `Tool.toOpenRouterTool()` (`src/tool/Tool.ts:273-291`) calls `z.toJSONSchema(this.inputSchema, { target: "draft-7", io: "input", override })` (the `override` sets `additionalProperties: false` on objects that don't set their own, and `io: "input"` keeps `.default()` fields out of `required` and lets `.transform()` schemas convert) and embeds the result as the `function.parameters` object of the `OpenRouterTool` advertised to the model. The `draft-7` target is chosen because OpenAPI 3.0 (which OpenRouter's tool-parameter validator inherits from) is derived from JSON Schema draft-7; staying on that draft maximizes round-trip compatibility. **No caching** — the loop re-derives the JSON Schema once per run.
+1. **JSON Schema generation.** The `Tool` constructor calls `z.toJSONSchema(this.inputSchema, { target: "draft-7", io: "input", override })` (the `override` sets `additionalProperties: false` on objects that don't set their own, and `io: "input"` keeps `.default()` fields out of `required` and lets `.transform()` schemas convert) and embeds the result as the `function.parameters` object of the `FunctionTool` that `Tool.toOpenRouterTool()` returns and the model is shown. The `draft-7` target is chosen because OpenAPI 3.0 (which OpenRouter's tool-parameter validator inherits from) is derived from JSON Schema draft-7; staying on that draft maximizes round-trip compatibility. It is built once, in the constructor, so `new Tool` (and `new Agent`) throws for a schema with no JSON Schema form (`z.date()`, `z.bigint()`).
 
 2. **Runtime argument validation.** The loop parses the model's `tool_call.function.arguments` (a JSON string), then validates the parsed object with `inputSchema` before invoking `execute`. A validation failure short-circuits to a `tool:end` (error variant) event and a `role: "tool"` error message; `execute` is not called.
 
