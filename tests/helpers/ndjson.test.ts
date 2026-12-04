@@ -168,6 +168,25 @@ describe("readEventStream", () => {
     expect(await collectEvents(readEventStream(body))).toEqual([ev]);
   });
 
+  test("reads lines that end in \\r\\n", async () => {
+    const events: AgentEvent[] = [
+      { type: "message:delta", runId: "r1", content: "a" },
+      { type: "message:delta", runId: "r1", content: "b" },
+    ];
+    const body = streamFromString(events.map((e) => serializeEvent(e) + "\r\n").join(""));
+    expect(await collectEvents(readEventStream(body))).toEqual(events);
+  });
+
+  test("joins a UTF-8 character split across two chunks", async () => {
+    const ev: AgentEvent = { type: "message:delta", runId: "r1", content: "é" };
+    const all = new TextEncoder().encode(serializeEvent(ev) + "\n");
+    const cut = all.indexOf(0xc3) + 1; // between the two bytes of "é"
+    const body = new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(all.slice(0, cut)); c.enqueue(all.slice(cut)); c.close(); },
+    });
+    expect(await collectEvents(readEventStream(body))).toEqual([ev]);
+  });
+
   test("readEventStream cancels and releases the body when the consumer stops early", async () => {
     const cancel = vi.fn();
     const line = serializeEvent({ type: "error", runId: "r1", error: { message: "x" } }) + "\n";

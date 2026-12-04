@@ -1,7 +1,8 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from "vitest";
 import { Agent } from "../../src/agent/Agent.js";
 import type { AgentEvent } from "../../src/agent/events.js";
-import type { CompletionChunk, OpenRouterClient } from "../../src/openrouter/index.js";
+import { OpenRouterClient, type CompletionChunk } from "../../src/openrouter/index.js";
+import { mockOkSse } from "../fixtures/completions.js";
 
 function chunk(
   over: Partial<CompletionChunk> & {
@@ -166,5 +167,30 @@ describe("integration — retry through Agent.run", () => {
     expect(calls).toBe(1);
     expect(events.filter((e) => e.type === "retry")).toHaveLength(0);
     expect(events.filter((e) => e.type === "error")).toHaveLength(1);
+  });
+});
+
+describe("integration — real client retry over a stubbed fetch", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test.each([
+    [3, "done", 3],
+    [2, "error", 2],
+  ] as const)("real client over a stubbed fetch: 503, 503, 200 with maxAttempts %i ends %s after %i requests", async (maxAttempts, stopReason, calls) => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
+      .mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
+      .mockResolvedValueOnce(mockOkSse("hi"));
+    const agent = new Agent({
+      name: "t",
+      description: "t",
+      openrouter: new OpenRouterClient({ apiKey: "test-key" }),
+      retry: { maxAttempts, initialDelayMs: 0, maxDelayMs: 0 },
+    });
+    const result = await agent.run("hi");
+    expect(result.stopReason).toBe(stopReason);
+    expect(fetchSpy).toHaveBeenCalledTimes(calls);
   });
 });

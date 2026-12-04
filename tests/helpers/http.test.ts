@@ -120,6 +120,19 @@ describe("handleAgentRun", () => {
     const res = makeMockRes();
     await expect(handleAgentRun(agent, "hi", res)).rejects.toThrow("boom");
   });
+
+  test("handleAgentRun passes input, sessionId and a signal that aborts when the response closes", async () => {
+    const agent = new Agent({ name: "fake", description: "fake" });
+    const res = makeMockRes();
+    let signal: AbortSignal | undefined;
+    const run = vi.spyOn(agent, "run").mockImplementation(((_input: unknown, opts?: { signal?: AbortSignal }) => {
+      signal = opts?.signal;
+      return { async *[Symbol.asyncIterator]() { for (const l of res.closeListeners) l(); } } as never; // only the iterator is used
+    }) as never);
+    await handleAgentRun(agent, "hello", res, { sessionId: "s1" });
+    expect(run).toHaveBeenCalledWith("hello", expect.objectContaining({ sessionId: "s1", signal: expect.any(AbortSignal) }));
+    expect(signal?.aborted).toBe(true);
+  });
 });
 
 describe("handleAgentRunWebResponse", () => {
@@ -150,5 +163,18 @@ describe("handleAgentRunWebResponse", () => {
   test("rethrows non-SessionBusy errors", async () => {
     const agent = fakeAgent({ throwSync: new Error("boom") });
     await expect(handleAgentRunWebResponse(agent, "hi")).rejects.toThrow("boom");
+  });
+
+  test("handleAgentRunWebResponse passes input, sessionId and a signal that aborts when the body is cancelled", async () => {
+    const agent = new Agent({ name: "fake", description: "fake" });
+    let signal: AbortSignal | undefined;
+    const run = vi.spyOn(agent, "run").mockImplementation(((_input: unknown, opts?: { signal?: AbortSignal }) => {
+      signal = opts?.signal;
+      return { async *[Symbol.asyncIterator]() {} } as never; // only the iterator is used
+    }) as never);
+    const response = await handleAgentRunWebResponse(agent, "hello", { sessionId: "s1" });
+    await response.body!.cancel();
+    expect(run).toHaveBeenCalledWith("hello", expect.objectContaining({ sessionId: "s1", signal: expect.any(AbortSignal) }));
+    expect(signal?.aborted).toBe(true);
   });
 });

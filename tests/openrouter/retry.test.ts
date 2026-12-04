@@ -1,5 +1,5 @@
 import { describe, test, expect, vi } from "vitest";
-import { parseRetryAfter, defaultIsRetryable, resolveRetryConfig, abortableSleep, createRetryBudget, withRetry, type RetryBudget, type RetryConfig } from "../../src/openrouter/retry.js";
+import { parseRetryAfter, defaultIsRetryable, resolveRetryConfig, computeBackoffDelay, abortableSleep, createRetryBudget, withRetry, type RetryBudget, type RetryConfig } from "../../src/openrouter/retry.js";
 import { StreamTruncatedError, IdleTimeoutError } from "../../src/openrouter/errors.js";
 import { OpenRouterError } from "../../src/openrouter/client.js";
 
@@ -86,6 +86,14 @@ describe("defaultIsRetryable", () => {
     expect(defaultIsRetryable("string")).toBe(false);
     expect(defaultIsRetryable(42)).toBe(false);
     expect(defaultIsRetryable({})).toBe(false);
+  });
+});
+
+describe("computeBackoffDelay", () => {
+  test("with random near 1 it doubles per attempt and stays under the cap", () => {
+    const cfg = resolveRetryConfig({ initialDelayMs: 500, maxDelayMs: 8000 });
+    const delays = [1, 2, 3, 4, 5, 6].map((a) => computeBackoffDelay(a, cfg, undefined, () => 0.999999));
+    expect(delays).toEqual([499, 999, 1999, 3999, 7999, 7999]);
   });
 });
 

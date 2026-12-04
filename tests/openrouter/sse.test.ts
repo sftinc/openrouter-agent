@@ -31,7 +31,7 @@ describe("parseSseStream", () => {
 
   test("skips comment lines starting with ':'", async () => {
     const stream = bytes(
-      `: keepalive\n\n`,
+      `: OPENROUTER PROCESSING\n\n`,
       `data: {"a":1}\n\n`,
       `: another\n\n`,
       `data: [DONE]\n\n`
@@ -82,6 +82,15 @@ describe("parseSseStream", () => {
     }
     expect(yielded).toEqual([{ a: 1 }, { b: 2 }]);
     expect(caught).toBeInstanceOf(StreamTruncatedError);
+  });
+
+  test("joins a UTF-8 character split across two chunks", async () => {
+    const all = new TextEncoder().encode(`data: {"a":"é"}\n\ndata: [DONE]\n\n`);
+    const cut = all.indexOf(0xc3) + 1; // between the two bytes of "é"
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(all.slice(0, cut)); c.enqueue(all.slice(cut)); c.close(); },
+    });
+    expect(await collect(parseSseStream(stream))).toEqual([{ a: "é" }]);
   });
 
   test("ignores non-data fields like event:/id:/retry:", async () => {

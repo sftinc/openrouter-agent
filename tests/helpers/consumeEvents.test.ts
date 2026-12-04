@@ -1,5 +1,6 @@
 import { describe, test, expect, vi } from "vitest";
 import type { AgentEvent } from "../../src/agent/events.js";
+import type { AgentEventHandlers } from "../../src/helpers/consumeEvents.js";
 import { consumeAgentEvents } from "../../src/helpers/consumeEvents.js";
 import { makeResult } from "../fixtures/events.js";
 
@@ -52,6 +53,17 @@ describe("consumeAgentEvents", () => {
     expect(onAgentEnd).toHaveBeenCalledTimes(1);
     expect(onAgentStart.mock.calls[0]?.[0].type).toBe("agent:start");
     expect(onToolEnd.mock.calls[0]?.[0].type).toBe("tool:end");
+  });
+
+  test.each<[keyof AgentEventHandlers, AgentEvent]>([
+    ["onRetry", { type: "retry", runId: "r1", turn: 0, attempt: 1, delayMs: 0, error: { code: 503, message: "unavailable" } }],
+    ["onError", { type: "error", runId: "r1", error: { code: 500, message: "boom" } }],
+    ["onMessagePreamble", { type: "message:preamble", runId: "r1", message: { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "calc", arguments: "{}" } }] } }],
+    ["onMessageDelta", { type: "message:delta", runId: "r1", content: "hi" }],
+  ])("%s receives its event", async (name, event) => {
+    const fn = vi.fn();
+    await consumeAgentEvents(asyncIter([event]), { [name]: fn });
+    expect(fn).toHaveBeenCalledWith(event);
   });
 
   test("missing handlers are silently skipped", async () => {

@@ -23,4 +23,5 @@ The Vitest suite. Folders mirror `src/`, plus `fixtures/` and `integration/`. No
 ## `integration/`
 
 - `end-to-end.test.ts` runs the real `Agent`, `Tool` and `OpenRouterClient` against a stubbed `fetch`.
-- `retry.test.ts` pins the retry boundary through `Agent.run`: retry before the first delta, error with no session write after it, abort during backoff, and `maxAttempts: 1`.
+- `retry.test.ts` pins the retry boundary through `Agent.run`: retry before the first delta, error with no session write after it, abort during backoff, and `maxAttempts: 1`, and a case with a real `OpenRouterClient` over a stubbed `fetch` (HTTP 503 retries share the turn's budget).
+- `index.test.ts` pins the package root's runtime exports; update it with any export change.
