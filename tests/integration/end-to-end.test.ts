@@ -104,7 +104,7 @@ describe("session_id", () => {
     fetchSpy.mockRestore();
   });
 
-  const bodies = () => fetchSpy.mock.calls.map(([, init]: any) => JSON.parse(init.body));
+  const bodies = (): { session_id?: string }[] => fetchSpy.mock.calls.map(([, init]: any) => JSON.parse(init.body));
 
   test("sends the run's sessionId on every request, including deps.complete", async () => {
     const ask = new Tool({ name: "ask", description: "a", inputSchema: z.object({}),
@@ -140,7 +140,7 @@ describe("session_id", () => {
   test("no sessionId sends the runId", async () => {
     fetchSpy.mockResolvedValueOnce(completionText("g", "ok"));
     const r = await new Agent({ name: "a", description: "d" }).run("hi");
-    expect(bodies()[0].session_id).toBe(r.runId);
+    expect(bodies()[0]?.session_id).toBe(r.runId);
   });
 
   test("a 256-character sessionId is sent; 257 or 300 characters send the runId and never the id", async () => {

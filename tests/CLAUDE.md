@@ -2,7 +2,7 @@ The Vitest suite. Folders mirror `src/`, plus `fixtures/` and `integration/`. No
 
 - **Import `describe`, `test`, `expect` and `vi` from `vitest`.** Globals are off.
 - **Import the code under test with a `.js` extension**, from `../../src/<folder>/index.js` or the file itself.
-- **Tests are not typechecked.** The root `tsconfig.json` excludes this folder and Vitest only transpiles, so a type error here goes unnoticed.
+- **Tests are typechecked** by `npm run typecheck` (`tests/tsconfig.json`), with the same options as `src/`. Build fixtures complete; `tests/fixtures/events.ts` has `makeResult`, `agentStart` and `agentEnd`.
 
 ## Faking OpenRouter
 

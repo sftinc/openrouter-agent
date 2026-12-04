@@ -156,8 +156,10 @@ describe("ChatNamespace.complete (drainer)", () => {
     const message = res.choices[0]!.message;
     expect(message.content).toBeNull();
     expect(message.annotations).toHaveLength(2);
-    expect(message.annotations?.[0]?.url_citation.url).toBe("https://a.example");
-    expect(message.annotations?.[1]?.url_citation.url).toBe("https://b.example");
+    expect(message.annotations).toMatchObject([
+      { url_citation: { url: "https://a.example" } },
+      { url_citation: { url: "https://b.example" } },
+    ]);
   });
 
   test("rejects with the top-level error and keeps provider, fingerprint and partial content on err.body", async () => {

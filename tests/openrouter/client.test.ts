@@ -173,8 +173,8 @@ describe("OpenRouterClient", () => {
     );
 
     expect(chunks.length).toBe(3);
-    expect(chunks[0].choices[0].delta.content).toBe("Hello");
-    expect(chunks[2].usage?.total_tokens).toBe(3);
+    expect(chunks[0]?.choices[0]?.delta.content).toBe("Hello");
+    expect(chunks[2]!.usage?.total_tokens).toBe(3);
 
     const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
     const sent = JSON.parse(init.body as string);
@@ -216,7 +216,7 @@ describe("OpenRouterClient", () => {
         cancelled = true;
       },
     });
-    fetchSpy.mockImplementation(async (_url, init) => {
+    fetchSpy.mockImplementation(async (_url: string | URL | Request, init?: RequestInit) => {
       const signal = (init as RequestInit).signal as AbortSignal | undefined;
       if (signal?.aborted) throw new DOMException("aborted", "AbortError");
       return new Response(stream, {

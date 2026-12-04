@@ -138,10 +138,10 @@ export function mockCompletionChunks(
   return chunks;
 }
 
-/** Async iterable wrapper around a pre-built chunk array. */
+/** Async generator wrapper around a pre-built chunk array. */
 export function mockChunkStream(
   chunks: CompletionChunk[]
-): AsyncIterable<CompletionChunk> {
+): AsyncGenerator<CompletionChunk, void, void> {
   return (async function* () {
     for (const c of chunks) yield c;
   })();

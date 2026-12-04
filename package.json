@@ -32,7 +32,7 @@
 		"build": "rm -rf dist && tsc",
 		"test": "vitest run",
 		"test:watch": "vitest",
-		"typecheck": "tsc --noEmit",
+		"typecheck": "tsc --noEmit && tsc -p tests && tsc -p examples",
 		"demo:quickstart": "tsx --env-file=.env examples/quickstart/server.ts",
 		"demo:sub-agent": "tsx --env-file=.env examples/sub-agent/server.ts",
 		"demo:direct-client": "tsx --env-file=.env examples/direct-client/server.ts",

@@ -50,8 +50,8 @@ describe("pipeEventsToNodeResponse", () => {
     expect(res.head?.headers["Cache-Control"]).toBe("no-cache");
     expect(res.head?.headers["X-Accel-Buffering"]).toBe("no");
     expect(res.writes.length).toBe(2);
-    expect(JSON.parse(res.writes[0].trim())).toEqual(events[0]);
-    expect(JSON.parse(res.writes[1].trim())).toEqual(events[1]);
+    expect(JSON.parse(res.writes[0]!.trim())).toEqual(events[0]);
+    expect(JSON.parse(res.writes[1]!.trim())).toEqual(events[1]);
     expect(res.writableEnded).toBe(true);
   });
 

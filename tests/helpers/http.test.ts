@@ -63,7 +63,7 @@ describe("handleAgentRun", () => {
     expect(res.head?.status).toBe(200);
     expect(res.head?.headers["Content-Type"]).toBe("application/x-ndjson");
     expect(res.writes.length).toBe(2);
-    expect(JSON.parse(res.writes[1].trim())).toEqual(events[1]);
+    expect(JSON.parse(res.writes[1]!.trim())).toEqual(events[1]);
     expect(res.writableEnded).toBe(true);
   });
 

@@ -1,6 +1,7 @@
 import { describe, test, expect, vi } from "vitest";
 import type { AgentEvent } from "../../src/agent/events.js";
 import { consumeAgentEvents } from "../../src/helpers/consumeEvents.js";
+import { makeResult } from "../fixtures/events.js";
 
 function asyncIter(events: AgentEvent[]): AsyncIterable<AgentEvent> {
   return (async function* () {
@@ -24,13 +25,7 @@ const sampleEvents: AgentEvent[] = [
   {
     type: "agent:end",
     runId: "r1",
-    result: {
-      content: "",
-      messages: [],
-      stopReason: "done",
-      usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
-      generationIds: [],
-    },
+    result: makeResult(),
     startedAt: 0,
     endedAt: 3,
     elapsedMs: 3,
@@ -55,8 +50,8 @@ describe("consumeAgentEvents", () => {
     expect(onToolStart).toHaveBeenCalledTimes(1);
     expect(onToolEnd).toHaveBeenCalledTimes(1);
     expect(onAgentEnd).toHaveBeenCalledTimes(1);
-    expect(onAgentStart.mock.calls[0][0].type).toBe("agent:start");
-    expect(onToolEnd.mock.calls[0][0].type).toBe("tool:end");
+    expect(onAgentStart.mock.calls[0]?.[0].type).toBe("agent:start");
+    expect(onToolEnd.mock.calls[0]?.[0].type).toBe("tool:end");
   });
 
   test("missing handlers are silently skipped", async () => {
@@ -95,13 +90,7 @@ describe("consumeAgentEvents", () => {
       {
         type: "agent:end",
         runId: "r1",
-        result: {
-          content: "",
-          messages: [],
-          stopReason: "done",
-          usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
-          generationIds: [],
-        },
+        result: makeResult(),
         startedAt: 0,
         endedAt: 1,
         elapsedMs: 1,

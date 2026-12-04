@@ -129,9 +129,9 @@ describe('Agent', () => {
 		}
 		expect(starts).toHaveLength(2)
 		expect(starts[0]).toMatchObject({ agentName: 'parent' })
-		expect(starts[0].parentRunId).toBeUndefined()
+		expect(starts[0]!.parentRunId).toBeUndefined()
 		expect(starts[1]).toMatchObject({ agentName: 'child' })
-		expect(typeof starts[1].parentRunId).toBe('string')
+		expect(typeof starts[1]!.parentRunId).toBe('string')
 	})
 
 	test('custom tool with Zod schema is validated before execute', async () => {
@@ -1219,12 +1219,12 @@ describe('Agent — sub-agent input from structured arguments', () => {
     ['input+lang', z.object({ input: z.string(), lang: z.string() }), { input: 'hola', lang: 'es' }],
   ])('a %s sub-agent gets its args as JSON', async (_n, inputSchema, args) => {
     await runParent(inputSchema, args)
-    expect(childRequests[0].messages.at(-1)).toEqual({ role: 'user', content: JSON.stringify(args) })
+    expect(childRequests[0]?.messages.at(-1)).toEqual({ role: 'user', content: JSON.stringify(args) })
   })
 
   test('a z.string() sub-agent gets the bare string', async () => {
     await runParent(z.string(), 'tides')
-    expect(childRequests[0].messages.at(-1)?.content).toBe('tides')
+    expect(childRequests[0]?.messages.at(-1)?.content).toBe('tides')
   })
 
   test('sub-agent args that serialize to nothing are a tool error', async () => {

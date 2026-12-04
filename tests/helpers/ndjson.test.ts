@@ -56,9 +56,9 @@ describe("serializeEventsAsNDJSON", () => {
     ];
     const lines = await collect(serializeEventsAsNDJSON(iter(events)));
     expect(lines.length).toBe(2);
-    expect(lines[0].endsWith("\n")).toBe(true);
-    expect(JSON.parse(lines[0])).toEqual(events[0]);
-    expect(JSON.parse(lines[1])).toEqual(events[1]);
+    expect(lines[0]!.endsWith("\n")).toBe(true);
+    expect(JSON.parse(lines[0]!)).toEqual(events[0]);
+    expect(JSON.parse(lines[1]!)).toEqual(events[1]);
   });
 
   test("yields a synthetic error line if the source throws", async () => {
@@ -70,7 +70,7 @@ describe("serializeEventsAsNDJSON", () => {
       serializeEventsAsNDJSON(throwingIter(events, new Error("boom"))),
     );
     expect(lines.length).toBe(2);
-    const last = JSON.parse(lines[1]);
+    const last = JSON.parse(lines[1]!);
     expect(last).toEqual({
       type: "error",
       runId: "server",
@@ -85,7 +85,7 @@ describe("serializeEventsAsNDJSON", () => {
       serializeEventsAsNDJSON(throwingIter([], "non-error")),
     );
     expect(lines.length).toBe(1);
-    expect(JSON.parse(lines[0])).toEqual({
+    expect(JSON.parse(lines[0]!)).toEqual({
       type: "error",
       runId: "server",
       error: { message: "internal error" },

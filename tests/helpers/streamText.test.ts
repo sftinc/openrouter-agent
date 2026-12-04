@@ -81,7 +81,7 @@ describe("streamText", () => {
       {
         type: "message",
         runId: "r1",
-        message: { role: "assistant", content: [] },
+        message: { role: "assistant", content: null },
       },
     ];
     expect(await collect(streamText(iter(events)))).toEqual([]);

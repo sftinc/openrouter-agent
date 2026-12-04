@@ -27,8 +27,7 @@ Only `docs/api/` is tracked under `docs/`; the rest (`docs/openrouter/` included
 ## Commands
 
 - `npm install` — install dependencies
-- `npm run typecheck` — run TypeScript in no-emit mode (covers `src/` only, not `tests/` or `examples/`)
-- `npx tsc -p examples/tsconfig.json` — typecheck `examples/`
+- `npm run typecheck` — typecheck `src/`, `tests/` and `examples/`
 - `npm test` — run the Vitest suite once
 - `npm run test:watch` — watch mode
 - `npm run build` — emit `dist/`

@@ -40,7 +40,7 @@ describe("usageLog — turn entries", () => {
       generationId: "gen_1",
       usage: { prompt_tokens: 10, completion_tokens: 4, total_tokens: 14 },
     });
-    expect(result.usageLog[0].toolUseId).toBeUndefined();
+    expect(result.usageLog[0]?.toolUseId).toBeUndefined();
     expect(result.usage.total_tokens).toBe(14);
   });
 });
@@ -421,7 +421,7 @@ describe("usageLog — partial-data preservation on errors", () => {
     expect(result.stopReason).toBe("error");
     const turns = result.usageLog.filter((e) => e.source === "turn");
     expect(turns).toHaveLength(1);
-    expect(turns[0].usage).toMatchObject({ prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 });
+    expect(turns[0]!.usage).toMatchObject({ prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 });
     expect(result.usage.total_tokens).toBe(10);
   });
 

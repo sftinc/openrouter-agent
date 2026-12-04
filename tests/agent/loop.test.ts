@@ -7,8 +7,8 @@ import { Agent } from "../../src/agent/Agent.js";
 import { Tool } from "../../src/tool/Tool.js";
 import type { ToolDeps } from "../../src/tool/index.js";
 import { InMemorySessionStore, type SessionStore } from "../../src/session/index.js";
-import { OpenRouterError, type CompletionChunk } from "../../src/openrouter/index.js";
-import type { ToolCall, Usage } from "../../src/types/index.js";
+import { OpenRouterError, type CompletionChunk, type OpenRouterTool } from "../../src/openrouter/index.js";
+import type { Message, ToolCall, Usage } from "../../src/types/index.js";
 import {
   mockCompletionChunks,
   sseOfChunks,
@@ -174,7 +174,7 @@ describe("runLoop", () => {
     } else {
       expect(execute).not.toHaveBeenCalled();
       expect((events.find((e) => e.type === "tool:end") as any).error).toMatch(/^arguments were not valid JSON: /);
-      const sent = client.completeStream.mock.calls[1][0].messages;
+      const sent = client.completeStream.mock.calls[1]?.[0].messages;
       expect(sent.find((m: any) => m.role === "tool").content).toMatch(/^Error: arguments were not valid JSON: /);
     }
   });
@@ -229,7 +229,7 @@ describe("runLoop", () => {
     });
 
     test("a schema transform that throws is a tool error", async () => {
-      const tool = new Tool({
+      const tool = new Tool<unknown>({
         name: "t",
         description: "t",
         inputSchema: z.object({}).transform(() => { throw new Error("bad transform"); }),
@@ -274,7 +274,7 @@ describe("runLoop", () => {
     await runLoop(cfg, "please echo", {}, collect(events));
 
     expect(client.completeStream).toHaveBeenCalledTimes(2);
-    const second = client.completeStream.mock.calls[1][0];
+    const second = client.completeStream.mock.calls[1]?.[0];
     const toolMsg = (second.messages as any[]).find((m) => m.role === "tool");
     expect(toolMsg.tool_call_id).toBe("call-1");
     expect(toolMsg.content).toBe("ECHO:hi");
@@ -327,7 +327,7 @@ describe("runLoop", () => {
 
     // Mutating the snapshot must not affect the loop.
     snap.push({ role: "user", content: "MUTATION" });
-    const second = client.completeStream.mock.calls[1][0];
+    const second = client.completeStream.mock.calls[1]?.[0];
     expect((second.messages as any[]).some((m) => m.content === "MUTATION")).toBe(false);
   });
 
@@ -462,7 +462,7 @@ describe("runLoop", () => {
     } else {
       throw new Error("expected tool:end with error");
     }
-    const secondCall = client.completeStream.mock.calls[1][0];
+    const secondCall = client.completeStream.mock.calls[1]?.[0];
     const toolMsg = (secondCall.messages as any[]).find((m) => m.role === "tool");
     expect(toolMsg.content).toContain("boom");
     const end = events.find((e) => e.type === "agent:end");
@@ -561,7 +561,7 @@ describe("runLoop", () => {
 
     await runLoop(cfg, "followup", { sessionId: "s1" }, collect([]));
 
-    const [req] = client.completeStream.mock.calls[0];
+    const req = client.completeStream.mock.calls[0]?.[0];
     const systems = (req.messages as any[]).filter((m) => m.role === "system");
     expect(systems).toHaveLength(1);
     expect(systems[0].content).toBe("you are helpful");
@@ -582,7 +582,7 @@ describe("runLoop", () => {
 
     await runLoop(cfg, "hi", { sessionId: "s1", system: "new prompt" }, collect([]));
 
-    const [req] = client.completeStream.mock.calls[0];
+    const req = client.completeStream.mock.calls[0]?.[0];
     const sys = (req.messages as any[]).find((m) => m.role === "system");
     expect(sys.content).toBe("new prompt");
 
@@ -1196,14 +1196,17 @@ describe("runLoop", () => {
     expect(messageEvents).toHaveLength(1);
 
     if (preambleEvents[0]?.type === "message:preamble") {
-      expect(preambleEvents[0].message.role).toBe("assistant");
-      expect(preambleEvents[0].message.content).toBe("I'll echo this.");
-      expect(preambleEvents[0].message.tool_calls?.[0]?.function.name).toBe("echo");
+      expect(preambleEvents[0].message).toMatchObject({
+        role: "assistant",
+        content: "I'll echo this.",
+        tool_calls: [{ function: { name: "echo" } }],
+      });
     }
     if (messageEvents[0]?.type === "message") {
-      expect(messageEvents[0].message.role).toBe("assistant");
-      expect(messageEvents[0].message.content).toBe("done");
-      expect(messageEvents[0].message.tool_calls).toBeUndefined();
+      const { message } = messageEvents[0];
+      if (message.role !== "assistant") throw new Error("expected assistant");
+      expect(message.content).toBe("done");
+      expect(message.tool_calls).toBeUndefined();
     }
   });
 
@@ -1247,14 +1250,16 @@ describe("runLoop", () => {
     expect(roles).toEqual(["user", "assistant", "tool", "assistant"]);
 
     const preambleAssistant = end.result.messages[1];
-    expect(preambleAssistant?.role).toBe("assistant");
-    expect(preambleAssistant?.content).toBe("preamble");
-    expect(preambleAssistant?.tool_calls?.[0]?.function.name).toBe("echo");
+    expect(preambleAssistant).toMatchObject({
+      role: "assistant",
+      content: "preamble",
+      tool_calls: [{ function: { name: "echo" } }],
+    });
   });
 
   test("cache config rewrites the outgoing request body", async () => {
     const events: AgentEvent[] = [];
-    const completeStream = vi.fn((_req: unknown, _signal?: AbortSignal) =>
+    const completeStream = vi.fn((_req: { messages: Message[]; tools: OpenRouterTool[] }, _signal?: AbortSignal) =>
       mockStream(mockChunks({ content: "ok" }))
     );
     const cfg = mkConfig({
@@ -1283,8 +1288,8 @@ describe("runLoop", () => {
 
     await runLoop(cfg, "hi", {}, collect(events));
 
-    const [req] = completeStream.mock.calls[0];
-    expect(req.messages[0]).toEqual({
+    const req = completeStream.mock.calls[0]?.[0];
+    expect(req?.messages[0]).toEqual({
       role: "system",
       content: [
         {
@@ -1294,16 +1299,16 @@ describe("runLoop", () => {
         },
       ],
     });
-    expect(req.tools).toHaveLength(2);
-    expect(req.tools[0]).not.toHaveProperty("cache_control");
-    expect(req.tools[1]).toMatchObject({
+    expect(req?.tools).toHaveLength(2);
+    expect(req?.tools[0]).not.toHaveProperty("cache_control");
+    expect(req?.tools[1]).toMatchObject({
       cache_control: { type: "ephemeral" },
     });
   });
 
   test("no cache config leaves the request body unchanged (regression guard)", async () => {
     const events: AgentEvent[] = [];
-    const completeStream = vi.fn((_req: unknown, _signal?: AbortSignal) =>
+    const completeStream = vi.fn((_req: { messages: Message[]; tools: OpenRouterTool[] }, _signal?: AbortSignal) =>
       mockStream(mockChunks({ content: "ok" }))
     );
     const cfg = mkConfig({
@@ -1325,12 +1330,12 @@ describe("runLoop", () => {
 
     await runLoop(cfg, "hi", {}, collect(events));
 
-    const [req] = completeStream.mock.calls[0];
-    expect(req.messages[0]).toEqual({
+    const req = completeStream.mock.calls[0]?.[0];
+    expect(req?.messages[0]).toEqual({
       role: "system",
       content: "static system prompt",
     });
-    expect(req.tools[0]).not.toHaveProperty("cache_control");
+    expect(req?.tools[0]).not.toHaveProperty("cache_control");
   });
 });
 
@@ -1485,15 +1490,18 @@ describe("Usage accumulation — multimodal & cost", () => {
 });
 
 describe("runLoop — retry behavior", () => {
+  /** A client stub that streams from `completeStream`; `embed` and `transcribe` are unused `vi.fn()`s. */
+  function stubClient(completeStream: () => AsyncIterable<CompletionChunk>): RunLoopConfig["openrouter"] {
+    return { completeStream, embed: vi.fn(), transcribe: vi.fn() };
+  }
+
   function buildBaseConfig(overrides: Partial<RunLoopConfig> = {}): RunLoopConfig {
     return {
       agentName: "test-agent",
       client: {},
       tools: [],
       maxTurns: 3,
-      openrouter: {
-        completeStream: () => mockStream(mockChunks({ content: "hi" })),
-      },
+      openrouter: stubClient(() => mockStream(mockChunks({ content: "hi" }))),
       ...overrides,
     };
   }
@@ -1507,17 +1515,15 @@ describe("runLoop — retry behavior", () => {
   test("retries on transient failure before any content delta and succeeds", async () => {
     let calls = 0;
     const config = buildBaseConfig({
-      openrouter: {
-        completeStream: () => {
-          calls++;
-          if (calls < 3) {
-            return (async function* () {
-              throw new Error("ECONNRESET");
-            })();
-          }
-          return mockStream(mockChunks({ content: "hi" }));
-        },
-      },
+      openrouter: stubClient(() => {
+        calls++;
+        if (calls < 3) {
+          return (async function* () {
+            throw new Error("ECONNRESET");
+          })();
+        }
+        return mockStream(mockChunks({ content: "hi" }));
+      }),
     });
     const events: AgentEvent[] = [];
     await runLoop(
@@ -1539,17 +1545,15 @@ describe("runLoop — retry behavior", () => {
     let calls = 0;
     const config = buildBaseConfig({
       display: withHook ? { retry: () => ({ title: "retrying" }) } : undefined,
-      openrouter: {
-        completeStream: () => {
-          calls++;
-          if (calls < 2) {
-            return (async function* () {
-              throw new Error("ECONNRESET");
-            })();
-          }
-          return mockStream(mockChunks({ content: "hi" }));
-        },
-      },
+      openrouter: stubClient(() => {
+        calls++;
+        if (calls < 2) {
+          return (async function* () {
+            throw new Error("ECONNRESET");
+          })();
+        }
+        return mockStream(mockChunks({ content: "hi" }));
+      }),
     });
     const events: AgentEvent[] = [];
     await runLoop(
@@ -1566,25 +1570,23 @@ describe("runLoop — retry behavior", () => {
   test("does not retry after a message:delta has been emitted", async () => {
     let calls = 0;
     const config = buildBaseConfig({
-      openrouter: {
-        completeStream: () => {
-          calls++;
-          return (async function* () {
-            yield {
-              id: "gen-1",
-              object: "chat.completion.chunk",
-              created: 1,
-              model: "m",
-              choices: [{
-                finish_reason: null,
-                native_finish_reason: null,
-                delta: { content: "partial" },
-              }],
-            } as CompletionChunk;
-            throw new Error("ECONNRESET");
-          })();
-        },
-      },
+      openrouter: stubClient(() => {
+        calls++;
+        return (async function* () {
+          yield {
+            id: "gen-1",
+            object: "chat.completion.chunk",
+            created: 1,
+            model: "m",
+            choices: [{
+              finish_reason: null,
+              native_finish_reason: null,
+              delta: { content: "partial" },
+            }],
+          } as CompletionChunk;
+          throw new Error("ECONNRESET");
+        })();
+      }),
     });
     const events: AgentEvent[] = [];
     await runLoop(
@@ -1603,28 +1605,26 @@ describe("runLoop — retry behavior", () => {
   test("translates chunk.error before any delta into a retryable error", async () => {
     let calls = 0;
     const config = buildBaseConfig({
-      openrouter: {
-        completeStream: () => {
-          calls++;
-          if (calls === 1) {
-            return (async function* () {
-              yield {
-                id: "gen-1",
-                object: "chat.completion.chunk",
-                created: 1,
-                model: "m",
-                choices: [{
-                  finish_reason: null,
-                  native_finish_reason: null,
-                  delta: {},
-                  error: { code: 503, message: "transient" },
-                }],
-              } as unknown as CompletionChunk;
-            })();
-          }
-          return mockStream(mockChunks({ content: "hi" }));
-        },
-      },
+      openrouter: stubClient(() => {
+        calls++;
+        if (calls === 1) {
+          return (async function* () {
+            yield {
+              id: "gen-1",
+              object: "chat.completion.chunk",
+              created: 1,
+              model: "m",
+              choices: [{
+                finish_reason: null,
+                native_finish_reason: null,
+                delta: {},
+                error: { code: 503, message: "transient" },
+              }],
+            } as unknown as CompletionChunk;
+          })();
+        }
+        return mockStream(mockChunks({ content: "hi" }));
+      }),
     });
     const events: AgentEvent[] = [];
     await runLoop(
@@ -1680,61 +1680,57 @@ describe("runLoop — retry behavior", () => {
 
   test("emits exactly one error event when budget is exhausted (no retry event for give-up)", async () => {
     const config = buildBaseConfig({
-      openrouter: {
-        completeStream: () =>
-          (async function* () {
-            throw new Error("ECONNRESET");
-          })(),
-      },
-    });
-    const events: AgentEvent[] = [];
-    await runLoop(
-      config,
-      "x",
-      { retry: { maxAttempts: 2, initialDelayMs: 0, maxDelayMs: 0 } },
-      (e) => events.push(e),
-    );
-    const retryEvents = events.filter((e) => e.type === "retry");
-    const errorEvents = events.filter((e) => e.type === "error");
-    expect(retryEvents).toHaveLength(1);
-    expect(errorEvents).toHaveLength(1);
+      openrouter: stubClient(() =>
+        (async function* () {
+          throw new Error("ECONNRESET");
+        })()),
   });
+  const events: AgentEvent[] = [];
+  await runLoop(
+    config,
+    "x",
+    { retry: { maxAttempts: 2, initialDelayMs: 0, maxDelayMs: 0 } },
+    (e) => events.push(e),
+  );
+  const retryEvents = events.filter((e) => e.type === "retry");
+  const errorEvents = events.filter((e) => e.type === "error");
+  expect(retryEvents).toHaveLength(1);
+  expect(errorEvents).toHaveLength(1);
+});
 
-  test("a retried attempt's usage is recorded", async () => {
-    const cfg = mkConfig();
-    (cfg.openrouter.completeStream as any)
-      .mockImplementationOnce(() =>
-        mockStream([
-          {
-            id: "gen-a",
-            object: "chat.completion.chunk",
-            created: 1,
-            model: "m",
-            choices: [{ finish_reason: "error", native_finish_reason: "error", delta: {} }],
-            error: { code: 503, message: "busy" },
-            usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 },
-          } as any,
-        ]),
-      )
-      .mockImplementationOnce(() => mockStream(mockChunks({ id: "gen-b", content: "ok" })));
-    const events: AgentEvent[] = [];
-    await runLoop(cfg, "hi", { retry: { maxAttempts: 2, initialDelayMs: 0, maxDelayMs: 0 } }, collect(events));
-    const r = endOf(events);
-    expect(r.usage.total_tokens).toBe(7 + 15);
-    const turns = r.usageLog.filter((e) => e.source === "turn");
-    expect(turns.map((e) => e.generationId)).toEqual(["gen-a", "gen-b"]);
-    expect(r.generationIds).toEqual(["gen-a", "gen-b"]);
-  });
+test("a retried attempt's usage is recorded", async () => {
+  const cfg = mkConfig();
+  (cfg.openrouter.completeStream as any)
+    .mockImplementationOnce(() =>
+      mockStream([
+        {
+          id: "gen-a",
+          object: "chat.completion.chunk",
+          created: 1,
+          model: "m",
+          choices: [{ finish_reason: "error", native_finish_reason: "error", delta: {} }],
+          error: { code: 503, message: "busy" },
+          usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 },
+        } as any,
+      ]),
+    )
+    .mockImplementationOnce(() => mockStream(mockChunks({ id: "gen-b", content: "ok" })));
+  const events: AgentEvent[] = [];
+  await runLoop(cfg, "hi", { retry: { maxAttempts: 2, initialDelayMs: 0, maxDelayMs: 0 } }, collect(events));
+  const r = endOf(events);
+  expect(r.usage.total_tokens).toBe(7 + 15);
+  const turns = r.usageLog.filter((e) => e.source === "turn");
+  expect(turns.map((e) => e.generationId)).toEqual(["gen-a", "gen-b"]);
+  expect(r.generationIds).toEqual(["gen-a", "gen-b"]);
+});
 
-  test("respects maxAttempts: 1 (no retries)", async () => {
-    let calls = 0;
-    const config = buildBaseConfig({
-      openrouter: {
-        completeStream: () => {
-          calls++;
-          return (async function* () { throw new Error("ECONNRESET"); })();
-        },
-      },
+test("respects maxAttempts: 1 (no retries)", async () => {
+  let calls = 0;
+  const config = buildBaseConfig({
+    openrouter: stubClient(() => {
+        calls++;
+        return (async function* () { throw new Error("ECONNRESET"); })();
+      }),
     });
     const events: AgentEvent[] = [];
     await runLoop(
@@ -1798,7 +1794,7 @@ describe("runLoop — function-form systemPrompt", () => {
     expect(calls[0]).toEqual({ timezone: "UTC" });
     expect(calls[1]).toEqual({ timezone: "UTC" });
 
-    const firstReqMessages = client.completeStream.mock.calls[0][0].messages as any[];
+    const firstReqMessages = client.completeStream.mock.calls[0]?.[0].messages as any[];
     const sysMsg = firstReqMessages.find((m: any) => m.role === "system");
     expect(sysMsg?.content).toBe("tz=UTC call=1");
   });
@@ -1817,7 +1813,7 @@ describe("runLoop — function-form systemPrompt", () => {
 
     await runLoop(cfg, "hi", { context: { user: "alice" }, system: (ctx) => `override for ${ctx?.user ?? "?"}` }, () => {});
 
-    const reqMessages = client.completeStream.mock.calls[0][0].messages as any[];
+    const reqMessages = client.completeStream.mock.calls[0]?.[0].messages as any[];
     const sysMsg = reqMessages.find((m: any) => m.role === "system");
     expect(sysMsg?.content).toBe("override for alice");
   });
@@ -1836,7 +1832,7 @@ describe("runLoop — function-form systemPrompt", () => {
 
     await runLoop(cfg, "hi", { context: { ignored: true } }, () => {});
 
-    const reqMessages = client.completeStream.mock.calls[0][0].messages as any[];
+    const reqMessages = client.completeStream.mock.calls[0]?.[0].messages as any[];
     const sysMsg = reqMessages.find((m: any) => m.role === "system");
     expect(sysMsg?.content).toBe("literal prompt — should not be modified");
   });
@@ -1919,9 +1915,13 @@ test("a tool call without an id gets one id everywhere", async () => {
   const events: AgentEvent[] = [];
   await runLoop(cfg, "hi", {}, collect(events));
   const msgs = endOf(events).messages;
-  const id = msgs.find((m: any) => m.role === "assistant" && m.tool_calls)!.tool_calls![0].id;
+  const assistant = msgs.find((m) => m.role === "assistant" && m.tool_calls);
+  if (assistant?.role !== "assistant") throw new Error("expected assistant");
+  const id = assistant.tool_calls?.[0]?.id;
   expect(id).toMatch(/^call_/);
-  expect(msgs.find((m: any) => m.role === "tool")!.tool_call_id).toBe(id);
+  const tool = msgs.find((m) => m.role === "tool");
+  if (tool?.role !== "tool") throw new Error("expected tool");
+  expect(tool.tool_call_id).toBe(id);
   expect((events.find((e) => e.type === "tool:start") as any).toolUseId).toBe(id);
 });
 

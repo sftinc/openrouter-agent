@@ -155,8 +155,8 @@ describe("withRetry", () => {
     expect(result).toBe("ok");
     expect(calls).toBe(3);
     expect(events).toHaveLength(2);
-    expect(events[0].attempt).toBe(1);
-    expect(events[1].attempt).toBe(2);
+    expect(events[0]!.attempt).toBe(1);
+    expect(events[1]!.attempt).toBe(2);
     expect(budget.remaining).toBe(0);
   });
 

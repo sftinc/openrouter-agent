@@ -26,7 +26,7 @@ describe("mergeNumericRecords", () => {
   test("unions non-overlapping keys", () => {
     const a = { cached_tokens: 5 };
     const b = { reasoning_tokens: 7 };
-    expect(mergeNumericRecords(a, b)).toEqual({ cached_tokens: 5, reasoning_tokens: 7 });
+    expect(mergeNumericRecords<Record<string, number>>(a, b)).toEqual({ cached_tokens: 5, reasoning_tokens: 7 });
   });
 
   test("skips non-numeric values", () => {

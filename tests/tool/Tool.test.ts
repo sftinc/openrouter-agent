@@ -8,6 +8,9 @@ const noopDeps: ToolDeps = {
   embed: async () => {
     throw new Error("not implemented");
   },
+  transcribe: async () => {
+    throw new Error("not implemented");
+  },
 };
 
 describe("Tool", () => {

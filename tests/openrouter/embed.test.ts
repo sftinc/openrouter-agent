@@ -25,7 +25,7 @@ describe("OpenRouterClient.embed — body assembly + happy paths", () => {
     const client = new OpenRouterClient({ apiKey: "sk-test" });
     const res = await client.embeddings.create({ model: "m", input: "hello" });
     expect(res.data).toHaveLength(1);
-    expect(res.data[0].index).toBe(0);
+    expect(res.data[0]!.index).toBe(0);
   });
 
   test("array input is index-aligned", async () => {
@@ -126,7 +126,7 @@ describe("OpenRouterClient.embed — errors and cancellation", () => {
   });
 
   test("aborted signal → AbortError", async () => {
-    fetchSpy.mockImplementation(async (_url, init) => {
+    fetchSpy.mockImplementation(async (_url: string | URL | Request, init?: RequestInit) => {
       const sig = (init as RequestInit).signal as AbortSignal | undefined;
       if (sig?.aborted) throw new DOMException("aborted", "AbortError");
       throw new DOMException("aborted", "AbortError");

@@ -1,20 +1,7 @@
 import { describe, test, expect } from "vitest";
 import { AgentRun } from "../../src/agent/AgentRun.js";
 import type { AgentEvent } from "../../src/agent/events.js";
-import type { Result } from "../../src/types/index.js";
-
-function mkResult(overrides: Partial<Result> = {}): Result {
-  return {
-    runId: "run_test",
-    content: "ok",
-    messages: [],
-    stopReason: "done",
-    usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
-    usageLog: [],
-    generationIds: [],
-    ...overrides,
-  };
-}
+import { agentEnd, agentStart, makeResult } from "../fixtures/events.js";
 
 function runWithEvents(events: AgentEvent[]): AgentRun {
   return new AgentRun(async (emit) => {
@@ -28,8 +15,8 @@ function runWithEvents(events: AgentEvent[]): AgentRun {
 describe("AgentRun", () => {
   test("await resolves with the Result from agent:end", async () => {
     const run = runWithEvents([
-      { type: "agent:start", runId: "r1", agentName: "a" },
-      { type: "agent:end", runId: "r1", result: mkResult({ content: "hi" }) },
+      agentStart(),
+      agentEnd("r1", makeResult({ content: "hi" })),
     ]);
     const result = await run;
     expect(result.content).toBe("hi");
@@ -37,10 +24,10 @@ describe("AgentRun", () => {
 
   test("iteration yields every event in order", async () => {
     const events: AgentEvent[] = [
-      { type: "agent:start", runId: "r1", agentName: "a" },
+      agentStart(),
       { type: "message:delta", runId: "r1", content: "he" },
       { type: "message:delta", runId: "r1", content: "llo" },
-      { type: "agent:end", runId: "r1", result: mkResult({ content: "hello" }) },
+      agentEnd("r1", makeResult({ content: "hello" })),
     ];
     const run = runWithEvents(events);
     const seen: AgentEvent[] = [];
@@ -55,8 +42,8 @@ describe("AgentRun", () => {
 
   test("iterate + await same handle returns the same result", async () => {
     const events: AgentEvent[] = [
-      { type: "agent:start", runId: "r1", agentName: "a" },
-      { type: "agent:end", runId: "r1", result: mkResult({ content: "x" }) },
+      agentStart(),
+      agentEnd("r1", makeResult({ content: "x" })),
     ];
     const run = runWithEvents(events);
     const seen: AgentEvent[] = [];
@@ -68,8 +55,8 @@ describe("AgentRun", () => {
 
   test("awaiting .result twice returns the memoized Result", async () => {
     const run = runWithEvents([
-      { type: "agent:start", runId: "r1", agentName: "a" },
-      { type: "agent:end", runId: "r1", result: mkResult({ content: "y" }) },
+      agentStart(),
+      agentEnd("r1", makeResult({ content: "y" })),
     ]);
     const a = await run.result;
     const b = await run.result;
@@ -78,8 +65,8 @@ describe("AgentRun", () => {
 
   test("second [Symbol.asyncIterator]() call throws", () => {
     const run = runWithEvents([
-      { type: "agent:start", runId: "r1", agentName: "a" },
-      { type: "agent:end", runId: "r1", result: mkResult() },
+      agentStart(),
+      agentEnd(),
     ]);
     run[Symbol.asyncIterator]();
     expect(() => run[Symbol.asyncIterator]()).toThrow(/already/i);
@@ -87,10 +74,10 @@ describe("AgentRun", () => {
 
   test("events emitted synchronously before iterator attach are buffered", async () => {
     const run = new AgentRun(async (emit) => {
-      emit({ type: "agent:start", runId: "r1", agentName: "a" });
+      emit(agentStart());
       emit({ type: "message:delta", runId: "r1", content: "a" });
       emit({ type: "message:delta", runId: "r1", content: "b" });
-      emit({ type: "agent:end", runId: "r1", result: mkResult({ content: "ab" }) });
+      emit(agentEnd("r1", makeResult({ content: "ab" })));
     });
     await Promise.resolve();
     const seen: AgentEvent[] = [];
@@ -100,12 +87,12 @@ describe("AgentRun", () => {
 
   test("loop error rejects result and iteration", async () => {
     const run = new AgentRun(async (emit) => {
-      emit({ type: "agent:start", runId: "r1", agentName: "a" });
+      emit(agentStart());
       throw new Error("kaboom");
     });
     await expect(run.result).rejects.toThrow("kaboom");
     const run2 = new AgentRun(async (emit) => {
-      emit({ type: "agent:start", runId: "r1", agentName: "a" });
+      emit(agentStart());
       throw new Error("kaboom");
     });
     await expect(async () => {
@@ -115,10 +102,10 @@ describe("AgentRun", () => {
 
   test("filters agent:end by outer runId (subagent bubbling)", async () => {
     const run = runWithEvents([
-      { type: "agent:start", runId: "outer", agentName: "a" },
-      { type: "agent:start", runId: "inner", parentRunId: "outer", agentName: "sub" },
-      { type: "agent:end", runId: "inner", result: mkResult({ content: "SUB" }) },
-      { type: "agent:end", runId: "outer", result: mkResult({ content: "TOP" }) },
+      agentStart("outer"),
+      agentStart("inner", { agentName: "sub", parentRunId: "outer" }),
+      agentEnd("inner", makeResult({ content: "SUB" })),
+      agentEnd("outer", makeResult({ content: "TOP" })),
     ]);
     const result = await run;
     expect(result.content).toBe("TOP");
