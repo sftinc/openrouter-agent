@@ -419,7 +419,7 @@ describe("Agent", () => {
       }
     }
 
-    // With no display config, the loop's resolveToolDisplay returns undefined
+    // With no display config, the loop's resolveDisplay returns undefined
     // and consumers fall back to the helpers' `defaultDisplay`.
     expect(outerToolStart?.display).toBeUndefined();
     expect(outerToolEnd?.display).toBeUndefined();
@@ -720,7 +720,7 @@ describe("Agent", () => {
     // stream. Bubbled child events keep their own runId, so the absence of
     // `message:preamble` from the events iterated under `childRunId` proves
     // the filter blocks all `message*` from reaching the parent. (The
-    // child's own AgentRun would still see it.) The parent's own loop may
+    // child has no AgentRun of its own, so they are dropped.) The parent's own loop may
     // emit its own `message:preamble` for the turn that calls the child;
     // that's a parent-stream event with the parent's runId and not what
     // this filter governs.
