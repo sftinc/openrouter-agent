@@ -92,7 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Tool display hooks get the validated arguments. When validation fails, no hook is called.
 * A sub-agent with a custom `inputSchema` gets its arguments as a JSON string.
 * A tool call without an id gets one generated `call_…` id, used by the messages and the events alike.
-* An abort ends a tool batch at once: the running call and every skipped call get `"Error: cancelled"`. A running sub-agent is awaited. An abort during the last allowed turn ends as `aborted`, not `max_turns`.
+* An abort ends a tool batch at once: a running tool that ignores the signal is abandoned (its later events and usage are dropped), and it and every skipped call get `"Error: cancelled"`. A running sub-agent is awaited instead, since it stops on the signal itself. An abort during the last allowed turn ends as `aborted`, not `max_turns`.
 * Mid-stream provider errors report the provider's code and message, and are not retried when the code can't succeed (400, 401, 402, 403, …). `deps.complete` rejects with `OpenRouterError` on a mid-stream error.
 * `chat.complete()` resolves with `error` or `choices[].error` set when a provider error ends the stream, instead of throwing `StreamTruncatedError`. A bare `finish_reason: "error"` gets code 502.
 * `embeddings.create` and `audio.transcriptions.create` reject with `OpenRouterError` when a 200 response carries an error.

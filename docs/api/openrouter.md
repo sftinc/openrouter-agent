@@ -1197,7 +1197,7 @@ export interface RequestOptions {
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `signal` | `AbortSignal` | no | `undefined` | Cancellation signal. |
+| `signal` | `AbortSignal` | no | `undefined` | Cancellation signal. An abort rejects with an `AbortError`, or with the signal's own `reason` when it was aborted with one. An abort during a retry backoff wait always rejects with a plain `AbortError`. |
 | `retryBudget` | `RetryBudget` | no | newly allocated | Shared budget so the loop layer's stream-level retries do not compound with connection-level retries. |
 | `retryConfig` | `RetryConfig` | no | inherits from client | Per-call override merged field-by-field on top of the client's resolved config, including `idleTimeoutMs` for the stream. |
 | `sessionId` | `string` | no | `undefined` | Default `session_id` for a chat request, below the client's chat defaults and the request. Ignored by embeddings and transcriptions. |

@@ -3,7 +3,7 @@ Runnable examples, one folder each, run with `npm run demo:<folder-name>`. This 
 - **Import only from `@sftinc/openrouter-agent`**, never from `../src`. A copied file must work as is.
 - **Each `demo:*` script builds first** (`npm run build && tsx …`), because under `tsx` the package name resolves through `exports` to `dist/index.js`. `demo:full-demo` builds once at start; restart it after a `src/` change.
 - **`npm run typecheck` covers this folder** through `examples/tsconfig.json`, which maps the package name to `../src/index.ts`.
-- All demos need `OPENROUTER_API_KEY` in a `.env` at the repo root and call the paid API. `demo:direct-client` takes an optional prompt argument.
+- All demos need `OPENROUTER_API_KEY` in a `.env` at the repo root and call the paid API. `demo:direct-client` and `demo:stream-client` take an optional prompt argument.
 - A new example needs its folder, a `demo:*` script and an entry in the README's Examples list.
 
 ## full-demo

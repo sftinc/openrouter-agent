@@ -108,7 +108,8 @@ export class ChatNamespace {
 	 *   Not retried here.
 	 * @throws {SyntaxError} When an SSE frame's data is not valid JSON.
 	 * @throws An `AbortError` when `signal` aborts. A signal aborted with its
-	 *   own `reason` rejects the request or the stream with that reason.
+	 *   own `reason` rejects the request or the stream with that reason. An abort during
+	 *   a retry backoff wait rejects with a plain `AbortError` instead.
 	 */
 	async *completeStream(
 		request: CompletionsRequest,
@@ -226,7 +227,8 @@ export class ChatNamespace {
 	 *   Not retried here.
 	 * @throws {SyntaxError} When an SSE frame's data is not valid JSON.
 	 * @throws An `AbortError` when `signal` aborts. A signal aborted with its
-	 *   own `reason` rejects the request or the stream with that reason.
+	 *   own `reason` rejects the request or the stream with that reason. An abort during
+	 *   a retry backoff wait rejects with a plain `AbortError` instead.
 	 * @see {@link assembleCompletionsResponse}
 	 * @see {@link completionsResponseError}
 	 */

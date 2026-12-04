@@ -38,7 +38,7 @@ Types need `@types/node` (or the `DOM` lib) in your project: the published `.d.t
 | Variable | Required | Description |
 | --- | --- | --- |
 | `OPENROUTER_API_KEY` | Yes (unless `apiKey` passed explicitly) | OpenRouter API key. The lazy default client and any `new OpenRouterClient()` call without an explicit `apiKey` falls back to this. |
-| `OPENROUTER_DEBUG` | No | When set to a truthy value, the client logs response bodies (a transcription's request settings too, never its audio), tool results and error responses. Embedding vectors are left out. Verbose — leave unset in production. |
+| `OPENROUTER_DEBUG` | No | When set to a truthy value, the package logs response bodies (a transcription's request settings too, never its audio), tool results and error responses. Embedding vectors are left out. Verbose — leave unset in production. |
 
 ## Quickstart
 
@@ -192,7 +192,7 @@ const result = await agent.run("Plan a trip.", {
 });
 ```
 
-Each retried-and-classified-retryable failure emits one `retry` event before the backoff sleep, carrying `{ runId, turn, attempt, delayMs, error }`. The give-up after exhausting the budget emits the existing `error` event — there is no `retry` event for the give-up. HTTP 429 and 5xx retries made inside the client emit no `retry` event.
+Each retried-and-classified-retryable failure emits one `retry` event before the backoff sleep, carrying `{ runId, turn, attempt, delayMs, error }`. The give-up after exhausting the budget emits the existing `error` event — there is no `retry` event for the give-up. HTTP and connection retries made inside the client emit no `retry` event.
 
 `AbortSignal` always wins: an abort during the backoff sleep gives up immediately and surfaces as `stopReason: "aborted"` with no further attempts.
 

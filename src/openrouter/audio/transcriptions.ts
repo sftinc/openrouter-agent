@@ -73,7 +73,8 @@ export class TranscriptionsNamespace {
 	 *   `message` and `metadata` are copied onto the error; `body` is the
 	 *   parsed response).
 	 * @throws An `AbortError` when `signal` aborts. A signal aborted with its
-	 *   own `reason` rejects with that reason.
+	 *   own `reason` rejects with that reason. An abort during
+	 *   a retry backoff wait rejects with a plain `AbortError` instead.
 	 */
 	async create(
 		request: TranscriptionRequest,

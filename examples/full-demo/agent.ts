@@ -279,7 +279,8 @@ export const sessionStore = new InMemorySessionStore({ ttlMs: 24 * 60 * 60 * 100
 /**
  * The demo assistant.
  *
- * Combines the OpenRouter client (registered above), the three tools, and
+ * Combines the OpenRouter client (registered above), the calculator, time and
+ * web search tools, the `research_assistant` subagent and
  * {@link sessionStore}. The client is picked up implicitly from
  * `setOpenRouterClient` — it is not passed in here.
  *

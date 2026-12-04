@@ -107,8 +107,9 @@
  *   {@link Agent} run without its own `openrouter` client reads it when the
  *   run starts.
  * - {@link OpenRouterClient} — thin HTTP client for OpenRouter's
- *   `/chat/completions` endpoint and the home for project-wide LLM defaults
- *   (model, sampling knobs, etc.) and OpenRouter auth/attribution headers.
+ *   `/chat/completions`, embeddings and audio transcription endpoints and
+ *   the home for project-wide LLM defaults (model, sampling knobs, etc.) and
+ *   OpenRouter auth/attribution headers.
  * - {@link OpenRouterError} — thrown by the client on a non-2xx response or
  *   a provider error in the body; carries the status or provider code, the
  *   parsed body, and provider metadata.
@@ -316,10 +317,12 @@ export type { HandleAgentRunOptions, HandleAgentRunNodeOptions } from "./helpers
  *
  * - {@link AgentDisplayHooks} — optional `start` / `end` UI hooks on
  *   {@link AgentConfig} that decorate `agent:start` and `agent:end` events.
- * - {@link AgentEvent} — discriminated union of every event the loop emits
- *   (`agent:start`, `message`, `tool:start`, `tool:progress`, `tool:end`
- *   success/error, `error`, `agent:end`). Every event carries a `runId` and
- *   nested subagent events carry a `parentRunId`.
+ * - {@link AgentEvent} — discriminated union of the run's events
+ *   (`agent:start`, `message:delta`, `message:preamble`, `message`, `retry`,
+ *   `tool:start`, `tool:end` success/error, `error`, `agent:end`), plus
+ *   `tool:progress`, which the loop never emits and a tool may emit through
+ *   `deps.emit`. Every event carries a `runId` and nested subagent events
+ *   carry a `parentRunId`.
  * - {@link EventDisplay} — `{ title, content? }` shape attached to events
  *   for direct UI rendering.
  * - {@link EventEmit} — the `(event: AgentEvent) => void` callback shape used
