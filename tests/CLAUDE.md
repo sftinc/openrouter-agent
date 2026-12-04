@@ -16,7 +16,7 @@ The Vitest suite. Folders mirror `src/`, plus `fixtures/` and `integration/`. No
 
 ## Time
 
-- Retry tests through `Agent` set `initialDelayMs: 0, maxDelayMs: 0` instead of using fake timers.
+- **No test sleeps on real backoff.** A test whose call fails passes `retry: { maxAttempts: 1 }`, or zero delays (`initialDelayMs: 0, maxDelayMs: 0`) when it tests retries.
 - Fake timers are used only in `openrouter/retry.test.ts`, for backoff sleeps and `Retry-After` dates.
 - TTL tests inject a clock into `InMemorySessionStore` with `now`.
 

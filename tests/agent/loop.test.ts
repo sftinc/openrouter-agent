@@ -602,7 +602,7 @@ describe("runLoop", () => {
         })();
       }),
     };
-    const cfg = mkConfig({ openrouter: client as any });
+    const cfg = mkConfig({ openrouter: client as any, retry: { maxAttempts: 1 } });
 
     await runLoop(cfg, "hi", {}, collect(events));
 
@@ -611,6 +611,7 @@ describe("runLoop", () => {
       expect(end.result.stopReason).toBe("error");
       expect(end.result.error?.message).toBe("rate limited");
     }
+    expect(client.completeStream).toHaveBeenCalledTimes(1);
   });
 
   test("Result.content is empty when this run produced no text", async () => {
@@ -629,11 +630,12 @@ describe("runLoop", () => {
         })();
       }),
     };
-    const cfg = mkConfig({ sessionStore: store, openrouter: client as any });
+    const cfg = mkConfig({ sessionStore: store, openrouter: client as any, retry: { maxAttempts: 1 } });
 
     await runLoop(cfg, "again", { sessionId: "s1" }, collect(events));
 
     expect(endOf(events)).toMatchObject({ stopReason: "error", content: "" });
+    expect(client.completeStream).toHaveBeenCalledTimes(1);
   });
 
   test("emits agent:start, message, and agent:end in order", async () => {
@@ -661,12 +663,13 @@ describe("runLoop", () => {
         })();
       }),
     };
-    const cfg = mkConfig({ sessionStore: store, openrouter: client as any });
+    const cfg = mkConfig({ sessionStore: store, openrouter: client as any, retry: { maxAttempts: 1 } });
 
     await runLoop(cfg, "followup", { sessionId: "s1" }, collect([]));
 
     const persisted = await store.get("s1");
     expect(persisted?.messages).toEqual(before);
+    expect(client.completeStream).toHaveBeenCalledTimes(1);
   });
 
   describe("tool display merging", () => {
@@ -983,13 +986,14 @@ describe("runLoop", () => {
       }),
     };
     const events: AgentEvent[] = [];
-    const cfg = mkConfig({ openrouter: openrouter as any });
+    const cfg = mkConfig({ openrouter: openrouter as any, retry: { maxAttempts: 1 } });
     await runLoop(cfg, "hi", {}, collect(events));
     const end = events.find((e) => e.type === "agent:end");
     if (end?.type === "agent:end") {
       expect(end.result.stopReason).toBe("error");
       expect(end.result.error?.message).toBe("boom");
     }
+    expect(openrouter.completeStream).toHaveBeenCalledTimes(1);
   });
 
   test("agent:start and agent:end carry timing fields", async () => {

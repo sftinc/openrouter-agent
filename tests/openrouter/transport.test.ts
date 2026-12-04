@@ -61,7 +61,7 @@ describe("Transport", () => {
   });
 
   test("fetchWithRetry throws OpenRouterError with code/message/body on non-2xx", async () => {
-    const t = new Transport({ apiKey: "sk-test" });
+    const t = new Transport({ apiKey: "sk-test", retry: { maxDelayMs: 0 } });
     const errBody = { error: { message: "rate limited", metadata: { tier: "free" } } };
     const makeRes = () =>
       new Response(JSON.stringify(errBody), {
@@ -71,13 +71,18 @@ describe("Transport", () => {
     (globalThis.fetch as any)
       .mockResolvedValueOnce(makeRes())
       .mockResolvedValueOnce(makeRes())
-      .mockResolvedValueOnce(makeRes())
       .mockResolvedValueOnce(makeRes());
 
-    await expect(t.fetchWithRetry("/chat/completions", { method: "POST", body: "{}" })).rejects.toSatisfy((e: unknown) => {
-      const err = e as OpenRouterError;
-      return err instanceof OpenRouterError && err.code === 429 && err.message === "rate limited" && err.metadata?.tier === "free";
+    const err = await t.fetchWithRetry("/chat/completions", { method: "POST", body: "{}" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(OpenRouterError);
+    expect(err).toMatchObject({
+      code: 429,
+      message: "rate limited",
+      metadata: { tier: "free" },
+      body: errBody,
+      retryAfterMs: 2000,
     });
+    expect(globalThis.fetch).toHaveBeenCalledTimes(3);
   });
 
   test("a retried error response isn't logged without OPENROUTER_DEBUG", async () => {

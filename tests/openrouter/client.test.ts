@@ -187,7 +187,7 @@ describe("OpenRouterClient", () => {
         status: 429,
       })
     );
-    const client = new OpenRouterClient({ apiKey: "sk-test" });
+    const client = new OpenRouterClient({ apiKey: "sk-test", retry: { initialDelayMs: 0, maxDelayMs: 0 } });
     await expect(
       collectChunks(
         client.chat.completeStream({
