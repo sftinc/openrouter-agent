@@ -4,6 +4,8 @@ import { OpenRouterClient } from "../../src/openrouter/index.js";
 import { Tool } from "../../src/tool/index.js";
 import { z } from "zod";
 import { flattenUsageLog } from "../../src/lib/index.js";
+import { mockChunkStream, mockCompletionChunks } from "../fixtures/completions.js";
+import type { Usage } from "../../src/types/index.js";
 
 describe("usageLog — turn entries", () => {
   beforeEach(() => {
@@ -658,5 +660,69 @@ describe("usageLog — partial-data preservation on errors", () => {
     // "Error: Cannot read properties of undefined" leak.
     const toolMsg = result.messages.find((m) => m.role === "tool");
     expect(toolMsg?.content).toBe("done");
+  });
+});
+
+describe("usageLog — null cost fields", () => {
+  beforeEach(() => {
+    process.env.OPENROUTER_API_KEY = "sk-test";
+  });
+  afterEach(() => {
+    delete process.env.OPENROUTER_API_KEY;
+  });
+
+  test("a null cost_details and null cost fields pass through on the entry and are skipped in the total", async () => {
+    const first: Usage = {
+      prompt_tokens: 1,
+      completion_tokens: 1,
+      total_tokens: 2,
+      cost_details: null,
+    };
+    const second: Usage = {
+      prompt_tokens: 1,
+      completion_tokens: 1,
+      total_tokens: 2,
+      cost_details: {
+        upstream_inference_cost: null,
+        server_tool_cost: null,
+        upstream_inference_prompt_cost: 0,
+        upstream_inference_completions_cost: 0.002,
+      },
+    };
+    const client = new OpenRouterClient({ apiKey: "test" });
+    vi.spyOn(client.chat, "createStream")
+      .mockImplementationOnce(() =>
+        mockChunkStream(
+          mockCompletionChunks({
+            content: null,
+            finish_reason: "tool_calls",
+            tool_calls: [
+              { id: "c1", type: "function", function: { name: "noop", arguments: "{}" } },
+            ],
+            usage: first,
+          }),
+        ),
+      )
+      .mockImplementationOnce(() =>
+        mockChunkStream(mockCompletionChunks({ content: "ok", usage: second })),
+      );
+    const noop = new Tool({
+      name: "noop",
+      description: "n",
+      inputSchema: z.object({}),
+      execute: async () => "ok",
+    });
+    const result = await new Agent({
+      name: "a",
+      description: "d",
+      tools: [noop],
+      openrouter: client,
+    }).run("go");
+    expect(result.usageLog[0]!.usage.cost_details).toBeNull();
+    expect(result.usageLog[1]!.usage.cost_details).toEqual(second.cost_details);
+    expect(result.usage.cost_details).toEqual({
+      upstream_inference_prompt_cost: 0,
+      upstream_inference_completions_cost: 0.002,
+    });
   });
 });

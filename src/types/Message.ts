@@ -496,17 +496,23 @@ export interface Usage {
   };
   /**
    * Cost broken down by upstream pricing component. Provider-dependent.
+   *
+   * OpenRouter can send `null` for the whole object, and for
+   * `upstream_inference_cost` and `server_tool_cost`. A `null` on a
+   * per-call entry is kept as sent, so code reading `usageLog[i]` must handle
+   * it. `Result.usage` sums only numbers, so its `cost_details` never holds a
+   * `null` from a call.
    */
   cost_details?: {
-    /** Total upstream cost in USD before OpenRouter markup. */
-    upstream_inference_cost?: number;
+    /** Total upstream cost in USD before OpenRouter markup. `null` when OpenRouter does not report it. */
+    upstream_inference_cost?: number | null;
     /** Upstream prompt-token cost in USD. */
     upstream_inference_prompt_cost?: number;
     /** Upstream completion-token cost in USD. */
     upstream_inference_completions_cost?: number;
-    /** Cost of OpenRouter server-side tools in USD. */
-    server_tool_cost?: number;
-  };
+    /** Cost of OpenRouter server-side tools in USD. `null` when OpenRouter does not report it. */
+    server_tool_cost?: number | null;
+  } | null;
   /**
    * Whether this specific call was billed to the user's BYOK provider key.
    * Booleans are skipped when usage is summed, so this field is **not** on
