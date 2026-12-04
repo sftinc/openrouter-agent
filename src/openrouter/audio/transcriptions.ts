@@ -55,9 +55,11 @@ export class TranscriptionsNamespace {
 	}
 
 	/**
-	 * POST a transcription request and return the parsed response.
+	 * POST a transcription request and return the parsed response. Every
+	 * request field is sent; `model`, `language`, `temperature` and `provider`
+	 * fall back to the namespace defaults when the request leaves them unset.
 	 *
-	 * @param request Transcription request. `input_audio` is required.
+	 * @param request Transcription request. `input_audio` is required (base64 `data` or a `url`).
 	 * @param signalOrOptions Bare `AbortSignal` or {@link RequestOptions}.
 	 * @throws {OpenRouterError} On non-2xx after retries, or on a 200 response
 	 *   whose body carries an `error` object (its `code`, `message` and
@@ -78,14 +80,7 @@ export class TranscriptionsNamespace {
 		const temperature = request.temperature ?? this.transcriptionsDefaults.temperature;
 		const provider = request.provider ?? this.transcriptionsDefaults.provider;
 
-		const body: Record<string, unknown> = {
-			model,
-			input_audio: request.input_audio,
-		};
-		if (language) body.language = language;
-		if (temperature !== undefined) body.temperature = temperature;
-		if (provider) body.provider = provider;
-		if (request.user) body.user = request.user;
+		const body = { ...request, model, language, temperature, provider };
 
 		const response = await this.transport.fetchWithRetry(
 			"/audio/transcriptions",

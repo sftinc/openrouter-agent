@@ -157,7 +157,6 @@ export type {
   TranscriptionRequest,
   TranscriptionResponse,
   TranscriptionsDefaults,
-  TranscriptionProviderOptions,
 } from "./openrouter/index.js";
 /**
  * Tool layer.

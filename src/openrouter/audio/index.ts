@@ -30,5 +30,4 @@ export type {
 	TranscriptionRequest,
 	TranscriptionResponse,
 	TranscriptionsDefaults,
-	TranscriptionProviderOptions,
 } from "./transcriptions.types.js";

@@ -11,27 +11,6 @@
 import type { ErrorResponse } from "../types.js";
 
 /**
- * Provider-specific options forwarded to OpenRouter's transcription
- * endpoint. Keyed by provider slug; only the matched provider's options are
- * forwarded upstream.
- *
- * @example
- * ```ts
- * import type { TranscriptionProviderOptions } from "./openrouter";
- *
- * const provider: TranscriptionProviderOptions = {
- *   options: {
- *     groq: { prompt: "Expected vocabulary: OpenRouter, API" },
- *   },
- * };
- * ```
- */
-export interface TranscriptionProviderOptions {
-  /** Per-provider options bag. Inner record is provider-specific. */
-  options?: Record<string, Record<string, unknown>>;
-}
-
-/**
  * Body of a request to {@link TranscriptionsNamespace.create}. Mirrors
  * OpenRouter's `/audio/transcriptions` schema. `input_audio.data` is
  * base64-encoded raw bytes — **not** a data URI. The client does not
@@ -50,33 +29,41 @@ export interface TranscriptionProviderOptions {
  * ```
  */
 export interface TranscriptionRequest {
+  /** Any other request field; sent to OpenRouter unchanged. */
+  [key: string]: unknown;
   /**
    * Transcription model slug (e.g. `"openai/gpt-4o-mini-transcribe"`).
    * Falls back to {@link TranscriptionsDefaults.model}, then to the
    * package-level default `"openai/gpt-4o-mini-transcribe"`.
    */
   model?: string;
-  /** Audio payload to transcribe. Both fields required. */
-  input_audio: {
-    /** Base64-encoded raw audio bytes (NOT a data URI). */
-    data: string;
-    /** Audio container format. Provider support varies; see docs. */
-    format: "wav" | "mp3" | "flac" | "m4a" | "ogg" | "webm" | "aac";
-  };
   /**
-   * ISO-639-1 language hint (e.g. `"en"`, `"ja"`). Auto-detected when
-   * omitted.
+   * Audio to transcribe: base64 `data` (not a data URI) with its `format`
+   * (e.g. `"wav"`, `"mp3"`), or a `url` (its `format` is optional).
    */
+  input_audio: { data: string; format: string } | { url: string; format?: string };
+  /** ISO-639-1 language hint (e.g. `"en"`). Auto-detected when omitted. */
   language?: string;
-  /**
-   * Sampling temperature in `[0, 1]`. Lower = more deterministic. Provider
-   * default applies when omitted.
-   */
+  /** Sampling temperature in `[0, 1]`. Provider default applies when omitted. */
   temperature?: number;
-  /** Optional provider-specific passthrough. */
-  provider?: TranscriptionProviderOptions;
-  /** Optional end-user identifier forwarded to the provider. */
+  /** Text that biases the transcription (vocabulary, style). */
+  prompt?: string;
+  /** Terms the audio is likely to contain. */
+  keyterms?: string[];
+  /** `"json"` or `"verbose_json"` (adds `segments`, `words`, `entities` where the provider has them). */
+  response_format?: "json" | "verbose_json" | (string & {});
+  /** Timestamp detail to return with `verbose_json`. */
+  timestamp_granularities?: Array<"word" | "segment" | (string & {})>;
+  /** Label speakers in the output. */
+  diarize?: boolean;
+  /** Provider routing preferences, sent as given. */
+  provider?: Record<string, unknown>;
+  /** End-user identifier. Never sent to the provider. */
   user?: string;
+  /** Groups related requests under one session. */
+  session_id?: string;
+  /** Observability trace metadata. */
+  trace?: Record<string, unknown>;
 }
 
 /**
@@ -105,6 +92,45 @@ export interface TranscriptionResponse {
     /** Optional cost in USD. */
     cost?: number;
   };
+  /** Task name (`verbose_json` only). */
+  task?: string;
+  /** Detected language (`verbose_json` only). */
+  language?: string;
+  /** Audio duration in seconds (`verbose_json` only). */
+  duration?: number;
+  /** Overall confidence (`verbose_json` only, provider-dependent). */
+  confidence?: number;
+  /** Language detection confidence (`verbose_json` only, provider-dependent). */
+  language_confidence?: number;
+  /** Timed segments (`verbose_json` only). */
+  segments?: Array<{
+    id: number;
+    start: number;
+    end: number;
+    text: string;
+    seek?: number;
+    tokens?: number[];
+    temperature?: number;
+    avg_logprob?: number;
+    compression_ratio?: number;
+    no_speech_prob?: number;
+    channel?: number;
+    speaker?: number;
+    speaker_label?: string;
+  }>;
+  /** Timed words (`verbose_json` with word timestamps). */
+  words?: Array<{
+    word: string;
+    start: number;
+    end: number;
+    type?: "word" | "audio_event" | (string & {});
+    confidence?: number;
+    channel?: number;
+    speaker?: number;
+    speaker_label?: string;
+  }>;
+  /** Named entities (`verbose_json` only, provider-dependent). */
+  entities?: Array<{ text: string; type: string; start_char: number; end_char: number }>;
 }
 
 /**
@@ -120,6 +146,6 @@ export interface TranscriptionsDefaults {
   language?: string;
   /** Default sampling temperature. */
   temperature?: number;
-  /** Default provider-specific passthrough. */
-  provider?: TranscriptionProviderOptions;
+  /** Default provider routing preferences. */
+  provider?: Record<string, unknown>;
 }

@@ -104,4 +104,22 @@ describe("TranscriptionsNamespace.create", () => {
 		ac.abort();
 		await expect(promise).rejects.toThrow();
 	});
+
+	test("sends every request field, including a URL input", async () => {
+		(globalThis.fetch as any).mockResolvedValueOnce(new Response(JSON.stringify({ text: "hi" }), { status: 200 }));
+		const ns = new TranscriptionsNamespace(new Transport({ apiKey: "sk-test" }));
+		await ns.create({ input_audio: { url: "https://a.example/b.wav" }, response_format: "verbose_json", prompt: "p", keyterms: ["k"] });
+		expect(JSON.parse((globalThis.fetch as any).mock.calls[0][1].body)).toMatchObject({
+			input_audio: { url: "https://a.example/b.wav" }, response_format: "verbose_json", prompt: "p", keyterms: ["k"],
+		});
+	});
+
+	test("the debug log never prints audio data", async () => {
+		vi.stubEnv("OPENROUTER_DEBUG", "1");
+		const log = vi.spyOn(console, "log").mockImplementation(() => {});
+		(globalThis.fetch as any).mockResolvedValueOnce(new Response(JSON.stringify({ text: "hi" }), { status: 200 }));
+		await new TranscriptionsNamespace(new Transport({ apiKey: "sk-test" })).create({ input_audio: { data: "QUJDREVG", format: "wav" } });
+		expect(log.mock.calls.flat().join(" ")).not.toContain("QUJDREVG");
+		vi.unstubAllEnvs();
+	});
 });

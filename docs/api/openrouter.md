@@ -30,7 +30,6 @@ import {
   type TranscriptionRequest,
   type TranscriptionResponse,
   type TranscriptionsDefaults,
-  type TranscriptionProviderOptions,
   type RequestOptions,
 } from "@sftinc/openrouter-agent";
 ```
@@ -394,7 +393,7 @@ POSTs a transcription request to `${BASE_URL}/audio/transcriptions` and resolves
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `request` | `TranscriptionRequest` | yes | — | The transcription request body. `input_audio` is required (`{ data: <base64>, format }`). `model` falls back to `TranscriptionsDefaults.model`, then to `"openai/gpt-4o-mini-transcribe"`. |
+| `request` | `TranscriptionRequest` | yes | — | The transcription request body. Every field is sent as given. `input_audio` is required (`{ data: <base64>, format }` or `{ url }`). `model`, `language`, `temperature` and `provider` fall back to `TranscriptionsDefaults`; `model` then to `"openai/gpt-4o-mini-transcribe"`. |
 | `signalOrOptions` | `AbortSignal \| RequestOptions` | no | `undefined` | Cancellation/options. Bare `AbortSignal` is supported for back-compat. |
 
 #### Model precedence (lowest → highest)
@@ -438,7 +437,7 @@ const res = await client.audio.transcriptions.create({
 console.log(res.text);
 ```
 
-See also: `TranscriptionRequest`, `TranscriptionResponse`, `TranscriptionsDefaults`, `TranscriptionProviderOptions`, `OpenRouterError`, `RequestOptions`.
+See also: `TranscriptionRequest`, `TranscriptionResponse`, `TranscriptionsDefaults`, `OpenRouterError`, `RequestOptions`.
 
 ---
 
@@ -856,19 +855,25 @@ See also: `EmbedRequest`, `EmbedResponse`, `OpenRouterClientOptions`.
 
 ## `TranscriptionRequest`
 
-Body POSTed to `/audio/transcriptions`. `input_audio.data` is base64-encoded raw bytes — **not** a data URI. The client does not transform or validate it. Source: `src/openrouter/audio/transcriptions.types.ts`.
+Body POSTed to `/audio/transcriptions`. Every field is sent unchanged; the interface has an index signature, so fields not listed here are sent too. `input_audio.data` is base64-encoded raw bytes, **not** a data URI. The client does not transform or validate it. Source: `src/openrouter/audio/transcriptions.types.ts`.
 
 ### Fields
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `model` | `string` | no | `TranscriptionsDefaults.model`, then `"openai/gpt-4o-mini-transcribe"` | Transcription model slug. |
-| `input_audio.data` | `string` | yes | — | Base64-encoded raw audio bytes (NOT a data URI). |
-| `input_audio.format` | `"wav" \| "mp3" \| "flac" \| "m4a" \| "ogg" \| "webm" \| "aac"` | yes | — | Audio container format. Provider support varies. |
-| `language` | `string` | no | auto-detected | ISO-639-1 language hint (e.g. `"en"`, `"ja"`). |
-| `temperature` | `number` | no | provider default | Sampling temperature in `[0, 1]`. Lower = more deterministic. |
-| `provider` | `TranscriptionProviderOptions` | no | none | Provider-specific passthrough. |
-| `user` | `string` | no | none | End-user identifier forwarded to the provider. |
+| `input_audio` | `{ data: string; format: string } \| { url: string; format?: string }` | yes | — | Base64 audio bytes (NOT a data URI) with their format, or a URL. |
+| `language` | `string` | no | `TranscriptionsDefaults.language`, then auto-detected | ISO-639-1 language hint (e.g. `"en"`, `"ja"`). |
+| `temperature` | `number` | no | `TranscriptionsDefaults.temperature`, then provider default | Sampling temperature in `[0, 1]`. |
+| `prompt` | `string` | no | none | Text that biases the transcription. |
+| `keyterms` | `string[]` | no | none | Terms the audio is likely to contain. |
+| `response_format` | `"json" \| "verbose_json" \| string` | no | provider default | `"verbose_json"` adds `segments`, `words` and `entities` where the provider has them. |
+| `timestamp_granularities` | `Array<"word" \| "segment" \| string>` | no | none | Timestamp detail to return. |
+| `diarize` | `boolean` | no | none | Label speakers in the output. |
+| `provider` | `Record<string, unknown>` | no | `TranscriptionsDefaults.provider` | Provider routing preferences, sent as given. |
+| `user` | `string` | no | none | End-user identifier. Never sent to the provider. |
+| `session_id` | `string` | no | none | Groups related requests under one session. |
+| `trace` | `Record<string, unknown>` | no | none | Observability trace metadata. |
 
 ### Example
 
@@ -883,7 +888,7 @@ const req: TranscriptionRequest = {
 };
 ```
 
-See also: `TranscriptionResponse`, `TranscriptionsDefaults`, `TranscriptionProviderOptions`, `OpenRouterClient` (`audio.transcriptions.create`).
+See also: `TranscriptionResponse`, `TranscriptionsDefaults`, `OpenRouterClient` (`audio.transcriptions.create`).
 
 ---
 
@@ -902,6 +907,14 @@ Parsed response from `client.audio.transcriptions.create`. `text` is always popu
 | `usage.input_tokens` | `number` | yes (within `usage`) | — | Input tokens billed. |
 | `usage.output_tokens` | `number` | yes (within `usage`) | — | Output tokens generated. |
 | `usage.cost` | `number` | no | — | Optional cost in USD. |
+| `task` | `string` | no | — | Task name (`verbose_json` only). |
+| `language` | `string` | no | — | Detected language (`verbose_json` only). |
+| `duration` | `number` | no | — | Audio duration in seconds (`verbose_json` only). |
+| `confidence` | `number` | no | — | Overall confidence (`verbose_json` only, provider-dependent). |
+| `language_confidence` | `number` | no | — | Language detection confidence (`verbose_json` only, provider-dependent). |
+| `segments` | `Array<{ id, start, end, text, seek?, tokens?, temperature?, avg_logprob?, compression_ratio?, no_speech_prob?, channel?, speaker?, speaker_label? }>` | no | — | Timed segments (`verbose_json` only). |
+| `words` | `Array<{ word, start, end, type?, confidence?, channel?, speaker?, speaker_label? }>` | no | — | Timed words; `type` is `"word"`, `"audio_event"` or another string. |
+| `entities` | `Array<{ text, type, start_char, end_char }>` | no | — | Named entities (`verbose_json` only, provider-dependent). |
 
 ### Example
 
@@ -930,7 +943,7 @@ Per-namespace defaults applied to every `client.audio.transcriptions.create` req
 | `model` | `string` | no | `"openai/gpt-4o-mini-transcribe"` | Default transcription model. |
 | `language` | `string` | no | auto-detected | Default ISO-639-1 language hint. |
 | `temperature` | `number` | no | provider default | Default sampling temperature. |
-| `provider` | `TranscriptionProviderOptions` | no | none | Default provider-specific passthrough. |
+| `provider` | `Record<string, unknown>` | no | none | Default provider routing preferences. Replaced whole by `request.provider`, not merged. |
 
 ### Example
 
@@ -946,31 +959,7 @@ const client = new OpenRouterClient({
 });
 ```
 
-See also: `TranscriptionRequest`, `TranscriptionResponse`, `TranscriptionProviderOptions`, `OpenRouterClientOptions`.
-
----
-
-## `TranscriptionProviderOptions`
-
-Provider-specific options forwarded to OpenRouter's transcription endpoint. Keyed by provider slug; only the matched provider's options are forwarded upstream. Source: `src/openrouter/audio/transcriptions.types.ts`.
-
-### Fields
-
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `options` | `Record<string, Record<string, unknown>>` | no | none | Per-provider options bag. Inner record is provider-specific. |
-
-### Example
-
-```ts
-const provider: TranscriptionProviderOptions = {
-  options: {
-    groq: { prompt: "Expected vocabulary: OpenRouter, API" },
-  },
-};
-```
-
-See also: `TranscriptionRequest`, `TranscriptionsDefaults`.
+See also: `TranscriptionRequest`, `TranscriptionResponse`, `OpenRouterClientOptions`.
 
 ---
 

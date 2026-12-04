@@ -34,7 +34,6 @@ export type {
 	TranscriptionRequest,
 	TranscriptionResponse,
 	TranscriptionsDefaults,
-	TranscriptionProviderOptions,
 } from "./audio/transcriptions.types.js";
 
 export { setOpenRouterClient, getOpenRouterClient } from "./default.js";
