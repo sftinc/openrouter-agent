@@ -1,6 +1,6 @@
 # OpenRouter Client (`src/openrouter/`)
 
-This folder owns the package's transport layer: a thin, typed HTTP client for OpenRouter's `/chat/completions`, `/embeddings`, and `/audio/transcriptions` endpoints, the wire-shape types that mirror OpenRouter's request/response schemas, a project-singleton registry that is the default client (an agent resolves its client per run: the run, then the agent, then the registry, then a fallback), a small SSE parser used by streaming completions, and a connection-level retry helper (`src/openrouter/retry.ts`, `withRetry`) that handles transient HTTP failures before any chunks are yielded. Higher-level concerns (the agent loop, tool execution, sessions) live elsewhere; this folder stays minimal — no queueing, no rate limiting. The retry surface (`RetryConfig`, `defaultIsRetryable`, `StreamTruncatedError`, `IdleTimeoutError`, `RetryableProviderError`) is fully shipped and exported from the package root.
+This folder owns the package's transport layer: a thin, typed HTTP client for OpenRouter's `/chat/completions`, `/embeddings`, `/audio/transcriptions` and alpha `/alpha/decisions` endpoints, the wire-shape types that mirror OpenRouter's request/response schemas, a project-singleton registry that is the default client (an agent resolves its client per run: the run, then the agent, then the registry, then a fallback), a small SSE parser used by streaming completions, and a connection-level retry helper (`src/openrouter/retry.ts`, `withRetry`) that handles transient HTTP failures before any chunks are yielded. Higher-level concerns (the agent loop, tool execution, sessions) live elsewhere; this folder stays minimal — no queueing, no rate limiting. The retry surface (`RetryConfig`, `defaultIsRetryable`, `StreamTruncatedError`, `IdleTimeoutError`, `RetryableProviderError`) is fully shipped and exported from the package root.
 
 The folder's own re-export surface lives in `src/openrouter/index.ts`. The package root (`src/index.ts`) re-exports a curated subset of these for external consumers; symbols that are folder-exported but not package-exported are listed under "Internal helpers" at the bottom.
 
@@ -15,6 +15,7 @@ import {
   DEFAULT_CHAT_MODEL,
   DEFAULT_EMBEDDINGS_MODEL,
   DEFAULT_TRANSCRIPTION_MODEL,
+  DEFAULT_DECISIONS_MODEL,
   OpenRouterError,
   StreamTruncatedError,
   IdleTimeoutError,
@@ -40,6 +41,23 @@ import {
   type TranscriptionRequest,
   type TranscriptionResponse,
   type TranscriptionsDefaults,
+  type DecisionsGuidance,
+  type DecisionsRequest,
+  type DecisionsImageAsset,
+  type DecisionsQuestion,
+  type DecisionsNoulQuestion,
+  type DecisionsChoiceQuestion,
+  type DecisionsScoreQuestion,
+  type DecisionsBoxQuestion,
+  type DecisionsAnswer,
+  type DecisionsNoulAnswer,
+  type DecisionsChoiceAnswer,
+  type DecisionsScoreAnswer,
+  type DecisionsBoxAnswer,
+  type DecisionsRefusalAnswer,
+  type DecisionsUrlCitationAnnotation,
+  type DecisionsResponse,
+  type DecisionsDefaults,
   type RequestOptions,
 } from "@sftinc/openrouter-agent";
 ```
@@ -120,11 +138,12 @@ See also: `OpenRouterClient`, `OpenRouterClientOptions`, `Agent`.
 
 ## `OpenRouterClient`
 
-Root HTTP client for OpenRouter. A thin shell around a shared `Transport` plus three namespace classes:
+Root HTTP client for OpenRouter. A thin shell around a shared `Transport` plus four namespace classes:
 
 - `client.chat` — `ChatNamespace` for `/chat/completions` (`create`, `createStream`).
 - `client.embeddings` — `EmbeddingsNamespace` for `/embeddings` (`create`).
 - `client.audio.transcriptions` — `TranscriptionsNamespace` for `/audio/transcriptions` (`create`).
+- `client.decisions` — `DecisionsNamespace` for the alpha `/alpha/decisions` (`create`). Experimental: OpenRouter marks this endpoint alpha; its shape may change, and this API may change in a minor release.
 
 There is no top-level `model`, `embedModel`, `temperature`, etc. Every default lives under the namespace that consumes it.
 
@@ -137,6 +156,7 @@ class OpenRouterClient {
   readonly chat: ChatNamespace;
   readonly embeddings: EmbeddingsNamespace;
   readonly audio: AudioNamespace; // exposes `audio.transcriptions`
+  readonly decisions: DecisionsNamespace; // experimental, alpha endpoint
   readonly retry: Required<RetryConfig>;
 }
 
@@ -171,15 +191,24 @@ class TranscriptionsNamespace {
     signalOrOptions?: AbortSignal | RequestOptions,
   ): Promise<TranscriptionResponse>;
 }
+
+class DecisionsNamespace {
+  get defaults(): DecisionsDefaults;
+
+  create(
+    request: DecisionsRequest,
+    signalOrOptions?: AbortSignal | RequestOptions,
+  ): Promise<DecisionsResponse>;
+}
 ```
 
-Source: `src/openrouter/client.ts`, `src/openrouter/chat.ts`, `src/openrouter/embeddings.ts`, `src/openrouter/audio/transcriptions.ts`.
+Source: `src/openrouter/client.ts`, `src/openrouter/chat.ts`, `src/openrouter/embeddings.ts`, `src/openrouter/audio/transcriptions.ts`, `src/openrouter/decisions.ts`. The namespace classes are not exported; write `OpenRouterClient["decisions"]` to name one.
 
 ### Constructor parameters
 
-| Name      | Type                      | Required | Default | Description                                                                                                                                                                                                    |
-| --------- | ------------------------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `options` | `OpenRouterClientOptions` | no       | `{}`    | Transport options (`apiKey`, `referer`, `title`, `retry`) plus per-namespace defaults (`chat`, `embeddings`, `audio.transcriptions`). See the `OpenRouterClientOptions` section below for field-by-field docs. |
+| Name      | Type                      | Required | Default | Description                                                                                                                                                                                                                 |
+| --------- | ------------------------- | -------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options` | `OpenRouterClientOptions` | no       | `{}`    | Transport options (`apiKey`, `referer`, `title`, `retry`) plus per-namespace defaults (`chat`, `embeddings`, `audio.transcriptions`, `decisions`). See the `OpenRouterClientOptions` section below for field-by-field docs. |
 
 The constructor builds a single private `Transport` from `{ apiKey, referer, title, retry }` and hands it to each namespace along with that namespace's defaults. If `apiKey` is absent it falls back to `process.env.OPENROUTER_API_KEY`; if neither is set the `Transport` constructor throws.
 
@@ -190,6 +219,7 @@ The constructor builds a single private `Transport` from `{ apiKey, referer, tit
 | `chat`       | `ChatNamespace`                    | Chat completions.                                                                                                                                                                                                                                                                                                                                                                          |
 | `embeddings` | `EmbeddingsNamespace`              | Embeddings.                                                                                                                                                                                                                                                                                                                                                                                |
 | `audio`      | `AudioNamespace`                   | `audio.transcriptions`.                                                                                                                                                                                                                                                                                                                                                                    |
+| `decisions`  | `DecisionsNamespace`               | Decisions. Experimental: OpenRouter marks this endpoint alpha; its shape may change, and this API may change in a minor release.                                                                                                                                                                                                                                                           |
 | `retry`      | `Required<RetryConfig>` (readonly) | The resolved retry policy: `options.retry` with every unset field filled from the defaults (`maxAttempts: 3`, `initialDelayMs: 500`, `maxDelayMs: 8000`, `idleTimeoutMs: 60_000`, `isRetryable: defaultIsRetryable`). The transport retries connections with it, and an `Agent` run on this client starts from it: the agent's `retry`, then the run's, are merged on top, field by field. |
 
 The constructor also emits `console.warn` advisories when:
@@ -391,6 +421,73 @@ const vectors = res.data.map((d) => d.embedding as number[]);
 
 See also: `EmbedRequest`, `EmbedResponse`, `EmbeddingsDefaults`, `OpenRouterError`, `RequestOptions`.
 
+### Method: `decisions.create`
+
+> **Alpha.** OpenRouter marks this endpoint alpha; its shape may change, and this API may change in a minor release. Every Decisions symbol is `@experimental`.
+
+POSTs a Decisions request to `https://openrouter.ai/api/alpha/decisions` and resolves to a parsed `DecisionsResponse`. A Decisions model answers typed questions (`noul`, `choice`, `score`, `box`) about the content in `state`, one typed answer per question.
+
+Decisions models are listed at `https://openrouter.ai/api/v1/models?output_modalities=decisions`; the default `/models` listing hides them.
+
+#### Parameters
+
+| Name              | Type                            | Required | Default     | Description                                                                                                                                                                                                                                                                                                                                        |
+| ----------------- | ------------------------------- | -------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `request`         | `DecisionsRequest`              | yes      | —           | The Decisions request body. `state` and `questions` are required. Every request field is sent, including ones the type does not name. `model` falls back to `DecisionsDefaults.model`, then to the default decisions model; `provider` and `user` each fall back to the same field of `DecisionsDefaults`. A field set to `undefined` is not sent. |
+| `signalOrOptions` | `AbortSignal \| RequestOptions` | no       | `undefined` | Cancellation/options. Bare `AbortSignal` is supported for back-compat. `sessionId` is ignored; set `session_id` on the request instead.                                                                                                                                                                                                            |
+
+#### Model precedence (lowest → highest)
+
+1. The default decisions model (`DEFAULT_DECISIONS_MODEL`);
+2. `DecisionsDefaults.model` (constructor `decisions` option);
+3. `request.model` per call.
+
+#### Returns
+
+`Promise<DecisionsResponse>`: one answer per question, under the question's key. A `refusal` answer means the provider declined that question; it is returned as data, not thrown, and the other answers stand.
+
+#### Throws
+
+- `OpenRouterError` — on any non-2xx response after retries. A `400` for a question type, media part or asset reference the endpoint cannot serve (for example a `box` question on a provider other than TypeSafe Jev) comes back before anything is sent upstream and is not retried by the default `isRetryable`.
+- `OpenRouterError` — on a `200` response whose body carries an `error` object. `code`, `message` and `metadata` come from that object and `body` is the parsed response. This case is not retried.
+- An `AbortError` when the signal aborts (or the signal's own `reason`, when it was aborted with one).
+
+#### Side effects
+
+- Logs the parsed response to stdout with the `[openrouter:decide] response:` prefix when `process.env.OPENROUTER_DEBUG` is set. The request is never logged, so `state` and `assets` stay out of the logs.
+
+#### Retry behavior
+
+Same connection-level retry semantics as the other namespace methods. The 2xx JSON parse stays outside the retry loop so a successful request is never re-charged.
+
+#### Example
+
+```ts
+import { OpenRouterClient } from "@sftinc/openrouter-agent";
+
+const client = new OpenRouterClient();
+
+const res = await client.decisions.create({
+  state: { ticket: "My checkout page shows a blank screen after I click Pay." },
+  questions: {
+    is_bug: { type: "noul", instructions: "Is the customer reporting a software defect?" },
+    team: {
+      type: "choice",
+      instructions: "Which team should own this ticket?",
+      criteria: {
+        frontend: "Rendering or layout issues.",
+        payments: "Checkout or billing issues.",
+      },
+    },
+  },
+});
+
+const team = res.answers.team;
+if (team?.type === "choice") console.log(team.choice, team.probabilities);
+```
+
+See also: `DecisionsRequest`, `DecisionsResponse`, `DecisionsDefaults`, `OpenRouterError`, `RequestOptions`.
+
 ### Method: `audio.transcriptions.create`
 
 POSTs a transcription request to `https://openrouter.ai/api/v1/audio/transcriptions` and resolves to a parsed `TranscriptionResponse`.
@@ -513,7 +610,7 @@ See also: `OpenRouterClient`, `ErrorResponse`.
 
 ## `OpenRouterClientOptions`
 
-Constructor argument for `OpenRouterClient`. Top-level fields are transport-shared (`apiKey`, `referer`, `title`, `retry`); per-modality defaults live under `chat`, `embeddings`, and `audio.transcriptions`. There are no top-level `LLMConfig` fields — every LLM knob lives under `chat`. Source: `src/openrouter/client.ts`.
+Constructor argument for `OpenRouterClient`. Top-level fields are transport-shared (`apiKey`, `referer`, `title`, `retry`); per-modality defaults live under `chat`, `embeddings`, `audio.transcriptions` and `decisions`. There are no top-level `LLMConfig` fields — every LLM knob lives under `chat`. Source: `src/openrouter/client.ts`.
 
 ### Fields
 
@@ -526,6 +623,7 @@ Constructor argument for `OpenRouterClient`. Top-level fields are transport-shar
 | `chat`       | `LLMConfig`                                   | no       | `{}`                             | Per-call defaults for `client.chat.create` / `client.chat.createStream`. Every `LLMConfig` field (`model`, `temperature`, `max_completion_tokens`, `top_p`, `reasoning`, `response_format`, …) is valid here. Falls back to the default chat model when `model` is omitted at every layer. |
 | `embeddings` | `EmbeddingsDefaults`                          | no       | `{}`                             | Per-call defaults for `client.embeddings.create`. Falls back to the default embeddings model when `model` is omitted at every layer.                                                                                                                                                       |
 | `audio`      | `{ transcriptions?: TranscriptionsDefaults }` | no       | `{}`                             | Container for audio sub-namespace defaults. `audio.transcriptions` falls back to the default transcription model when `model` is omitted at every layer.                                                                                                                                   |
+| `decisions`  | `DecisionsDefaults`                           | no       | `{}`                             | Per-call defaults for `client.decisions.create`. Falls back to the default decisions model when `model` is omitted at every layer. Experimental: OpenRouter marks this endpoint alpha; its shape may change, and this API may change in a minor release.                                   |
 
 ### Example
 
@@ -563,6 +661,7 @@ A call that names no model, at any layer, uses one of these. Each is a `string` 
 | `DEFAULT_CHAT_MODEL`          | `openai/gpt-6.1-terra`          | `chat.create`, `chat.createStream` | `src/openrouter/models.ts` |
 | `DEFAULT_EMBEDDINGS_MODEL`    | `openai/text-embedding-3-small` | `embeddings.create`                | `src/openrouter/models.ts` |
 | `DEFAULT_TRANSCRIPTION_MODEL` | `openai/gpt-transcribe`         | `audio.transcriptions.create`      | `src/openrouter/models.ts` |
+| `DEFAULT_DECISIONS_MODEL`     | `typesafe/jev-1.14`             | `decisions.create` (experimental)  | `src/openrouter/models.ts` |
 
 To change a default, edit `src/openrouter/models.ts`, edit this table, and update the test fixtures that name the old id (the failing tests list them).
 
@@ -571,6 +670,7 @@ Look each family up at:
 - chat: `https://openrouter.ai/api/v1/models`
 - embeddings: `https://openrouter.ai/api/v1/embeddings/models`
 - transcription: `https://openrouter.ai/api/v1/audio/transcriptions/models`
+- decisions: `https://openrouter.ai/api/v1/models?output_modalities=decisions` (the default `/models` listing hides them)
 
 ---
 
@@ -876,6 +976,240 @@ const client = new OpenRouterClient({
 ```
 
 See also: `EmbedRequest`, `EmbedResponse`, `OpenRouterClientOptions`.
+
+---
+
+## `DecisionsRequest`
+
+Body POSTed to `/api/alpha/decisions`. OpenRouter marks this endpoint alpha; its shape may change, and this API may change in a minor release (`@experimental`). Every field is sent as given, and the type has an index signature, so a field the type does not name compiles and is sent too. `model` is optional because it falls back through `DecisionsDefaults.model` and then to the default decisions model. Source: `src/openrouter/decisions.ts` (`DecisionsRequest`).
+
+### Fields
+
+| Field        | Type                                  | Required | Default                                                     | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------ | ------------------------------------- | -------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `model`      | `string`                              | no       | `DecisionsDefaults.model`, then the default decisions model | Decisions model id. OpenRouter requires one; the defaults fill it.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `state`      | `DecisionsGuidance`                   | yes      | —                                                           | The content to evaluate: a plain string, or a JSON object or array of related context. Images, audio and video go in as `image_url`, `input_audio` and `video_url` parts; PNG and JPEG images can instead go once in `assets` and be referenced by key.                                                                                                                                                                                                                                                            |
+| `questions`  | `Record<string, DecisionsQuestion>`   | yes      | —                                                           | The questions, keyed by a name you choose. Answers come back under the same keys.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `assets`     | `Record<string, DecisionsImageAsset>` | no       | none                                                        | Images keyed by reference string. Write a reference wherever the image belongs in `state`, `instructions` or `criteria`; every asset must be referenced at least once, or the request fails with `400` naming the unused key. TypeSafe Jev endpoints read a reference as a whole string value or inside longer text. Every other provider has each whole-string reference resolved to an `image_url` part, so it is accepted only in top-level `state` items, and a reference inside longer text fails with `400`. |
+| `provider`   | `Record<string, unknown>`             | no       | `DecisionsDefaults.provider`                                | Provider routing preferences (`order`, `only`, `ignore`, `allow_fallbacks`, ...). Sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `trace`      | `Record<string, unknown>`             | no       | none                                                        | Tracing metadata. Sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `session_id` | `string`                              | no       | none                                                        | Groups related requests for observability; never sent to the provider. At most 256 characters. `RequestOptions.sessionId` does not fill it.                                                                                                                                                                                                                                                                                                                                                                        |
+| `user`       | `string`                              | no       | `DecisionsDefaults.user`                                    | End-user identifier. At most 256 characters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `[key]`      | `unknown`                             | no       | —                                                           | Any other field is sent unchanged.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+
+### Example
+
+```ts
+import type { DecisionsRequest } from "@sftinc/openrouter-agent";
+
+const request: DecisionsRequest = {
+  state: ["Screenshot of the checkout page:", "screen"],
+  assets: { screen: { format: "png", data_base64: "iVBORw0KGgo=" } },
+  questions: { blank: { type: "noul", instructions: "Is the page blank?" } },
+};
+```
+
+See also: `OpenRouterClient` (`decisions.create`), `DecisionsResponse`, `DecisionsDefaults`.
+
+---
+
+## `DecisionsImageAsset`
+
+An image sent once in `DecisionsRequest.assets` and referenced by its key. Alpha, `@experimental`. Source: `src/openrouter/decisions.ts` (`DecisionsImageAsset`).
+
+### Fields
+
+| Field         | Type                                 | Required | Default | Description                                                      |
+| ------------- | ------------------------------------ | -------- | ------- | ---------------------------------------------------------------- |
+| `type`        | `"image"`                            | no       | omitted | Always `"image"` when set.                                       |
+| `format`      | `"png" \| "jpg" \| "jpeg" \| string` | yes      | —       | Image file format.                                               |
+| `data_base64` | `string`                             | yes      | —       | The PNG or JPEG file in standard base64, with no `data:` prefix. |
+
+---
+
+## `DecisionsGuidance`
+
+Free-form guidance or content: a plain string, or a JSON object or array of structured guidance. Used for `state`, `instructions`, `criteria` and a score answer's `legend`. Alpha, `@experimental`. Source: `src/openrouter/decisions.ts` (`DecisionsGuidance`).
+
+```ts
+type DecisionsGuidance = string | Record<string, unknown> | unknown[];
+```
+
+---
+
+## `DecisionsQuestion`
+
+One question in `DecisionsRequest.questions`, discriminated on `type`. Alpha, `@experimental`. Source: `src/openrouter/decisions.ts`.
+
+```ts
+type DecisionsQuestion =
+  DecisionsNoulQuestion | DecisionsChoiceQuestion | DecisionsScoreQuestion | DecisionsBoxQuestion;
+```
+
+### Variant: `DecisionsNoulQuestion` (yes or no)
+
+| Field          | Type                                                                      | Required | Default | Description                                   |
+| -------------- | ------------------------------------------------------------------------- | -------- | ------- | --------------------------------------------- |
+| `type`         | `"noul"`                                                                  | yes      | —       | Discriminator.                                |
+| `instructions` | `DecisionsGuidance \| null`                                               | no       | none    | What to decide.                               |
+| `criteria`     | `{ true?: DecisionsGuidance \| null; false?: DecisionsGuidance \| null }` | no       | none    | What counts as true and what counts as false. |
+
+### Variant: `DecisionsChoiceQuestion` (pick one option)
+
+| Field          | Type                                        | Required | Default | Description                                                                     |
+| -------------- | ------------------------------------------- | -------- | ------- | ------------------------------------------------------------------------------- |
+| `type`         | `"choice"`                                  | yes      | —       | Discriminator.                                                                  |
+| `instructions` | `DecisionsGuidance \| null`                 | no       | none    | What to decide.                                                                 |
+| `criteria`     | `Record<string, DecisionsGuidance \| null>` | yes      | —       | The options, keyed by the name the answer returns, each with optional guidance. |
+
+### Variant: `DecisionsScoreQuestion` (ordered scale)
+
+| Field          | Type                        | Required | Default | Description                               |
+| -------------- | --------------------------- | -------- | ------- | ----------------------------------------- |
+| `type`         | `"score"`                   | yes      | —       | Discriminator.                            |
+| `instructions` | `DecisionsGuidance \| null` | no       | none    | What to score.                            |
+| `criteria`     | `DecisionsGuidance[]`       | yes      | —       | The scale levels, in order. At least one. |
+
+### Variant: `DecisionsBoxQuestion` (bounding box in an image)
+
+Finds one target in an image in `state` and answers with one bounding box. Served by TypeSafe Jev endpoints only; every other provider rejects a box question with `400` before anything is sent upstream.
+
+| Field          | Type                | Required | Default | Description                                                                                            |
+| -------------- | ------------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------ |
+| `type`         | `"box"`             | yes      | —       | Discriminator.                                                                                         |
+| `instructions` | `DecisionsGuidance` | yes      | —       | A description of the target, naming the image in `state` it is in; not a command. Takes no `criteria`. |
+
+---
+
+## `DecisionsResponse`
+
+Parsed response from `client.decisions.create`. Alpha, `@experimental`. Source: `src/openrouter/decisions.ts` (`DecisionsResponse`).
+
+### Fields
+
+| Field                                      | Type                               | Required | Default | Description                                                                                                                             |
+| ------------------------------------------ | ---------------------------------- | -------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                       | `string`                           | no       | —       | Generation id.                                                                                                                          |
+| `model`                                    | `string`                           | yes      | —       | The model that served the request.                                                                                                      |
+| `provider`                                 | `string`                           | no       | —       | The provider that served the request.                                                                                                   |
+| `answers`                                  | `Record<string, DecisionsAnswer>`  | yes      | —       | One answer per question, keyed as in the request's `questions`. A question can come back as a `refusal`.                                |
+| `annotations`                              | `DecisionsUrlCitationAnnotation[]` | no       | —       | Sources for the request as a whole, when the provider returns them. Not attributed to individual answers.                               |
+| `usage.input_tokens`                       | `number`                           | yes      | —       | Input tokens.                                                                                                                           |
+| `usage.output_tokens`                      | `number`                           | yes      | —       | Output tokens.                                                                                                                          |
+| `usage.cost`                               | `number`                           | no       | —       | What OpenRouter charges for the request, in credits. On a BYOK request this is the OpenRouter fee only.                                 |
+| `usage.cost_details`                       | `Usage["cost_details"]`            | no       | —       | Breakdown of upstream inference costs; may be `null`.                                                                                   |
+| `usage.input_tokens_details.cached_tokens` | `number`                           | no       | —       | Of `input_tokens`, those the provider served from its prompt cache.                                                                     |
+| `usage.is_byok`                            | `boolean`                          | no       | —       | Whether the request used a Bring Your Own Key configuration.                                                                            |
+| `error`                                    | `ErrorResponse`                    | no       | —       | Not in OpenRouter's schema. Set when a 200 body carries an error; `decisions.create` throws an `OpenRouterError` built from it instead. |
+
+### Example
+
+```ts
+const res = await client.decisions.create({
+  state: "Checkout shows a blank page.",
+  questions: { bug: { type: "noul" } },
+});
+for (const [key, answer] of Object.entries(res.answers)) {
+  if (answer.type === "refusal") console.log(key, "declined");
+}
+```
+
+---
+
+## `DecisionsAnswer`
+
+One answer in `DecisionsResponse.answers`, discriminated on `type`. Alpha, `@experimental`. Source: `src/openrouter/decisions.ts`.
+
+```ts
+type DecisionsAnswer =
+  | DecisionsNoulAnswer
+  | DecisionsChoiceAnswer
+  | DecisionsScoreAnswer
+  | DecisionsBoxAnswer
+  | DecisionsRefusalAnswer;
+```
+
+### Variant: `DecisionsNoulAnswer`
+
+| Field        | Type     | Required | Default | Description                             |
+| ------------ | -------- | -------- | ------- | --------------------------------------- |
+| `type`       | `"noul"` | yes      | —       | Discriminator.                          |
+| `noul`       | `number` | yes      | —       | The answer, from 0 (false) to 1 (true). |
+| `confidence` | `number` | no       | —       | The model's confidence in the answer.   |
+
+### Variant: `DecisionsChoiceAnswer`
+
+| Field           | Type                     | Required | Default | Description                                             |
+| --------------- | ------------------------ | -------- | ------- | ------------------------------------------------------- |
+| `type`          | `"choice"`               | yes      | —       | Discriminator.                                          |
+| `choice`        | `string`                 | yes      | —       | The chosen option's key from the question's `criteria`. |
+| `confidence`    | `number`                 | no       | —       | The model's confidence in the answer.                   |
+| `probabilities` | `Record<string, number>` | no       | —       | Probability per option key.                             |
+
+### Variant: `DecisionsScoreAnswer`
+
+| Field           | Type                                | Required | Default | Description                                                                                                           |
+| --------------- | ----------------------------------- | -------- | ------- | --------------------------------------------------------------------------------------------------------------------- |
+| `type`          | `"score"`                           | yes      | —       | Discriminator.                                                                                                        |
+| `score`         | `number`                            | yes      | —       | The score on the question's scale, where the level at index `i` of `criteria` scores `i`. It can fall between levels. |
+| `confidence`    | `number`                            | no       | —       | The model's confidence in the answer.                                                                                 |
+| `probabilities` | `Record<string, number>`            | no       | —       | Probability per scale level, keyed by the level's index.                                                              |
+| `legend`        | `Record<string, DecisionsGuidance>` | no       | —       | The guidance for each scale level, keyed by the level's index.                                                        |
+
+### Variant: `DecisionsBoxAnswer`
+
+| Field        | Type                                                           | Required | Default | Description                                             |
+| ------------ | -------------------------------------------------------------- | -------- | ------- | ------------------------------------------------------- |
+| `type`       | `"box"`                                                        | yes      | —       | Discriminator.                                          |
+| `box`        | `{ top: number; bottom: number; left: number; right: number }` | yes      | —       | The bounding box, each edge as a fraction of the image. |
+| `confidence` | `number`                                                       | no       | —       | The model's confidence in the answer.                   |
+
+### Variant: `DecisionsRefusalAnswer`
+
+The provider declined to answer this question; no value or probabilities are returned. Other questions in the same request can still have answers. `decisions.create` returns it as data and does not throw.
+
+| Field  | Type        | Required | Default | Description    |
+| ------ | ----------- | -------- | ------- | -------------- |
+| `type` | `"refusal"` | yes      | —       | Discriminator. |
+
+---
+
+## `DecisionsUrlCitationAnnotation`
+
+A web source the provider used for the request. Applies to the whole request, not to a specific answer. Unlike the chat `UrlCitationAnnotation`, it has no `start_index` or `end_index`. Alpha, `@experimental`. Source: `src/openrouter/decisions.ts` (`DecisionsUrlCitationAnnotation`).
+
+| Field                  | Type             | Required | Default | Description           |
+| ---------------------- | ---------------- | -------- | ------- | --------------------- |
+| `type`                 | `"url_citation"` | yes      | —       | Discriminator.        |
+| `url_citation.url`     | `string`         | yes      | —       | The source URL.       |
+| `url_citation.title`   | `string`         | no       | —       | The source's title.   |
+| `url_citation.content` | `string`         | no       | —       | Text from the source. |
+
+---
+
+## `DecisionsDefaults`
+
+Per-namespace defaults applied to every `client.decisions.create` request unless the request sets the same field. Field-level resolution: per-call request → these defaults → the default decisions model (`model` only). Alpha, `@experimental`. Source: `src/openrouter/decisions.ts` (`DecisionsDefaults`).
+
+### Fields
+
+| Field      | Type                      | Required | Default                     | Description                                                                             |
+| ---------- | ------------------------- | -------- | --------------------------- | --------------------------------------------------------------------------------------- |
+| `model`    | `string`                  | no       | the default decisions model | Default Decisions model.                                                                |
+| `provider` | `Record<string, unknown>` | no       | none                        | Default provider routing preferences. Replaced whole by `request.provider`, not merged. |
+| `user`     | `string`                  | no       | none                        | Default end-user identifier.                                                            |
+
+### Example
+
+```ts
+import { OpenRouterClient } from "@sftinc/openrouter-agent";
+
+const client = new OpenRouterClient({
+  decisions: { provider: { allow_fallbacks: false }, user: "user-42" },
+});
+```
+
+See also: `DecisionsRequest`, `DecisionsResponse`, `OpenRouterClientOptions`.
 
 ---
 
@@ -1231,7 +1565,7 @@ console.log(budget.remaining);
 
 ### `RequestOptions`
 
-Options accepted as the second argument to every namespace method (`chat.create`, `chat.createStream`, `embeddings.create`, `audio.transcriptions.create`). Each method also accepts a bare `AbortSignal` for back-compat.
+Options accepted as the second argument to every namespace method (`chat.create`, `chat.createStream`, `embeddings.create`, `audio.transcriptions.create`, `decisions.create`). Each method also accepts a bare `AbortSignal` for back-compat.
 
 ```ts
 export interface RequestOptions {
@@ -1247,7 +1581,7 @@ export interface RequestOptions {
 | `signal`      | `AbortSignal` | no       | `undefined`          | Cancellation signal. An abort rejects with an `AbortError`, or with the signal's own `reason` when it was aborted with one. An abort during a retry backoff wait always rejects with a plain `AbortError`. |
 | `retryBudget` | `RetryBudget` | no       | newly allocated      | Shared budget so the loop layer's stream-level retries do not compound with connection-level retries.                                                                                                      |
 | `retryConfig` | `RetryConfig` | no       | inherits from client | Per-call override merged field-by-field on top of the client's resolved config, including `idleTimeoutMs` for the stream.                                                                                  |
-| `sessionId`   | `string`      | no       | `undefined`          | Default `session_id` for a chat request, below the client's chat defaults and the request. Ignored by embeddings and transcriptions.                                                                       |
+| `sessionId`   | `string`      | no       | `undefined`          | Default `session_id` for a chat request, below the client's chat defaults and the request. Ignored by embeddings, transcriptions and decisions.                                                            |
 
 ### Example: per-Agent retry override
 
@@ -1283,18 +1617,18 @@ See also: `OpenRouterError`, [agent.md `Retry behavior`](./agent.md#retry-behavi
 
 The following symbols live in `src/openrouter/` but are **not** re-exported from the package root (`@sftinc/openrouter-agent`). They are part of the folder's surface for internal use and may change without a major version bump.
 
-| Symbol                               | Where                                           | Status                                                                               | Notes                                                                                                                                                                                                                                                                                                                                      |
-| ------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `getOpenRouterClient`                | `src/openrouter/default.ts`                     | Folder-exported, **not** package-exported                                            | Internal accessor `Agent` calls when a run starts without its own client, to read the project-singleton client (returns `undefined` if none registered). External consumers should not rely on it.                                                                                                                                         |
-| `parseSseStream`                     | `src/openrouter/sse.ts`                         | Folder-exported, **not** package-exported                                            | Low-level SSE parser used by `client.chat.createStream`. Yields the JSON-parsed payload of each non-empty `data:` frame; terminates on the `[DONE]` sentinel. Exported from the folder so callers that want to consume an OpenRouter SSE stream directly can do so without going through the client.                                       |
-| `assembleCompletionsResponse`        | `src/openrouter/assembleCompletionsResponse.ts` | Folder-exported, **not** package-exported                                            | `assembleCompletionsResponse(chunks: CompletionChunk[]): CompletionsResponse`. Pure: folds one stream's chunks into a `CompletionsResponse`, the way `client.chat.create` does (see its Returns for what is assembled).                                                                                                                    |
-| `completionsResponseError`           | `src/openrouter/completionsResponseError.ts`    | Folder-exported, **not** package-exported                                            | `completionsResponseError(res: CompletionsResponse): OpenRouterError \| undefined`. Pure: builds the `OpenRouterError` for a response that ended on a provider error (a bare `finish_reason: "error"` gets code 502), with the partial response on `err.body`; `undefined` otherwise. `client.chat.create` and the agent loop both use it. |
-| `withRetry`                          | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `withRetry<T>(fn: (attempt: number) => Promise<T>, options: WithRetryOptions): Promise<T>`. Runs `fn` under a shared retry budget and `RetryConfig` with exponential-jittered backoff. The agent loop uses it to retry a stream until its first content delta.                                                                             |
-| `createRetryBudget`                  | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `createRetryBudget(cfg: Required<RetryConfig>): RetryBudget`. Builds the per-turn budget (`remaining: maxAttempts - 1`, `total: maxAttempts`) that the transport and the loop draw from. The `RetryBudget` type it returns is a root export.                                                                                               |
-| `resolveRetryConfig`                 | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `resolveRetryConfig(cfg: RetryConfig \| undefined): Required<RetryConfig>`. Pure: fills every unset field from the defaults and returns a fresh object.                                                                                                                                                                                    |
-| `toRequestOptions`                   | `src/openrouter/transport.ts`                   | Exported from `transport.ts` only, **not** from the folder index or the package root | `toRequestOptions(signalOrOptions?: AbortSignal \| RequestOptions): RequestOptions`. Normalises the second argument of `chat.createStream`, `embeddings.create` and `audio.transcriptions.create`: a bare `AbortSignal` gives `{ signal }`, an options object is returned as given (same reference), `undefined` gives `{}`.               |
-| `BASE_URL`                           | `src/openrouter/transport.ts`                   | **Not exported**                                                                     | The API root, `"https://openrouter.ai/api"`. `Transport.fetchWithRetry` prefixes every request path with it; each namespace passes a versioned (`/v1/…`) or alpha (`/alpha/…`) path.                                                                                                                                                       |
-| `projectClient`                      | `src/openrouter/default.ts`                     | **Not exported**                                                                     | Module-scope singleton holder. Mutated by `setOpenRouterClient`, read by `getOpenRouterClient`.                                                                                                                                                                                                                                            |
-| `findFrameSeparator` / `extractData` | `src/openrouter/sse.ts`                         | **Not exported**                                                                     | Helpers used by `parseSseStream`.                                                                                                                                                                                                                                                                                                          |
+| Symbol                               | Where                                           | Status                                                                               | Notes                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `getOpenRouterClient`                | `src/openrouter/default.ts`                     | Folder-exported, **not** package-exported                                            | Internal accessor `Agent` calls when a run starts without its own client, to read the project-singleton client (returns `undefined` if none registered). External consumers should not rely on it.                                                                                                                                               |
+| `parseSseStream`                     | `src/openrouter/sse.ts`                         | Folder-exported, **not** package-exported                                            | Low-level SSE parser used by `client.chat.createStream`. Yields the JSON-parsed payload of each non-empty `data:` frame; terminates on the `[DONE]` sentinel. Exported from the folder so callers that want to consume an OpenRouter SSE stream directly can do so without going through the client.                                             |
+| `assembleCompletionsResponse`        | `src/openrouter/assembleCompletionsResponse.ts` | Folder-exported, **not** package-exported                                            | `assembleCompletionsResponse(chunks: CompletionChunk[]): CompletionsResponse`. Pure: folds one stream's chunks into a `CompletionsResponse`, the way `client.chat.create` does (see its Returns for what is assembled).                                                                                                                          |
+| `completionsResponseError`           | `src/openrouter/completionsResponseError.ts`    | Folder-exported, **not** package-exported                                            | `completionsResponseError(res: CompletionsResponse): OpenRouterError \| undefined`. Pure: builds the `OpenRouterError` for a response that ended on a provider error (a bare `finish_reason: "error"` gets code 502), with the partial response on `err.body`; `undefined` otherwise. `client.chat.create` and the agent loop both use it.       |
+| `withRetry`                          | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `withRetry<T>(fn: (attempt: number) => Promise<T>, options: WithRetryOptions): Promise<T>`. Runs `fn` under a shared retry budget and `RetryConfig` with exponential-jittered backoff. The agent loop uses it to retry a stream until its first content delta.                                                                                   |
+| `createRetryBudget`                  | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `createRetryBudget(cfg: Required<RetryConfig>): RetryBudget`. Builds the per-turn budget (`remaining: maxAttempts - 1`, `total: maxAttempts`) that the transport and the loop draw from. The `RetryBudget` type it returns is a root export.                                                                                                     |
+| `resolveRetryConfig`                 | `src/openrouter/retry.ts`                       | Folder-exported, **not** package-exported                                            | `resolveRetryConfig(cfg: RetryConfig \| undefined): Required<RetryConfig>`. Pure: fills every unset field from the defaults and returns a fresh object.                                                                                                                                                                                          |
+| `toRequestOptions`                   | `src/openrouter/transport.ts`                   | Exported from `transport.ts` only, **not** from the folder index or the package root | `toRequestOptions(signalOrOptions?: AbortSignal \| RequestOptions): RequestOptions`. Normalises the second argument of `chat.createStream`, `embeddings.create`, `audio.transcriptions.create` and `decisions.create`: a bare `AbortSignal` gives `{ signal }`, an options object is returned as given (same reference), `undefined` gives `{}`. |
+| `BASE_URL`                           | `src/openrouter/transport.ts`                   | **Not exported**                                                                     | The API root, `"https://openrouter.ai/api"`. `Transport.fetchWithRetry` prefixes every request path with it; each namespace passes a versioned (`/v1/…`) or alpha (`/alpha/…`) path.                                                                                                                                                             |
+| `projectClient`                      | `src/openrouter/default.ts`                     | **Not exported**                                                                     | Module-scope singleton holder. Mutated by `setOpenRouterClient`, read by `getOpenRouterClient`.                                                                                                                                                                                                                                                  |
+| `findFrameSeparator` / `extractData` | `src/openrouter/sse.ts`                         | **Not exported**                                                                     | Helpers used by `parseSseStream`.                                                                                                                                                                                                                                                                                                                |
 
 > **Note on type re-exports:** the wire-shape types `CompletionChunk`, `StreamingChoice`, `ToolCallDelta`, `NonStreamingChoice`, `ErrorResponse`, `FunctionTool` and `RetryBudget` are root exports. The three `Annotation` variants (`UrlCitationAnnotation`, `FileAnnotation`, `WebSearchCitationAnnotation`) stay folder-internal: the package's `exports` map blocks deep imports, so narrow `Annotation` on `type` instead.

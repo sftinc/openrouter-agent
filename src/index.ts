@@ -106,15 +106,16 @@
  *   {@link Agent} run without its own `openrouter` client reads it when the
  *   run starts.
  * - {@link OpenRouterClient} — thin HTTP client for OpenRouter's
- *   `/chat/completions`, embeddings and audio transcription endpoints and
- *   the home for project-wide LLM defaults (model, sampling knobs, etc.) and
- *   OpenRouter auth/attribution headers.
+ *   `/chat/completions`, embeddings, audio transcription and alpha Decisions
+ *   endpoints and the home for project-wide LLM defaults (model, sampling
+ *   knobs, etc.) and OpenRouter auth/attribution headers.
  * - {@link OpenRouterError} — thrown by the client on a non-2xx response or
  *   a provider error in the body; carries the status or provider code, the
  *   parsed body, and provider metadata.
- * - {@link DEFAULT_CHAT_MODEL}, {@link DEFAULT_EMBEDDINGS_MODEL} and
- *   {@link DEFAULT_TRANSCRIPTION_MODEL} — the model ids the client sends when
- *   neither the request nor the client's defaults name one.
+ * - {@link DEFAULT_CHAT_MODEL}, {@link DEFAULT_EMBEDDINGS_MODEL},
+ *   {@link DEFAULT_TRANSCRIPTION_MODEL} and {@link DEFAULT_DECISIONS_MODEL}
+ *   (experimental) — the model ids the client sends when neither the request
+ *   nor the client's defaults name one.
  */
 export {
   setOpenRouterClient,
@@ -122,6 +123,7 @@ export {
   DEFAULT_CHAT_MODEL,
   DEFAULT_EMBEDDINGS_MODEL,
   DEFAULT_TRANSCRIPTION_MODEL,
+  DEFAULT_DECISIONS_MODEL,
   OpenRouterError,
   StreamTruncatedError,
   IdleTimeoutError,
@@ -142,7 +144,7 @@ export {
  *   marker used by `LLMConfig.cache_control` and `AgentConfig.cache`.
  * - {@link OpenRouterClientOptions} — transport fields (`apiKey`, `title`,
  *   `referer`, `retry`) plus per-namespace defaults (`chat`, `embeddings`,
- *   `audio`), accepted by `new OpenRouterClient(options)` and
+ *   `audio`, `decisions`), accepted by `new OpenRouterClient(options)` and
  *   {@link setOpenRouterClient}.
  * - {@link OpenRouterTool} — the wire shape advertised to the model for a
  *   callable tool (a function tool or a {@link ServerTool}).
@@ -152,6 +154,11 @@ export {
  *   `/chat/completions`: `LLMConfig` + `messages` + optional `tools`.
  * - {@link CompletionsResponse} — the parsed response body returned from
  *   `client.chat.create()`.
+ * - {@link DecisionsRequest}, {@link DecisionsResponse} and
+ *   {@link DecisionsDefaults}, with the question, answer and asset types
+ *   they use — the shapes of `client.decisions.create()`. OpenRouter marks
+ *   this endpoint alpha; its shape may change, and this API may change in a
+ *   minor release.
  */
 export type {
   CacheControl,
@@ -176,6 +183,23 @@ export type {
   TranscriptionRequest,
   TranscriptionResponse,
   TranscriptionsDefaults,
+  DecisionsGuidance,
+  DecisionsRequest,
+  DecisionsImageAsset,
+  DecisionsQuestion,
+  DecisionsNoulQuestion,
+  DecisionsChoiceQuestion,
+  DecisionsScoreQuestion,
+  DecisionsBoxQuestion,
+  DecisionsAnswer,
+  DecisionsNoulAnswer,
+  DecisionsChoiceAnswer,
+  DecisionsScoreAnswer,
+  DecisionsBoxAnswer,
+  DecisionsRefusalAnswer,
+  DecisionsUrlCitationAnnotation,
+  DecisionsResponse,
+  DecisionsDefaults,
 } from "./openrouter/index.js";
 /**
  * Tool layer.

@@ -26,10 +26,30 @@ export {
   DEFAULT_CHAT_MODEL,
   DEFAULT_EMBEDDINGS_MODEL,
   DEFAULT_TRANSCRIPTION_MODEL,
+  DEFAULT_DECISIONS_MODEL,
 } from "./models.js";
 export type { OpenRouterClientOptions } from "./client.js";
 export type { EmbedRequest, EmbedResponse, EmbeddingsDefaults } from "./embeddings.js";
 export type { RequestOptions } from "./transport.js";
+export type {
+  DecisionsGuidance,
+  DecisionsRequest,
+  DecisionsImageAsset,
+  DecisionsQuestion,
+  DecisionsNoulQuestion,
+  DecisionsChoiceQuestion,
+  DecisionsScoreQuestion,
+  DecisionsBoxQuestion,
+  DecisionsAnswer,
+  DecisionsNoulAnswer,
+  DecisionsChoiceAnswer,
+  DecisionsScoreAnswer,
+  DecisionsBoxAnswer,
+  DecisionsRefusalAnswer,
+  DecisionsUrlCitationAnnotation,
+  DecisionsResponse,
+  DecisionsDefaults,
+} from "./decisions.js";
 
 export type {
   TranscriptionRequest,

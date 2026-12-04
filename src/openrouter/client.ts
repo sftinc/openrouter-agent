@@ -1,6 +1,6 @@
 /**
- * @file `OpenRouterClient` — thin shell around `Transport` plus three
- * namespace classes (chat, embeddings, audio.transcriptions). Each
+ * @file `OpenRouterClient` — thin shell around `Transport` plus four
+ * namespace classes (chat, embeddings, audio.transcriptions, decisions). Each
  * endpoint owns its own defaults and request/response types; transport-level
  * concerns (auth, headers, retry) live on the shared {@link Transport}.
  */
@@ -9,6 +9,7 @@ import { Transport, isLocalhostUrl } from "./transport.js";
 import { ChatNamespace } from "./chat.js";
 import { EmbeddingsNamespace, type EmbeddingsDefaults } from "./embeddings.js";
 import { AudioNamespace } from "./audio/index.js";
+import { DecisionsNamespace, type DecisionsDefaults } from "./decisions.js";
 import type { LLMConfig } from "./types.js";
 import type { TranscriptionsDefaults } from "./audio/index.js";
 import type { RetryConfig } from "./retry.js";
@@ -16,7 +17,8 @@ import type { RetryConfig } from "./retry.js";
 /**
  * Options for {@link OpenRouterClient}. Top-level fields are
  * transport-shared (`apiKey`, `referer`, `title`, `retry`); per-modality
- * defaults live under `chat`, `embeddings`, and `audio.transcriptions`.
+ * defaults live under `chat`, `embeddings`, `audio.transcriptions` and
+ * `decisions`.
  *
  * @example
  * ```ts
@@ -47,6 +49,14 @@ export interface OpenRouterClientOptions {
   embeddings?: EmbeddingsDefaults;
   /** Defaults applied to audio sub-namespaces. */
   audio?: { transcriptions?: TranscriptionsDefaults };
+  /**
+   * Defaults applied to every Decisions request.
+   *
+   * OpenRouter marks this endpoint alpha; its shape may change, and this API may change in a minor release.
+   *
+   * @experimental
+   */
+  decisions?: DecisionsDefaults;
 }
 
 /**
@@ -55,8 +65,10 @@ export interface OpenRouterClientOptions {
  * - `client.chat` — chat completions ({@link ChatNamespace})
  * - `client.embeddings` — embeddings ({@link EmbeddingsNamespace})
  * - `client.audio.transcriptions` — speech-to-text ({@link AudioNamespace})
+ * - `client.decisions` — typed answers to typed questions, alpha
+ *   ({@link DecisionsNamespace})
  *
- * Holds the {@link Transport} privately; it is shared across all three
+ * Holds the {@link Transport} privately; it is shared across all four
  * namespaces. There is no top-level `model` / `embedModel` /
  * `transcriptionModel` — every model lives under its namespace.
  *
@@ -79,6 +91,14 @@ export class OpenRouterClient {
   readonly embeddings: EmbeddingsNamespace;
   /** Audio sub-namespaces. */
   readonly audio: AudioNamespace;
+  /**
+   * Decisions namespace.
+   *
+   * OpenRouter marks this endpoint alpha; its shape may change, and this API may change in a minor release.
+   *
+   * @experimental
+   */
+  readonly decisions: DecisionsNamespace;
   /**
    * The resolved retry policy: `options.retry` filled in with the defaults
    * (`maxAttempts: 3`, `initialDelayMs: 500`, `maxDelayMs: 8000`,
@@ -134,5 +154,6 @@ export class OpenRouterClient {
     this.chat = new ChatNamespace(transport, options.chat);
     this.embeddings = new EmbeddingsNamespace(transport, options.embeddings);
     this.audio = new AudioNamespace(transport, options.audio);
+    this.decisions = new DecisionsNamespace(transport, options.decisions);
   }
 }

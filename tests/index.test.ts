@@ -5,6 +5,7 @@ test("the package root exports exactly these runtime values", async () => {
     "Agent",
     "AgentRun",
     "DEFAULT_CHAT_MODEL",
+    "DEFAULT_DECISIONS_MODEL",
     "DEFAULT_EMBEDDINGS_MODEL",
     "DEFAULT_TRANSCRIPTION_MODEL",
     "INNER_RESULT_KEY",

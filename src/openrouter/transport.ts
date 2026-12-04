@@ -1,6 +1,7 @@
 /**
  * @file Shared HTTP transport for the OpenRouter namespace classes
- * (`ChatNamespace`, `EmbeddingsNamespace`, `TranscriptionsNamespace`).
+ * (`ChatNamespace`, `EmbeddingsNamespace`, `TranscriptionsNamespace`,
+ * `DecisionsNamespace`).
  *
  * Owns auth (`Authorization` header), attribution headers (`HTTP-Referer`,
  * `X-OpenRouter-Title`), the API root URL, and the retry policy. Exposes a
@@ -54,7 +55,7 @@ export interface RequestOptions {
   /**
    * Default `session_id` for a chat request. It sits below the client's chat
    * defaults and the request itself, so either of those wins. Ignored by
-   * embeddings and transcriptions.
+   * embeddings, transcriptions and decisions.
    */
   sessionId?: string;
 }
