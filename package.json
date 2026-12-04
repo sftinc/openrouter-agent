@@ -2,6 +2,8 @@
 	"name": "@sftinc/openrouter-agent",
 	"version": "2.0.0",
 	"description": "Agent loop wrapper for OpenRouter",
+	"keywords": ["openrouter", "agent", "llm", "ai", "tool-calling", "typescript", "streaming"],
+	"author": "See Fusion Technologies, Inc.",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
@@ -26,7 +28,8 @@
 		"dist",
 		"docs/api",
 		"examples",
-		"CHANGELOG.md"
+		"CHANGELOG.md",
+		"!**/CLAUDE.md"
 	],
 	"scripts": {
 		"build": "rm -rf dist && tsc",
