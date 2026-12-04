@@ -137,11 +137,11 @@ export interface ToolDeps {
    */
   transcribe: (request: TranscriptionRequest) => Promise<TranscriptionResponse>;
   /**
-   * Forward an {@link AgentEvent} into the parent run's event stream.
-   * Present when this tool is being executed inside a parent agent — for
-   * example, when an `Agent` is wrapped as a tool. Subagents call this to
-   * surface their internal lifecycle events (token deltas, nested tool
-   * calls, etc.) to the outer consumer.
+   * Push an {@link AgentEvent} into the calling run's event stream. Set on
+   * every call made from an `Agent` run; optional only so a tool can be
+   * tested with a hand-built `ToolDeps`. A subagent (an `Agent` used as a
+   * tool) uses it to pass its own events, such as nested tool calls, up to
+   * the outer consumer. Events emitted after the run has ended are dropped.
    */
   emit?: (event: AgentEvent) => void;
   /**

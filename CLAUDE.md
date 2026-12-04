@@ -57,25 +57,16 @@ Run a single test by name: `npm test -- -t "handles tool errors"`
 
 ## JSDoc documentation
 
-All exported classes, functions, types, and public methods must carry JSDoc. Documentation is part of the API — keep it accurate and complete, and update it whenever signatures or behavior change.
+Every export from the package root, and every public method, carries JSDoc. Documentation is part of the API: keep it true, and update it with any signature or behaviour change. A false statement is a bug.
 
-Every JSDoc block must include:
-
-- **Summary** — one-line description of what it does, followed by a longer paragraph if behavior is non-obvious.
-- **Usage** — a `@example` block showing a realistic call, including imports from the folder index (e.g. `import { FooClient } from "./client"`).
-- **Parameters** — `@param` for every parameter. State the type, whether it is **required** or **optional**, the **default** if any, accepted values/ranges, and what the parameter controls. For object parameters, document each field with `@param options.field`.
-- **Return value** — `@returns` describing the shape and meaning of the result, including async resolution type and any streaming/iterator semantics.
-- **Errors** — `@throws` for each error type that callers must handle, with the condition that triggers it.
-- **Side effects** — note any I/O, mutation, event emission, or state changes that aren't obvious from the signature.
-- **Related** — `@see` links to closely related exports when it helps the reader navigate.
-
-Additional rules:
-
-- Mark deprecated APIs with `@deprecated` and point to the replacement.
-- Mark unstable APIs with `@experimental` (or a clearly worded note) so consumers know the contract may change.
-- Prefer concrete types in prose over restating the TypeScript signature — explain _why_ and _when_, not just _what_.
-- Document defaults in the JSDoc even when they are also expressed in code; callers reading hover docs should not need to open the source.
-- Keep examples runnable and minimal. If an example needs setup, show it.
+- **Summary:** one line on what it does, and a paragraph when the behaviour is not obvious.
+- **`@example`** on public classes and functions, importing from `@sftinc/openrouter-agent` (what a consumer sees in hover docs). Types, fields and internal helpers may skip it. Examples must compile.
+- **`@param`** for each parameter, with the default and accepted values when the type doesn't say them. State defaults even when the code also sets them.
+- **`@returns`** when the type doesn't say what the value means (async, streaming and iterator behaviour included).
+- **`@throws`** for each error a caller must handle, and when it is thrown.
+- **Side effects** not visible in the signature: I/O, logging, mutation, events.
+- `@see` when it helps find a related export; `@deprecated` with the replacement; `@experimental` for unstable APIs.
+- Explain why and when, not what the signature already says.
 
 # Git Rules
 

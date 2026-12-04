@@ -53,16 +53,26 @@ export class EmbeddingsNamespace {
 	 * POST a non-streaming embeddings request and return the parsed
 	 * {@link EmbedResponse}.
 	 *
+	 * Side effect: with `OPENROUTER_DEBUG` set, logs a non-2xx error body, or
+	 * a successful response with each vector replaced by its length.
+	 *
 	 * @param request The embed request. `input` is required. Every field of
 	 *   the request is sent, including ones this library does not know about.
 	 *   `model` falls through to {@link EmbeddingsDefaults.model}, then to
 	 *   `"openai/text-embedding-3-small"`; `dimensions`, `encoding_format`,
 	 *   `input_type`, `user` and `provider` each fall through to the same
 	 *   field of the defaults. A field set to `undefined` is not sent.
-	 * @param signalOrOptions Bare `AbortSignal` or {@link RequestOptions}.
-	 * @throws {OpenRouterError} On non-2xx after retries, or on a 200 response
-	 *   whose body carries an `error` object (its `code`, `message` and
-	 *   `metadata` are copied onto the error; `body` is the parsed response).
+	 * @param signalOrOptions Optional. Bare `AbortSignal` or {@link RequestOptions}.
+	 * @returns The parsed response: one `data` entry per input, index-aligned,
+	 *   each holding a vector (or a base64 string with
+	 *   `encoding_format: "base64"`); the `model` that served it; and `usage`
+	 *   with token counts and, when present, `cost`.
+	 * @throws {OpenRouterError} On a non-2xx response after retries, or on a
+	 *   200 response whose body carries an `error` object (its `code`,
+	 *   `message` and `metadata` are copied onto the error; `body` is the
+	 *   parsed response).
+	 * @throws An `AbortError` when `signal` aborts. A signal aborted with its
+	 *   own `reason` rejects with that reason.
 	 */
 	async create(
 		request: EmbedRequest,

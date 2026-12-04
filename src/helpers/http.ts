@@ -59,12 +59,24 @@ export interface HandleAgentRunNodeOptions extends HandleAgentRunOptions {
  * @param res A Node response-shaped object satisfying {@link NodeResponseLike}.
  * @param options {@link HandleAgentRunNodeOptions}.
  * @returns A promise that resolves once the response has ended.
+ * @throws Any error `agent.run` throws synchronously other than
+ *   {@link SessionBusyError} (which becomes a 409), such as a missing API
+ *   key. It rejects the returned promise before any header is written.
  *
  * @example
  * ```ts
- * import { handleAgentRun } from "./helpers";
+ * import type { IncomingMessage, ServerResponse } from "node:http";
+ * import { Agent, handleAgentRun } from "@sftinc/openrouter-agent";
  *
- * await handleAgentRun(agent, body.message, res, { sessionId: claimed });
+ * const agent = new Agent({ name: "chat", description: "A chat assistant." });
+ *
+ * // An Express-style handler (`req.body` is parsed JSON).
+ * export async function chat(
+ *   req: IncomingMessage & { body: { input: string; sessionId?: string } },
+ *   res: ServerResponse,
+ * ) {
+ *   await handleAgentRun(agent, req.body.input, res, { sessionId: req.body.sessionId });
+ * }
  * ```
  */
 export async function handleAgentRun(
@@ -129,15 +141,20 @@ export async function handleAgentRun(
  * @param input The user prompt or message array.
  * @param options {@link HandleAgentRunOptions}.
  * @returns A promise resolving to the `Response` to send back.
+ * @throws Any error `agent.run` throws synchronously other than
+ *   {@link SessionBusyError} (which becomes a 409), such as a missing API
+ *   key. It rejects the returned promise.
  *
  * @example
  * ```ts
- * export default {
- *   async fetch(req: Request): Promise<Response> {
- *     const { message, sessionId } = await req.json();
- *     return handleAgentRunWebResponse(agent, message, { sessionId });
- *   },
- * };
+ * import { Agent, handleAgentRunWebResponse } from "@sftinc/openrouter-agent";
+ *
+ * const agent = new Agent({ name: "chat", description: "A chat assistant." });
+ *
+ * export async function POST(request: Request) {
+ *   const { input, sessionId } = (await request.json()) as { input: string; sessionId?: string };
+ *   return handleAgentRunWebResponse(agent, input, { sessionId });
+ * }
  * ```
  */
 export async function handleAgentRunWebResponse(

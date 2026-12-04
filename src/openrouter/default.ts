@@ -38,6 +38,9 @@ let projectClient: OpenRouterClient | undefined;
  * @param clientOrOptions Either an {@link OpenRouterClient} (used as-is) or
  *   an {@link OpenRouterClientOptions} (used to construct a new client).
  * @returns The resulting client (the one passed in, or the one built).
+ * @throws {Error} When it builds a client from options, no `apiKey` is
+ *   passed and `OPENROUTER_API_KEY` is unset. The registered client is left
+ *   as it was.
  *
  * @example
  * ```ts

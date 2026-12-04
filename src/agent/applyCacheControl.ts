@@ -47,7 +47,9 @@ export type CacheControlInput = boolean | CacheControl;
  * ```
  */
 export interface CacheConfig {
+  /** Cache breakpoint on the system prompt. Off when unset. */
   systemPrompt?: CacheControlInput;
+  /** Cache breakpoint on the last `function` tool. Off when unset. */
   tools?: CacheControlInput;
 }
 

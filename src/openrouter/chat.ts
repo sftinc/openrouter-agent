@@ -78,12 +78,13 @@ export class ChatNamespace {
 	 * carries `usage`; its `choices` may be non-empty, so read `usage` from
 	 * whichever chunk has it.
 	 *
-	 * Side effect: with `OPENROUTER_DEBUG` set, the chunks are kept, folded
-	 * with {@link assembleCompletionsResponse} and logged once the stream ends.
+	 * Side effect: with `OPENROUTER_DEBUG` set, a non-2xx error body is
+	 * logged, and the chunks are kept, folded with
+	 * {@link assembleCompletionsResponse} and logged once the stream ends.
 	 *
 	 * @example
 	 * ```ts
-	 * import { OpenRouterClient } from "./openrouter";
+	 * import { OpenRouterClient } from "@sftinc/openrouter-agent";
 	 *
 	 * const client = new OpenRouterClient({ apiKey: process.env.OPENROUTER_API_KEY });
 	 * for await (const chunk of client.chat.completeStream({ messages: [{ role: "user", content: "hi" }] })) {
@@ -94,13 +95,20 @@ export class ChatNamespace {
 	 * @param request Required. Completion request; `messages` is required, any
 	 *   other field overrides the namespace defaults.
 	 * @param signalOrOptions Optional. Bare `AbortSignal` or {@link RequestOptions}.
-	 * @returns An async generator of chunks in arrival order. It returns at
-	 *   `[DONE]`, or when the body ends after a terminal `finish_reason` or a
-	 *   top-level `error`. Breaking out early cancels the response body.
-	 * @throws {OpenRouterError} On non-2xx (after retries).
-	 * @throws {StreamTruncatedError} When the stream ends without `[DONE]`,
-	 *   no terminal `finish_reason` and no top-level `error` chunk.
+	 * @returns An async generator of parsed chunks in arrival order. Nothing is
+	 *   sent until the first `next()`. It returns at `[DONE]`, or when the body
+	 *   ends after a terminal `finish_reason` or a top-level `error`; a provider
+	 *   error arrives as a chunk, not a throw. However iteration ends (done,
+	 *   `break` or a throw), the response body is cancelled.
+	 * @throws {OpenRouterError} On a non-2xx response, after retries.
+	 * @throws {StreamTruncatedError} When the response has no body, or the
+	 *   stream ends without `[DONE]`, a terminal `finish_reason` or a top-level
+	 *   `error` chunk. Not retried here.
 	 * @throws {IdleTimeoutError} When no chunk arrives within `idleTimeoutMs`.
+	 *   Not retried here.
+	 * @throws {SyntaxError} When an SSE frame's data is not valid JSON.
+	 * @throws An `AbortError` when `signal` aborts. A signal aborted with its
+	 *   own `reason` rejects the request or the stream with that reason.
 	 */
 	async *completeStream(
 		request: CompletionsRequest,
@@ -190,11 +198,12 @@ export class ChatNamespace {
 	 * with `finish_reason: "error"` and no error object gets code `502`.
 	 *
 	 * Side effect: with `OPENROUTER_DEBUG` set, logs the assembled response
-	 * (also when it is about to be thrown).
+	 * (also when it is about to be thrown), on top of the log
+	 * {@link ChatNamespace.completeStream} writes.
 	 *
 	 * @example
 	 * ```ts
-	 * import { OpenRouterClient } from "./openrouter";
+	 * import { OpenRouterClient } from "@sftinc/openrouter-agent";
 	 *
 	 * const client = new OpenRouterClient({ apiKey: process.env.OPENROUTER_API_KEY });
 	 * const res = await client.chat.complete({ messages: [{ role: "user", content: "hi" }] });
@@ -205,12 +214,19 @@ export class ChatNamespace {
 	 *   other field overrides the namespace defaults.
 	 * @param signalOrOptions Optional. Bare `AbortSignal` or {@link RequestOptions}.
 	 * @returns The assembled response, once the stream has ended without a provider error.
-	 * @throws {OpenRouterError} On non-2xx (after retries), or when the provider
-	 *   reports an error mid-stream (top-level or on a choice). `code` is the
-	 *   provider's, or `502` for a bare `finish_reason: "error"`; the partial
-	 *   response is on `err.body`.
-	 * @throws {StreamTruncatedError} If the stream truncates mid-response.
+	 * @throws {OpenRouterError} On a non-2xx response, after retries. Also when
+	 *   the provider reports an error mid-stream (top-level or on a choice):
+	 *   `code` is the provider's, or `502` for a bare `finish_reason: "error"`,
+	 *   and the partial response is on `err.body`. A mid-stream error is not
+	 *   retried.
+	 * @throws {StreamTruncatedError} When the response has no body, or the
+	 *   stream ends without `[DONE]`, a terminal `finish_reason` or a provider
+	 *   error. Not retried here.
 	 * @throws {IdleTimeoutError} When no chunk arrives within `idleTimeoutMs`.
+	 *   Not retried here.
+	 * @throws {SyntaxError} When an SSE frame's data is not valid JSON.
+	 * @throws An `AbortError` when `signal` aborts. A signal aborted with its
+	 *   own `reason` rejects the request or the stream with that reason.
 	 * @see {@link assembleCompletionsResponse}
 	 * @see {@link completionsResponseError}
 	 */

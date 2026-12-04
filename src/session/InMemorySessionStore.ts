@@ -98,6 +98,9 @@ export class InMemorySessionStore implements SessionStore {
   private readonly now: () => Date;
 
   /**
+   * Create an empty store. With no options, entries never expire and the
+   * clock is the system time.
+   *
    * @param options - Optional clock and TTL configuration; see
    *   {@link InMemorySessionStoreOptions}.
    * @throws RangeError if `options.ttlMs` is negative or `NaN`.

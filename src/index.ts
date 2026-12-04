@@ -43,7 +43,8 @@
  * - `src/session/` — pluggable session persistence.
  * - `src/helpers/` — event display, consumption, NDJSON codec, HTTP adapters.
  * - `src/types/` — shared message / content-part / usage / result shapes.
- * - `src/lib/` — internal shared utilities (not part of the public API).
+ * - `src/lib/` — internal shared utilities; only {@link flattenUsageLog} is
+ *   exported from the package.
  *
  * @example
  * Quick start — register the project's OpenRouter client once at startup,
@@ -108,8 +109,9 @@
  * - {@link OpenRouterClient} — thin HTTP client for OpenRouter's
  *   `/chat/completions` endpoint and the home for project-wide LLM defaults
  *   (model, sampling knobs, etc.) and OpenRouter auth/attribution headers.
- * - {@link OpenRouterError} — thrown by the client on any non-2xx response;
- *   carries the HTTP status code, parsed body, and provider metadata.
+ * - {@link OpenRouterError} — thrown by the client on a non-2xx response or
+ *   a provider error in the body; carries the status or provider code, the
+ *   parsed body, and provider metadata.
  */
 export {
   setOpenRouterClient,
@@ -187,7 +189,8 @@ export { Tool } from "./tool/index.js";
  *   inner `complete` for nested LLM calls, `embed` for embeddings,
  *   `transcribe` for audio transcription, `emit` for custom events, the
  *   run's `signal` / `runId` / `parentRunId`, `getMessages` for a live
- *   snapshot of the loop's conversation, and the caller's `context`.
+ *   snapshot of the loop's conversation, the caller's `context`, and
+ *   `openrouter`, the calling run's client.
  * - {@link ToolResult} — the normalized success/error shape `execute` may
  *   return (`{ content, metadata? }` or `{ error, metadata? }`); plain
  *   strings and other values are coerced into this shape.

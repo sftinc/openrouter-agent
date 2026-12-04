@@ -59,11 +59,21 @@ export class TranscriptionsNamespace {
 	 * request field is sent; `model`, `language`, `temperature` and `provider`
 	 * fall back to the namespace defaults when the request leaves them unset.
 	 *
+	 * Side effect: with `OPENROUTER_DEBUG` set, logs a non-2xx error body, or
+	 * on success the request's model, format, language, temperature and
+	 * provider, then the response. The audio is never logged.
+	 *
 	 * @param request Transcription request. `input_audio` is required (base64 `data` or a `url`).
-	 * @param signalOrOptions Bare `AbortSignal` or {@link RequestOptions}.
-	 * @throws {OpenRouterError} On non-2xx after retries, or on a 200 response
-	 *   whose body carries an `error` object (its `code`, `message` and
-	 *   `metadata` are copied onto the error; `body` is the parsed response).
+	 * @param signalOrOptions Optional. Bare `AbortSignal` or {@link RequestOptions}.
+	 * @returns The parsed response: the transcribed `text`, `usage` when the
+	 *   provider reports it, and the `verbose_json` extras (`language`,
+	 *   `duration`, …) when requested.
+	 * @throws {OpenRouterError} On a non-2xx response after retries, or on a
+	 *   200 response whose body carries an `error` object (its `code`,
+	 *   `message` and `metadata` are copied onto the error; `body` is the
+	 *   parsed response).
+	 * @throws An `AbortError` when `signal` aborts. A signal aborted with its
+	 *   own `reason` rejects with that reason.
 	 */
 	async create(
 		request: TranscriptionRequest,

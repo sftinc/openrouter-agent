@@ -83,37 +83,57 @@ export class IdleTimeoutError extends Error {
 
 /**
  * Error thrown by {@link OpenRouterClient} when OpenRouter returns a non-2xx
- * response. The HTTP status is on {@link OpenRouterError.code}; the parsed
- * response body (if any) is on {@link OpenRouterError.body}; provider-specific
- * extras (rate-limit windows, moderation reasons, …) on
+ * response, when an embeddings or transcription response is a 200 with an
+ * error body, or when `chat.complete` sees a provider error mid-stream. The
+ * status (or the provider's code) is on {@link OpenRouterError.code}; the
+ * parsed body (if any) is on {@link OpenRouterError.body}; provider-specific
+ * extras (moderation reasons, the upstream provider's code, …) on
  * {@link OpenRouterError.metadata}.
  *
- * Common codes:
- *   - `401` — missing or invalid API key.
- *   - `402` — out of credits.
- *   - `429` — rate limited (check `metadata` for retry hints).
- *   - `503` — upstream provider unavailable.
+ * Common codes, from OpenRouter's errors page:
+ *   - `400`: bad request (invalid or missing parameters).
+ *   - `401`: invalid or disabled API key, or an expired OAuth session.
+ *   - `402`: out of credits on the account or the key.
+ *   - `403`: blocked by moderation or a guardrail, the key's own limit is
+ *     spent, or the key lacks permission.
+ *   - `408`: the request timed out.
+ *   - `429`: rate limited. Wait `retryAfterMs` (read from `Retry-After`)
+ *     when it is set.
+ *   - `502`: the model is down, or its provider sent an invalid response.
+ *   - `503`: no provider meets the routing rules, or the provider is
+ *     overloaded.
+ *
+ * For chat completions, a provider error that interrupts generation
+ * carries a typed `metadata.error_type` (such as `"rate_limit_exceeded"`).
+ * OpenRouter advises relying on it over the status alone.
  *
  * @example
  * ```ts
- * import { OpenRouterClient, OpenRouterError } from "./openrouter";
+ * import { OpenRouterClient, OpenRouterError } from "@sftinc/openrouter-agent";
  *
+ * const client = new OpenRouterClient();
+ * const messages = [{ role: "user" as const, content: "hi" }];
  * try {
  *   await client.chat.complete({ messages });
  * } catch (err) {
- *   if (err instanceof OpenRouterError) {
- *     if (err.code === 429) console.warn("rate limited", err.metadata);
- *     else throw err;
+ *   if (err instanceof OpenRouterError && err.code === 429) {
+ *     console.warn("rate limited; retry after", err.retryAfterMs, "ms");
+ *   } else {
+ *     throw err;
  *   }
  * }
  * ```
  */
 export class OpenRouterError extends Error {
-	/** HTTP status code that triggered the error. */
+	/** HTTP status, or the provider's code when the error came in a 200 body or mid-stream. */
 	readonly code: number;
-	/** Parsed JSON body of the error response, or `undefined` if the body was not JSON. */
+	/**
+	 * Parsed JSON body of the error response, or `undefined` if the body was
+	 * not JSON. For an error in a 200 body it is the whole response; for a
+	 * mid-stream chat error, the partial response assembled so far.
+	 */
 	readonly body?: unknown;
-	/** Provider-specific extra detail extracted from `body.error.metadata`. */
+	/** Provider-specific extra detail, read from the error's `metadata`. */
 	readonly metadata?: Record<string, unknown>;
 	/**
 	 * Milliseconds to wait before retrying, parsed from the `Retry-After`

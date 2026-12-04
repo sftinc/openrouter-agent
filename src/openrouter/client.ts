@@ -192,7 +192,7 @@ export interface OpenRouterClientOptions {
  *
  * @example
  * ```ts
- * import { OpenRouterClient } from "./openrouter";
+ * import { OpenRouterClient } from "@sftinc/openrouter-agent";
  *
  * const client = new OpenRouterClient({
  *   apiKey: process.env.OPENROUTER_API_KEY,
@@ -231,9 +231,15 @@ export class OpenRouterClient {
 	readonly retry: Required<RetryConfig>
 
 	/**
-	 * @param options Transport options + per-namespace defaults. All optional.
-	 *   `apiKey` falls back to `OPENROUTER_API_KEY` env var; if both are
-	 *   missing the constructor throws.
+	 * Build a client. It makes no request.
+	 *
+	 * Side effect: `console.warn` when `title` is set without `referer`
+	 * (OpenRouter ignores the title then), or when `referer` is a localhost
+	 * URL and `title` is unset (OpenRouter needs the title then).
+	 *
+	 * @param options Optional. Transport options and per-namespace defaults;
+	 *   every field is optional. `apiKey` falls back to `OPENROUTER_API_KEY`.
+	 * @throws {Error} When no `apiKey` is passed and `OPENROUTER_API_KEY` is unset.
 	 */
 	constructor(options: OpenRouterClientOptions = {}) {
 		if (options.title && !options.referer) {
