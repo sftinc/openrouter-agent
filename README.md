@@ -4,7 +4,6 @@ A small, typed Node.js + TypeScript agent-loop wrapper around [OpenRouter](https
 
 The public surface is intentionally narrow. There is one canonical entrypoint — the package root — and one canonical run method (`agent.run(input)`) that is both awaitable and async-iterable.
 
-- **Status:** `0.0.0` — the API is settling. Wire-shape types may move from folder-internal to package-public before `1.0`.
 - **Runtime:** Node.js `>= 22` (uses native `fetch`, `AbortSignal`, `ReadableStream`).
 - **License:** see `package.json`.
 

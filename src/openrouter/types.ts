@@ -155,8 +155,8 @@ export interface LLMConfig {
 	session_id?: string
 	/**
 	 * Top-level automatic prompt caching for the whole request, as opposed to
-	 * the explicit block markers set by `cache` on an `Agent`. Honored by
-	 * Anthropic models.
+	 * the explicit block markers set by `cache` on an `Agent`. Provider
+	 * support varies.
 	 */
 	cache_control?: CacheControl
 	/**

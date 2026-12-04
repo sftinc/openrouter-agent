@@ -552,7 +552,7 @@ See also: `LLMConfig`, `EmbeddingsDefaults`, `TranscriptionsDefaults`, `OpenRout
 
 The canonical "knobs" shape — every wire-body field except `messages` and `tools`. Used as the override unit at three layers: client defaults, agent defaults, and per-call overrides (later layers win; a field set to `undefined` is skipped and does not override an earlier layer). Source: `LLMConfig` in `src/openrouter/types.ts`.
 
-`LLMConfig` has an index signature, so any other request field (for example `route`, `stop_server_tools_when` or `max_tokens`) compiles and is sent unchanged. The library only spreads it into the body and reads nothing from it, so a typo compiles too, and the index signature cannot widen a field that is typed below.
+`LLMConfig` has an index signature, so any other request field (for example `stop_server_tools_when` or `some_new_field`) compiles and is sent unchanged. The library only spreads it into the body and reads nothing from it, so a typo compiles too, and the index signature cannot widen a field that is typed below.
 
 ### Fields
 
@@ -574,7 +574,7 @@ The canonical "knobs" shape — every wire-body field except `messages` and `too
 | `top_logprobs` | `number` | no | none | If set, return top-N alternative tokens per position. Max `20`. |
 | `parallel_tool_calls` | `boolean` | no | provider default | Whether the model may emit several tool calls in one response. |
 | `session_id` | `string` | no | none | Sent to OpenRouter as its sticky-routing key: requests that share it go to the same provider, which helps prompt-cache hits. An `Agent` run sends its `sessionId` (at most 256 characters) or its `runId` unless a `client` layer or the client's chat defaults set it. |
-| `cache_control` | `CacheControl` | no | none | Top-level automatic prompt caching for the whole request. Honored by Anthropic models. See [`cache` and prompt caching](./agent.md#cache-and-prompt-caching). |
+| `cache_control` | `CacheControl` | no | none | Top-level automatic prompt caching for the whole request. Provider support varies. See [`cache` and prompt caching](./agent.md#cache-and-prompt-caching). |
 | `response_format` | `{ type: "text" } \| { type: "json_object" } \| { type: "python" } \| { type: "grammar"; grammar: string } \| { type: "json_schema"; json_schema: { name: string; description?: string; strict?: boolean; schema: object } }` | no | none | Force structured output. `json_object` is loose; `json_schema` validates against a JSON Schema with optional `strict` mode; `grammar` and `python` are for providers that support them. |
 | `tool_choice` | `"none" \| "auto" \| "required" \| { type: "function"; function: { name: string } } \| { type: \`openrouter:${string}\` }` | no | `"auto"` when tools are present | How the model picks a tool. `"none"` disables tool-calling for this turn; `"required"` forces some tool call; the function object forces a specific function; the `openrouter:` form selects a server tool. Some models reject a forced choice with a 400. |
 | `prediction` | `{ type: "content"; content: string \| { type: "text"; text: string }[] } \| null` | no | none | Expected response prefix (predicted outputs) for latency optimization. `null` clears it. Ignored where unsupported. |

@@ -157,9 +157,10 @@ export interface RunLoopOptions {
    * from {@link RunLoopConfig.sessionStore}) and writes back on a clean
    * terminal stop reason.
    *
-   * It is also sent to OpenRouter as `session_id` on every request of the
-   * run, unless a `client` layer or the client's chat defaults set one. An id
-   * longer than 256 characters is never sent; the `runId` goes instead. If ids
+   * It is also sent to OpenRouter as `session_id` on every chat request of
+   * the run, unless a `client` layer or the client's chat defaults set one. An
+   * id longer than 256 characters is never sent; the `runId` goes instead. A
+   * subagent sends its own run id. If ids
    * hold personal data, change them or set `client: { session_id }`.
    */
   sessionId?: string;

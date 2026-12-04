@@ -586,7 +586,7 @@ function handleAgentRun(
 
 **Returns** — `Promise<void>` that resolves once the response has ended (whether via the success path or the 409 path).
 
-**Errors thrown** — re-throws any synchronous error from `agent.run` other than `SessionBusyError`. `pipeEventsToNodeResponse` does not surface source iteration failures (they become synthetic NDJSON `error` lines).
+**Errors thrown** — re-throws any synchronous error from `agent.run` other than `SessionBusyError`, including the error for a missing `OPENROUTER_API_KEY`, which surfaces when each run starts rather than at server boot. `pipeEventsToNodeResponse` does not surface source iteration failures (they become synthetic NDJSON `error` lines).
 
 **Side effects**
 - Writes the full HTTP response (status, headers, body, `end()`).
@@ -675,7 +675,7 @@ function handleAgentRunWebResponse(
 
 **Returns** — `Promise<Response>`. The successful path returns a `Response` whose body streams NDJSON; the busy path returns a 409 `Response`.
 
-**Errors thrown** — rejects on any synchronous `agent.run` error except `SessionBusyError`.
+**Errors thrown** — rejects on any synchronous `agent.run` error except `SessionBusyError`, including the error for a missing `OPENROUTER_API_KEY`, which surfaces when each run starts rather than at server boot.
 
 **Side effects** — creates an `AbortController` whose `signal` is passed into `agent.run`; the returned stream's `cancel()` aborts that controller (wired through `eventsToWebResponse`).
 
