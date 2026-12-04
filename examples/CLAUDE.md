@@ -15,6 +15,6 @@ A `node:http` server (port 3000, or `PORT`) with a browser chat client. It is th
 - `notes.ts` holds the `remember` and `recall` tools and the notes map; `handleDeleteChat` clears a chat's notes. `triage.ts` holds `triage_ticket`.
 - `agent.ts` registers the client, then defines the tools, a `researcher` subagent, the exported `sessionStore` and the exported `agent`. The client is read when a run starts, so the order of registration and construction doesn't matter.
 - **Session ids are server-owned.** The client sends the id it holds; if the store doesn't know it, the server issues a new UUID. The id comes back in `X-Session-Id` and the browser keeps it in `localStorage`.
-- **`public/chat.js` is plain JS with no SDK import.** It decodes the NDJSON stream by hand and keeps its own copy of `defaultDisplay`; update it when `defaultDisplay` in `src/agent/events.ts` changes.
+- **The browser client is plain ES modules with no SDK import.** `public/chat.js` is the entry: it decodes the NDJSON stream by hand and keeps its own copy of `defaultDisplay`; update it when `defaultDisplay` in `src/agent/events.ts` changes. `chat-view.js` draws the message list and each answer (`Turn`), and `composer.js` runs the message box.
 - It takes the top-level `runId` from the first `agent:start` without a `parentRunId`, and ignores `agent:end` and `error` events from other runs.
 - `public/index.html` loads `marked` and `dompurify` from a CDN.

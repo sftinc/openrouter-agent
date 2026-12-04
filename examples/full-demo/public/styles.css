@@ -340,10 +340,19 @@ h1 {
   line-height: 24px;
   text-align: center;
 }
-.empty:not(:only-child) {
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.empty:has(~ .list:not(:empty)) {
   display: none;
 }
-.msg.user,
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
 .user-msg {
   align-self: flex-end;
   max-width: 82%;
@@ -398,6 +407,7 @@ h1 {
   padding-left: 14px;
   border-left: 3px solid var(--violet-tint);
   line-height: 21px;
+  white-space: pre-wrap;
 }
 .chips,
 .tags,
@@ -427,6 +437,9 @@ h1 {
 .chip.error::before {
   background: var(--red);
 }
+.chip.running::before {
+  background: var(--violet);
+}
 .chip.declined::before,
 .chip.stopped::before {
   background: var(--gold);
@@ -454,6 +467,35 @@ h1 {
 .msg.assistant > :last-child {
   margin-bottom: 0;
 }
+.msg.assistant :is(h1, h2, h3, h4) {
+  margin: 0 0 8px;
+  font-size: 17px;
+  line-height: 28px;
+}
+.msg.assistant pre {
+  overflow-x: auto;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--soft);
+  font-size: 13px;
+  line-height: 20px;
+}
+.msg.assistant :is(code, pre) {
+  font-family: "Martian Mono", ui-monospace, monospace;
+}
+.msg.assistant :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--soft);
+  font-size: 14px;
+}
+.interrupted {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-style: italic;
+  color: var(--muted);
+}
 .msg.assistant sup a {
   font-size: 12px;
   text-decoration: none;
@@ -470,31 +512,17 @@ h1 {
   text-decoration: none;
 }
 .banner {
+  margin: 0;
   padding: 10px 14px;
   border-radius: 14px;
-  background: var(--red-tint);
-  border: 1px solid var(--red);
+  background: var(--soft);
+  border: 1px solid var(--hair);
   font-size: 14px;
   line-height: 20px;
 }
-/* The first, single-pane client still builds these cards. */
-.tool {
-  background: var(--soft);
-  border: 1px solid var(--hair);
-  border-radius: 14px;
-  padding: 10px 14px;
-  font-size: 14px;
-}
-.tool.error {
+.banner.error {
+  background: var(--red-tint);
   border-color: var(--red);
-}
-.tool-title {
-  font-weight: 700;
-}
-.tool-content {
-  margin-top: 6px;
-  color: var(--muted);
-  white-space: pre-wrap;
 }
 
 /* composer.js */
