@@ -3,7 +3,7 @@
  * agent events to the browser, a multi-tool agent, and session persistence.
  *
  * Entry point: this file. Companion files in the same folder
- * (`agent.ts`, `backend.ts`, `static/`) are loaded from here.
+ * (`agent.ts`, `backend.ts`, `public/`) are loaded from here.
  *
  * From this repo:
  *   npm run demo:full-demo

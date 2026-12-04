@@ -284,7 +284,7 @@ export const sessionStore = new InMemorySessionStore({ ttlMs: 24 * 60 * 60 * 100
  * `setOpenRouterClient` — it is not passed in here.
  *
  * Lifecycle events emitted by the run carry server-stamped timing
- * (`startedAt` / `endedAt` / `elapsedMs`), which `examples/demo/public/chat.js`
+ * (`startedAt` / `endedAt` / `elapsedMs`), which `examples/full-demo/public/chat.js`
  * uses to render "Completed in Xs" on the activity card.
  */
 export const agent = new Agent({

@@ -155,8 +155,15 @@ function defaultDisplay(event) {
     case "tool:end": {
       const seconds = Math.max(1, Math.round((event.elapsedMs ?? 0) / 1000));
       return {
-        title: "error" in event ? `Tool failed after ${seconds}s` : `Completed tool in ${seconds}s`,
+        title:
+          "error" in event
+            ? `${event.toolName} failed after ${seconds}s`
+            : `Completed ${event.toolName} in ${seconds}s`,
       };
+    }
+    case "retry": {
+      const seconds = Math.max(1, Math.round((event.delayMs ?? 0) / 1000));
+      return { title: `Retrying in ${seconds}s (attempt ${event.attempt + 1})` };
     }
     case "error":
       return { title: "Error", content: event.error?.message };
