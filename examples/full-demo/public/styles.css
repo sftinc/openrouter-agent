@@ -645,24 +645,42 @@ h2 {
   font-weight: 800;
   letter-spacing: -0.02em;
 }
-#trace-body {
+.trace {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
-.trace-empty {
+.trace-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.trace-time {
+  font-size: 14px;
+  color: var(--muted);
+}
+.trace-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.trace-hint {
   margin: 0;
   font-size: 13px;
   color: var(--muted);
 }
 .run {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
 }
 .run-dot {
+  flex: none;
   width: 16px;
   height: 16px;
+  margin-top: 2px;
   border-radius: 50%;
   background: var(--violet);
   border: 1px solid var(--line);
@@ -675,13 +693,28 @@ h2 {
   font-size: 13px;
   color: var(--muted);
 }
+.retry-note {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gold);
+}
 .rail {
-  margin-left: 8px;
+  margin: 12px 0 0 8px;
   padding-left: 24px;
   border-left: 3px solid var(--violet);
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.rail:empty {
+  display: none;
+}
+.note {
+  margin: 0;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--muted);
 }
 .call {
   position: relative;
@@ -701,8 +734,28 @@ h2 {
   background: var(--jade);
   border: 2px solid var(--panel);
 }
-.call.error::before {
+.call[data-state="running"]::before {
+  background: var(--violet);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .call[data-state="running"]::before {
+    animation: pulse 1.4s ease-out infinite;
+  }
+}
+.call[data-state="failed"]::before {
   background: var(--red);
+}
+.call[data-state="declined"]::before,
+.call[data-state="stopped"]::before {
+  background: var(--muted);
+}
+@keyframes pulse {
+  from {
+    box-shadow: 0 0 0 0 var(--violet);
+  }
+  to {
+    box-shadow: 0 0 0 8px transparent;
+  }
 }
 .call summary {
   cursor: pointer;
@@ -716,14 +769,8 @@ h2 {
 .call summary b {
   font-weight: 700;
 }
-.call summary span {
+.call-time {
   color: var(--muted);
-}
-.call-note {
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: var(--gold);
-  font-weight: 500;
 }
 .call-label {
   margin-top: 8px;
@@ -737,13 +784,59 @@ h2 {
   line-height: 18px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  max-height: 240px;
+  overflow: auto;
   background: var(--panel);
   border-radius: 8px;
   padding: 8px 10px;
   color: var(--ink);
 }
+.call .run-block {
+  margin-top: 12px;
+}
+.run-usage {
+  margin: 8px 0 0 36px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.trace-foot {
+  position: sticky;
+  bottom: -22px;
+  margin: auto 0 -22px;
+  padding-bottom: 22px;
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.calls summary {
+  cursor: pointer;
+  min-height: 28px;
+  font-size: 13px;
+  line-height: 28px;
+  font-weight: 600;
+}
+.calls ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.calls li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto auto;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 18px;
+}
+.call-source {
+  font-family: "Martian Mono", ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--muted);
+}
 .totals {
-  margin-top: auto;
   border-radius: 16px;
   padding: 14px 16px;
   display: grid;

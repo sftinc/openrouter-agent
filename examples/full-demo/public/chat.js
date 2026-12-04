@@ -6,9 +6,11 @@ import {
   triageChips,
 } from "./chat-view.js";
 import { initComposer } from "./composer.js";
+import { createTrace } from "./trace.js";
 
 const SESSION_KEY = "openrouter-agent-demo-session";
 const messagesEl = document.getElementById("messages");
+const traceEl = document.getElementById("trace");
 
 // Vanilla mirror of the SDK's defaultDisplay and displayOf. Inlined so the demo stays
 // bundler-free; keep in sync with `src/agent/events.ts` if titles change.
@@ -100,24 +102,54 @@ const state = {
   id: localStorage.getItem(SESSION_KEY),
   title: "New chat",
   listEl: createMessageList(),
-  trace: null,
+  trace: createTrace(),
   controller: null,
   topRunId: null,
   turn: null,
 };
 messagesEl.append(state.listEl);
+traceEl.append(state.trace.el);
 
 const composer = initComposer({
   onSend: (input) => send(state, input),
   onStop: () => stop(state),
 });
 
+// Every event feeds the trace by runId, child runs included; only the top run paints the chat.
+function traceEvent(state, event) {
+  const { trace } = state;
+  switch (event.type) {
+    case "agent:start":
+      return trace.agentStart(event);
+    case "message:delta":
+      return trace.writing(event.runId);
+    case "message:preamble": {
+      // The model narrating before a tool call is not the answer: it moves from the bubble to the trace.
+      const text =
+        event.runId === state.topRunId ? state.turn?.takePreamble() : event.message?.content;
+      if (typeof text === "string" && text.trim()) trace.note(event.runId, text.trim());
+      return;
+    }
+    case "tool:start":
+      return trace.toolStart(event);
+    case "tool:end":
+      return trace.toolEnd(event);
+    case "retry":
+      return trace.retry(event);
+    case "agent:end":
+      return trace.agentEnd(event);
+  }
+}
+
 function handleEvent(state, event, run) {
   if (event.type === "agent:start" && !event.parentRunId && state.topRunId === null) {
     state.topRunId = event.runId;
     state.turn = createTurn(state.listEl);
+    state.trace.agentStart(event);
     return;
   }
+  traceEvent(state, event);
+  if (event.type === "agent:end" && event.runId === state.topRunId) run.ended = true;
   // Subagent events bubble into the stream; only the top run paints the chat.
   if (event.runId !== state.topRunId || !state.turn) return;
   const { turn, listEl } = state;
@@ -130,10 +162,6 @@ function handleEvent(state, event, run) {
   switch (event.type) {
     case "message:delta":
       turn.appendDelta(event.content);
-      break;
-    case "message:preamble":
-      // The model narrating before a tool call is not the answer; clear it from the bubble.
-      turn.takePreamble();
       break;
     case "message":
       turn.finish(event.message);
@@ -173,7 +201,7 @@ export async function send(state, { message }) {
   state.controller = controller;
   state.topRunId = null;
   state.turn = null;
-  const run = { errorShown: false };
+  const run = { errorShown: false, ended: false };
   composer.setRunning(true);
   addUserMessage(state.listEl, message, []);
   try {
@@ -204,10 +232,13 @@ export async function send(state, { message }) {
       localStorage.setItem(SESSION_KEY, sessionId);
     }
     await readEvents(response.body, (event) => handleEvent(state, event, run));
-    if (state.turn && !state.turn.ended) throw new Error("the connection dropped");
+    if (!run.ended) throw new Error("the connection dropped");
   } catch (err) {
     if (controller.signal.aborted) return;
+    // A throw from onEvent (a malformed line, say) leaves the stream open: cancel it, so the server stops too.
+    controller.abort();
     state.turn?.interrupt();
+    state.trace.settleRunning("Failed");
     if (!run.errorShown) showBanner(state.listEl, "error", errorBanner(err.message ?? String(err)));
   } finally {
     state.controller = null;
@@ -220,6 +251,7 @@ export function stop(state) {
   if (!state.controller) return;
   state.controller.abort();
   state.turn?.interrupt();
+  state.trace.settleRunning("Stopped");
   showBanner(state.listEl, "info", BANNERS.stopped);
 }
 
@@ -232,6 +264,8 @@ document.getElementById("new-chat").addEventListener("click", () => {
   const listEl = createMessageList();
   state.listEl.replaceWith(listEl);
   state.listEl = listEl;
+  state.trace = createTrace();
+  traceEl.replaceChildren(state.trace.el);
   composer.setText("");
 });
 

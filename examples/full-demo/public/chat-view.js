@@ -2,7 +2,7 @@
 // Nothing here touches the DOM until a function is called, so the pure helpers load in Node.
 // All text goes in through textContent; markdown only through DOMPurify.sanitize(marked.parse(...)).
 
-function el(tag, className, text) {
+export function el(tag, className, text) {
   const e = document.createElement(tag);
   if (className) e.className = className;
   if (text !== undefined) e.textContent = text;
