@@ -38,10 +38,11 @@ export type {
 } from "./Message.js";
 
 /**
- * Re-exports the runtime arrays of valid roles and stop reasons. Use these
- * when validating untrusted input or enumerating values at runtime.
+ * Re-exports the runtime arrays of valid roles and stop reasons, and the
+ * {@link INNER_RESULT_KEY} symbol. Use the arrays when validating untrusted
+ * input or enumerating values at runtime.
  */
-export { MESSAGE_ROLES, STOP_REASONS } from "./Message.js";
+export { MESSAGE_ROLES, STOP_REASONS, INNER_RESULT_KEY } from "./Message.js";
 
 /**
  * Re-exports the literal-union aliases derived from {@link MESSAGE_ROLES}

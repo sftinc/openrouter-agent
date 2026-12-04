@@ -42,28 +42,10 @@ Within the package, the folder index re-exports everything (`src/agent/index.ts`
 | `EventEmit` | type alias | `src/agent/events.ts` |
 | `CacheConfig` | interface | `src/agent/applyCacheControl.ts` |
 | `CacheControlInput` | type alias | `src/agent/applyCacheControl.ts` |
-| `INNER_RESULT_KEY` | unique symbol | `src/agent/Agent.ts` |
 
 The `defaultDisplay` value-level helper is co-located in `src/agent/events.ts` but is re-exported from `@sftinc/openrouter-agent` via `src/helpers/`, not from this folder's index.
 
-### `INNER_RESULT_KEY`
-
-A non-enumerable Symbol the loop attaches to two places:
-1. The outer `tool:end.metadata` (and corresponding tool-message metadata) of every subagent invocation — pointing to the subagent's full inner `Result`.
-2. Each `"agent"` `UsageLogEntry` on the parent's `Result.usageLog` — also pointing to the subagent's inner `Result`.
-
-Use it to drill from a parent's tool-end or usage-log entry into the subagent's own activity. Pair with [`flattenUsageLog`](./types.md#flattenusagelog) for a flat per-call breakdown across the whole call tree.
-
-```ts
-import { INNER_RESULT_KEY } from "@sftinc/openrouter-agent";
-
-for (const entry of result.usageLog) {
-  if (entry.source === "agent") {
-    const inner = (entry as any)[INNER_RESULT_KEY];
-    console.log(inner.runId, inner.usageLog.length);
-  }
-}
-```
+`INNER_RESULT_KEY` is defined in `src/types/`; see [`INNER_RESULT_KEY`](./types.md#inner_result_key).
 
 ---
 
@@ -105,7 +87,7 @@ Source: `src/agent/Agent.ts`.
 | `retry` | `RetryConfig` | no | `{ maxAttempts: 3, initialDelayMs: 500, maxDelayMs: 8000, idleTimeoutMs: 60_000, isRetryable: defaultIsRetryable }` | Retry policy for transient LLM-call failures. Precedence, field by field: the run's `retry`, then this, then the run's client's `retry` (`OpenRouterClient.retry`), then the defaults. Retries are scoped to the **pre-first-content-delta** window per turn — once any `message:delta` has been emitted, a subsequent failure is committed (`stopReason: "error"`) and never retried. Set `maxAttempts: 1` to disable retries. See [Retry behavior](#retry-behavior) and [openrouter.md `RetryConfig`](./openrouter.md#retryconfig). |
 | `cache` | `{ systemPrompt?: boolean \| CacheControl; tools?: boolean \| CacheControl }` | no | `undefined` (both sub-fields off) | Enable provider-side prompt caching for the agent's owned static content. See [`cache` and prompt caching](#cache-and-prompt-caching). |
 
-**`display` bubble-up to outer tool events.** When this agent is invoked as a subagent (passed in another agent's `tools` array), the same `display` payload produced by these hooks is also attached to the parent's outer `tool:start` and `tool:end` events. Configure once, applies in both places. UIs that render only outer tool events (the common case) get the rich titles and content automatically. The inner `Result` is bound to its invocation via per-call `metadata` identity (a non-enumerable Symbol attachment), so a single child Agent shared as a tool across concurrent parent runs renders the right `Result` per parent — there is no shared closure that can be raced (`src/agent/Agent.ts`, `INNER_RESULT_KEY`).
+**`display` bubble-up to outer tool events.** When this agent is invoked as a subagent (passed in another agent's `tools` array), the same `display` payload produced by these hooks is also attached to the parent's outer `tool:start` and `tool:end` events. Configure once, applies in both places. UIs that render only outer tool events (the common case) get the rich titles and content automatically. The inner `Result` is bound to its invocation via per-call `metadata` identity (a non-enumerable Symbol attachment), so a single child Agent shared as a tool across concurrent parent runs renders the right `Result` per parent — there is no shared closure that can be raced (`src/types/Message.ts`, `INNER_RESULT_KEY`).
 
 ### `asTool.metadata` example
 
@@ -693,6 +675,7 @@ The following are not exported from the package but document the loop's behavior
 | `zeroUsage()` | `src/agent/loop.ts` | Zero-initialized `Usage` accumulator. |
 | `addUsage(a, b)` | `src/agent/loop.ts` | Accumulates token/cost totals across turns. `cost` becomes `undefined` when both sides contribute zero (avoids spurious `0`). |
 | `normalizeToolResult(raw)` | `src/agent/loop.ts` | Coerces a tool's raw return into `{ content }` / `{ error }` shape. Accepts bare strings, `{ error: string }`, `{ content }`, or anything else (treated as opaque content). |
+| `subagents` | `src/agent/loop.ts` | `WeakSet<object>` of every `Agent` instance, filled by `Agent`'s constructor. `executeToolCall` awaits a tool in it instead of racing it against the abort signal, so a subagent returns its aborted `Result`. Exported from `loop.ts` only, not from this folder's index. |
 | `safeDisplay(fn)` | `src/agent/loop.ts` | Wraps display-hook calls so a thrown hook returns `undefined` rather than killing the run. |
 | `resolveToolDisplay(tool, args, pickHook)` | `src/agent/loop.ts` | Merges a tool's phase hook with the `title` default; returns a fully-resolved `EventDisplay` only if a string title exists. |
 | `resolveAgentDisplay(display, input, pickHook)` | `src/agent/loop.ts` | Same logic for agent-level display hooks. |

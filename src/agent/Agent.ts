@@ -12,6 +12,7 @@
  * {@link AgentEvent} in order).
  */
 import { z } from "zod";
+import { INNER_RESULT_KEY } from "../types/index.js";
 import type { Message, Result } from "../types/index.js";
 import type { LLMConfig, ServerTool } from "../openrouter/index.js";
 import { OpenRouterClient, getOpenRouterClient } from "../openrouter/index.js";
@@ -23,7 +24,7 @@ import type { SessionStore } from "../session/index.js";
 import { InMemorySessionStore, SessionBusyError } from "../session/index.js";
 import { withoutUndefined } from "../lib/index.js";
 import type { AgentDisplayHooks } from "./events.js";
-import { runLoop, type RunLoopConfig, type RunLoopOptions } from "./loop.js";
+import { runLoop, subagents, type RunLoopConfig, type RunLoopOptions } from "./loop.js";
 import { AgentRun } from "./AgentRun.js";
 import type { CacheConfig } from "./applyCacheControl.js";
 
@@ -288,35 +289,6 @@ export type AgentRunOptions = Omit<RunLoopOptions, "parentRunId"> & {
 const DEFAULT_INPUT_SCHEMA = z.object({ input: z.string() });
 
 /**
- * Symbol attached to a tool's `metadata` (and to `"agent"`
- * {@link UsageLogEntry} objects) when the tool wraps a subagent. The value
- * is the inner subagent {@link Result}. Use to drill from a parent's
- * `tool:end` event or usage-log entry into the subagent's own activity.
- *
- * The slot is attached non-enumerably (via `Object.defineProperty`), so it
- * stays invisible to `JSON.stringify`, `Object.keys`, `console.log`, and
- * any spread/clone — i.e. `{...entry}` or `structuredClone(entry)` will
- * NOT carry the inner Result through. Read the Symbol directly on the
- * original object: `(entry as Record<PropertyKey, unknown>)[INNER_RESULT_KEY]`.
- *
- * Why a Symbol on `metadata` rather than a closure variable?
- * `Tool.ts` documents that tool instances are immutable and may be reused
- * across concurrent runs. A single shared closure (`let lastResult`) would
- * race when the same child Agent is invoked concurrently from multiple
- * parents: the second run's `execute` would overwrite the first's captured
- * Result before the first run's loop emitted `tool:end`. Binding the Result
- * to the per-invocation `metadata` object identity — which the loop
- * forwards verbatim from `execute`'s ToolResult to the success/error
- * display hooks — keeps each invocation's Result attached to its own
- * invocation. Garbage-collected naturally when the metadata object
- * becomes unreachable.
- *
- * @see {@link flattenUsageLog} for the high-level helper that recurses
- *   through `"agent"` entries using this slot.
- */
-export const INNER_RESULT_KEY: unique symbol = Symbol("agentInnerResult");
-
-/**
  * Session ids currently running, per session store instance. Keyed by the
  * store so every `Agent` that shares a store shares the single-flight lock
  * (see {@link SessionBusyError}). The lock is per store instance within one
@@ -526,6 +498,7 @@ export class Agent<Input = { input: string }> extends Tool<Input> {
         }
       },
     });
+    subagents.add(this);
 
     this.clientOverrides = config.client ?? {};
     this.systemPrompt = config.systemPrompt;

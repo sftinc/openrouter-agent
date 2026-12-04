@@ -8,6 +8,7 @@
  * This module is the lower-level engine behind {@link Agent.run}. Most
  * consumers should use `Agent` rather than calling `runLoop` directly.
  */
+import { INNER_RESULT_KEY } from "../types/index.js";
 import type { Message, Result, Usage, UsageLogEntry } from "../types/index.js";
 import type {
   CompletionChunk,
@@ -31,7 +32,6 @@ import type { ToolDeps, ToolResult } from "../tool/types.js";
 import type { SessionStore } from "../session/index.js";
 import type { AgentDisplayHooks, AgentEvent, EventDisplay, EventEmit } from "./events.js";
 import { generateId, mergeNumericRecords, buildToolResultMessage, buildToolErrorMessage, withoutUndefined } from "../lib/index.js";
-import { Agent, INNER_RESULT_KEY } from "./Agent.js";
 import {
   withRetry,
   createRetryBudget,
@@ -41,6 +41,21 @@ import {
 } from "../openrouter/retry.js";
 import type { CacheConfig } from "./applyCacheControl.js";
 import { applyCacheControl } from "./applyCacheControl.js";
+
+/**
+ * The tools that stop on the run's signal themselves and return their aborted
+ * {@link Result}, so {@link executeToolCall} awaits them instead of racing them
+ * against the signal. `Agent`'s constructor adds every instance, subclasses
+ * included. It lives here so `loop.ts` never imports `Agent.ts`.
+ *
+ * @example
+ * ```ts
+ * import { subagents } from "./loop.js";
+ *
+ * const isSubagent = subagents.has(tool);
+ * ```
+ */
+export const subagents = new WeakSet<object>();
 
 /**
  * Mapping from OpenRouter `finish_reason` values to our internal
@@ -480,7 +495,7 @@ async function executeToolCall(
       const work = tool.execute(validated, deps);
       // A subagent stops on the signal itself and returns its Result (usage,
       // agent:end), so it is awaited rather than abandoned.
-      const raw = await (tool instanceof Agent ? work : raceAbort(work, deps.signal));
+      const raw = await (subagents.has(tool) ? work : raceAbort(work, deps.signal));
       result = normalizeToolResult(raw);
       message =
         "error" in result

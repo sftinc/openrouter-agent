@@ -221,7 +221,7 @@ export { Agent, AgentRun } from "./agent/index.js";
  * usage-log entry into the subagent's own activity (e.g. via
  * {@link flattenUsageLog}).
  */
-export { INNER_RESULT_KEY } from "./agent/index.js";
+export { INNER_RESULT_KEY } from "./types/index.js";
 /**
  * Agent type surface.
  *

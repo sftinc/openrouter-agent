@@ -3,7 +3,7 @@
  *
  * @module lib/usageLog
  */
-import { INNER_RESULT_KEY } from "../agent/index.js";
+import { INNER_RESULT_KEY } from "../types/index.js";
 import type { Result, UsageLogEntry } from "../types/index.js";
 
 /**

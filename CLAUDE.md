@@ -20,8 +20,8 @@ Node.js + TypeScript. An agent wrapper around OpenRouter, published as `@sftinc/
 
 Two `src/` folders have no file of their own:
 
-- `src/types/` — conversation and result shapes (`Message`, `Usage`, `Result`, `Annotation`, `ReasoningDetail`). It imports nothing. The final text on a `Result` is `content`.
-- `src/lib/` — internal helpers used by the loop. Only `flattenUsageLog` is exported from the package root.
+- `src/types/` — conversation and result shapes (`Message`, `Usage`, `Result`, `Annotation`, `ReasoningDetail`) and the `INNER_RESULT_KEY` symbol. It imports nothing. The final text on a `Result` is `content`.
+- `src/lib/` — internal helpers used by the loop. It imports only `src/types`. Only `flattenUsageLog` is exported from the package root.
 
 Only `docs/api/` is tracked under `docs/`; the rest is gitignored and local.
 
@@ -42,7 +42,7 @@ Run a single test by name: `npm test -- -t "tool handler throws"`
 
 - **One entry point.** `src/index.ts` is the whole public API (`exports` in `package.json` exposes nothing else). A folder's `index.ts` may export more than the root does; those extras are internal to the repo.
 - **ESM with `NodeNext`.** Relative imports carry a `.js` extension.
-- **Dependency direction:** `types` ← `openrouter`, `session`, `tool` ← `agent` ← `helpers`. `tool` imports only types from `agent`. `lib` and `agent` import each other at runtime (see `src/agent/CLAUDE.md`).
+- **Dependency direction:** `types` ← `openrouter`, `session`, `tool` ← `agent` ← `helpers`. `tool` imports only types from `agent`. `lib` imports only `types`, `agent` imports `lib`, and `src/` has no runtime import cycle.
 - **Main flow:** `Agent.run()` takes a per-session lock and returns an `AgentRun`. The loop loads history from the `SessionStore`, streams a completion through `OpenRouterClient.chat.completeStream`, validates and runs any tool calls, and repeats until a stop reason. It writes the session back only after a clean stop.
 - **Retry spans two folders.** `src/openrouter` retries the connection; `src/agent/loop.ts` retries the stream until the first content delta. They share one budget per turn.
 - **Subagents:** `Agent extends Tool`, so an agent goes in another agent's `tools`. Its events carry `parentRunId`.

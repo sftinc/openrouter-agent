@@ -1,12 +1,12 @@
 # Conversation Types (`src/types/`)
 
-The `src/types/` folder holds the wire-shape primitives that the agent loop exchanges with OpenRouter — the `Message` discriminated union, its supporting `ContentPart` (text, image, file, audio and video parts), `ToolCall`, `ReasoningDetail` and `Annotation` shapes, the cumulative `Usage` accounting record — together with `Result`, the value returned from `Agent.run()`. These mirror the OpenAI-compatible chat completions schema OpenRouter speaks; see [OpenRouter's chat-completion API docs](https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion) for the underlying wire contract. Public re-exports flow through `src/types/index.ts` and then through the package entrypoint `src/index.ts` so consumers can import them directly from `@sftinc/openrouter-agent`.
+The `src/types/` folder holds the wire-shape primitives that the agent loop exchanges with OpenRouter — the `Message` discriminated union, its supporting `ContentPart` (text, image, file, audio and video parts), `ToolCall`, `ReasoningDetail` and `Annotation` shapes, the cumulative `Usage` accounting record — together with `Result`, the value returned from `Agent.run()`, and the `INNER_RESULT_KEY` symbol that reaches a subagent's inner `Result`. These mirror the OpenAI-compatible chat completions schema OpenRouter speaks; see [OpenRouter's chat-completion API docs](https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion) for the underlying wire contract. Public re-exports flow through `src/types/index.ts` and then through the package entrypoint `src/index.ts` so consumers can import them directly from `@sftinc/openrouter-agent`.
 
 Source files:
 
-- `src/types/Message.ts` — every type defined here.
+- `src/types/Message.ts` — every type defined here, plus the `INNER_RESULT_KEY` symbol.
 - `src/types/index.ts` — folder barrel.
-- `src/index.ts` — package entrypoint, re-exports `Message`, `ContentPart`, `ToolCall`, `ReasoningDetail`, `Annotation`, `Usage`, `Result`, `UsageLogSource`, `UsageLogEntry`, plus the helper `flattenUsageLog`.
+- `src/index.ts` — package entrypoint, re-exports `Message`, `ContentPart`, `ToolCall`, `ReasoningDetail`, `Annotation`, `Usage`, `Result`, `UsageLogSource`, `UsageLogEntry`, plus the symbol `INNER_RESULT_KEY` and the helper `flattenUsageLog`.
 
 ## Imports
 
@@ -25,10 +25,10 @@ import type {
   UsageLogEntry,
 } from "@sftinc/openrouter-agent";
 
-import { flattenUsageLog } from "@sftinc/openrouter-agent";
+import { flattenUsageLog, INNER_RESULT_KEY } from "@sftinc/openrouter-agent";
 ```
 
-All nine types and the `flattenUsageLog` helper above are re-exported from the package root. Two additional helpers — the runtime arrays `MESSAGE_ROLES` / `STOP_REASONS` and their derived literal-union aliases `MessageRole` / `StopReason` — are exported from `src/types/index.ts` but are **not** currently re-exported from the package entrypoint. They are documented at the bottom of this page.
+All nine types, the `INNER_RESULT_KEY` symbol and the `flattenUsageLog` helper above are re-exported from the package root. Two additional helpers — the runtime arrays `MESSAGE_ROLES` / `STOP_REASONS` and their derived literal-union aliases `MessageRole` / `StopReason` — are exported from `src/types/index.ts` but are **not** currently re-exported from the package entrypoint. They are documented at the bottom of this page.
 
 ## `Message`
 
@@ -429,7 +429,26 @@ The run-level invariant: `result.usage ≈ Σ result.usageLog[i].usage`, field-b
 | `embeddingModel`      | `string`         | optional | Embedding model slug. Present only on `"embed"` entries.                                                                           |
 | `transcriptionModel`  | `string`         | optional | Transcription model slug. Present only on `"transcribe"` entries.                                                                  |
 
-Subagent invocations attach the subagent's full inner `Result` to their `"agent"` entry via a non-enumerable Symbol key — `INNER_RESULT_KEY` (re-exported from the package root). Use `flattenUsageLog` (below) to recurse into subagent inner logs and produce a flat list of leaf entries (`"turn"`, `"tool"`, `"embed"`, `"transcribe"`).
+Subagent invocations attach the subagent's full inner `Result` to their `"agent"` entry via a non-enumerable Symbol key — [`INNER_RESULT_KEY`](#inner_result_key) (re-exported from the package root). Use `flattenUsageLog` (below) to recurse into subagent inner logs and produce a flat list of leaf entries (`"turn"`, `"tool"`, `"embed"`, `"transcribe"`).
+
+## `INNER_RESULT_KEY`
+
+A non-enumerable Symbol the loop attaches to two places. Defined at `src/types/Message.ts` (`INNER_RESULT_KEY`) and re-exported from the package root:
+1. The outer `tool:end.metadata` (and corresponding tool-message metadata) of every subagent invocation — pointing to the subagent's full inner `Result`.
+2. Each `"agent"` `UsageLogEntry` on the parent's `Result.usageLog` — also pointing to the subagent's inner `Result`.
+
+Use it to drill from a parent's tool-end or usage-log entry into the subagent's own activity. Pair with [`flattenUsageLog`](#flattenusagelog) for a flat per-call breakdown across the whole call tree.
+
+```ts
+import { INNER_RESULT_KEY } from "@sftinc/openrouter-agent";
+
+for (const entry of result.usageLog) {
+  if (entry.source === "agent") {
+    const inner = (entry as any)[INNER_RESULT_KEY];
+    console.log(inner.runId, inner.usageLog.length);
+  }
+}
+```
 
 ## `flattenUsageLog`
 
