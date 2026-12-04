@@ -2,7 +2,9 @@
  * @file Embeddings namespace. Wraps OpenRouter's `/embeddings` endpoint. See
  * https://openrouter.ai/docs/api/api-reference/embeddings/create-embeddings.
  *
- * Field-level resolution for `model`, lowest → highest priority:
+ * Every request field is sent; `dimensions`, `encoding_format`, `input_type`,
+ * `user` and `provider` fall back to the defaults per field. Resolution for
+ * `model`, lowest → highest priority:
  *   1. Hardcoded fallback `"openai/text-embedding-3-small"`.
  *   2. {@link EmbeddingsDefaults.model} on the namespace.
  *   3. {@link EmbedRequest.model} per call.
@@ -51,9 +53,12 @@ export class EmbeddingsNamespace {
 	 * POST a non-streaming embeddings request and return the parsed
 	 * {@link EmbedResponse}.
 	 *
-	 * @param request The embed request. `input` is required; `model` falls
-	 *   through to {@link EmbeddingsDefaults.model}, then to
-	 *   `"openai/text-embedding-3-small"`.
+	 * @param request The embed request. `input` is required. Every field of
+	 *   the request is sent, including ones this library does not know about.
+	 *   `model` falls through to {@link EmbeddingsDefaults.model}, then to
+	 *   `"openai/text-embedding-3-small"`; `dimensions`, `encoding_format`,
+	 *   `input_type`, `user` and `provider` each fall through to the same
+	 *   field of the defaults. A field set to `undefined` is not sent.
 	 * @param signalOrOptions Bare `AbortSignal` or {@link RequestOptions}.
 	 * @throws {OpenRouterError} On non-2xx after retries, or on a 200 response
 	 *   whose body carries an `error` object (its `code`, `message` and
@@ -68,20 +73,16 @@ export class EmbeddingsNamespace {
 				? { signal: signalOrOptions }
 				: (signalOrOptions ?? {});
 
-		const model =
-			request.model ?? this.embeddingsDefaults.model ?? "openai/text-embedding-3-small";
-		const body: Record<string, unknown> = {
-			model,
-			input: request.input,
+		const d = this.embeddingsDefaults;
+		const body = {
+			...request,
+			model: request.model ?? d.model ?? "openai/text-embedding-3-small",
+			dimensions: request.dimensions ?? d.dimensions,
+			encoding_format: request.encoding_format ?? d.encoding_format,
+			input_type: request.input_type ?? d.input_type,
+			user: request.user ?? d.user,
+			provider: request.provider ?? d.provider,
 		};
-		const dimensions = request.dimensions ?? this.embeddingsDefaults.dimensions;
-		if (dimensions !== undefined) body.dimensions = dimensions;
-		const encoding_format = request.encoding_format ?? this.embeddingsDefaults.encoding_format;
-		if (encoding_format) body.encoding_format = encoding_format;
-		const input_type = request.input_type ?? this.embeddingsDefaults.input_type;
-		if (input_type) body.input_type = input_type;
-		const user = request.user ?? this.embeddingsDefaults.user;
-		if (user) body.user = user;
 
 		const response = await this.transport.fetchWithRetry(
 			"/embeddings",

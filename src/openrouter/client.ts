@@ -34,22 +34,50 @@ export type { RequestOptions } from './transport.js'
  * ```
  */
 export interface EmbedRequest {
+	/** Any other request field is sent unchanged. */
+	[key: string]: unknown
 	/** Embedding model id. Falls through to client default → hardcoded fallback `"openai/text-embedding-3-small"`. */
 	model?: string
-	/** Text(s) to embed. */
-	input: string | string[]
+	/**
+	 * What to embed. A string or an array of strings; token ids (`number[]`
+	 * or `number[][]`); `string[][]` (each inner array is the chunks of one
+	 * document); or multimodal inputs, each `{ content: [...] }` holding
+	 * `text`, `image_url`, `input_audio`, `input_video` or `input_file` parts.
+	 * Which shapes work depends on the model.
+	 */
+	input:
+		| string
+		| string[]
+		| string[][]
+		| number[]
+		| number[][]
+		| Array<{
+				content: Array<
+					| { type: 'text'; text: string }
+					| { type: 'image_url'; image_url: { url: string } }
+					| { type: 'input_audio'; input_audio: { data: string; format?: string } }
+					| { type: 'input_video'; input_video: { data: string; format?: string } }
+					| { type: 'input_file'; input_file: { data: string; format?: string } }
+				>
+		  }>
 	/** Optional output dimensionality. Rejected by models that don't support it. */
 	dimensions?: number
 	/** Output encoding. Default `"float"`. */
-	encoding_format?: 'float' | 'base64'
+	encoding_format?: 'float' | 'base64' | (string & {})
 	/**
 	 * Provider-specific input classification. Cohere uses
 	 * `"search_query"` / `"search_document"` / `"classification"` /
 	 * `"clustering"`; Voyage uses `"query"` / `"document"`.
 	 */
 	input_type?: string
-	/** Optional end-user identifier forwarded to the provider. */
+	/** End-user identifier. OpenRouter uses it; it is never sent to the provider. */
 	user?: string
+	/** Provider routing preferences (`order`, `only`, `ignore`, `allow_fallbacks`, …). Sent unchanged. */
+	provider?: Record<string, unknown>
+	/** Session identifier for grouping requests. Sent unchanged. */
+	session_id?: string
+	/** Tracing metadata. Sent unchanged. */
+	trace?: Record<string, unknown>
 }
 
 /**
@@ -106,11 +134,13 @@ export interface EmbeddingsDefaults {
 	/** Default output dimensionality. */
 	dimensions?: number
 	/** Default output encoding. */
-	encoding_format?: 'float' | 'base64'
+	encoding_format?: 'float' | 'base64' | (string & {})
 	/** Default provider-specific input classification. */
 	input_type?: string
-	/** Default end-user identifier forwarded to the provider. */
+	/** Default end-user identifier. OpenRouter uses it; it is never sent to the provider. */
 	user?: string
+	/** Default provider routing preferences. */
+	provider?: Record<string, unknown>
 }
 
 /**

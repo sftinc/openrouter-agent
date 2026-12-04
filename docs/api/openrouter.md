@@ -340,7 +340,7 @@ POSTs a non-streaming embeddings request to `${BASE_URL}/embeddings` and resolve
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `request` | `EmbedRequest` | yes | — | The embed request body. `input` is required. `model` falls back to `EmbeddingsDefaults.model`, then to `"openai/text-embedding-3-small"`. |
+| `request` | `EmbedRequest` | yes | — | The embed request body. `input` is required. Every request field is sent, including ones the type does not name. `model` falls back to `EmbeddingsDefaults.model`, then to `"openai/text-embedding-3-small"`; `dimensions`, `encoding_format`, `input_type`, `user` and `provider` each fall back to the same field of `EmbeddingsDefaults`. A field set to `undefined` is not sent. |
 | `signalOrOptions` | `AbortSignal \| RequestOptions` | no | `undefined` | Cancellation/options. Bare `AbortSignal` is supported for back-compat. |
 
 #### Model precedence (lowest → highest)
@@ -758,18 +758,22 @@ See also: `CompletionsRequest`, `NonStreamingChoice`, `Annotation`, `Usage`.
 
 ## `EmbedRequest`
 
-Body POSTed to `/embeddings`. OpenAI-compatible passthrough; `model` is optional because it falls back through `EmbeddingsDefaults.model` and then to a hardcoded fallback. Source: `src/openrouter/client.ts`.
+Body POSTed to `/embeddings`. Every field is sent as given, and the type has an index signature, so a field the type does not name compiles and is sent too. `model` is optional because it falls back through `EmbeddingsDefaults.model` and then to a hardcoded fallback. Source: `src/openrouter/client.ts`.
 
 ### Fields
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `model` | `string` | no | `EmbeddingsDefaults.model`, then `"openai/text-embedding-3-small"` | Embedding model id. |
-| `input` | `string \| string[]` | yes | — | Text(s) to embed. Multimodal and token-id inputs are valid upstream but deliberately excluded from this type for v1; widening later is non-breaking. |
+| `input` | `string \| string[] \| string[][] \| number[] \| number[][] \| Array<{ content: Array<...> }>` | yes | — | What to embed. A string or strings; `string[][]` (each inner array is the chunks of one document); token ids (`number[]`, `number[][]`); or multimodal inputs, each `{ content: [...] }` holding `{ type: "text"; text }`, `{ type: "image_url"; image_url: { url } }`, `{ type: "input_audio"; input_audio: { data; format? } }`, `{ type: "input_video"; input_video: { data; format? } }` or `{ type: "input_file"; input_file: { data; format? } }` parts. Which shapes work depends on the model. |
 | `dimensions` | `number` | no | provider default | Output dimensionality. Rejected by models that do not support it. |
-| `encoding_format` | `"float" \| "base64"` | no | `"float"` | `"base64"` returns each vector as a base64 string. |
+| `encoding_format` | `"float" \| "base64" \| string` | no | `"float"` | `"base64"` returns each vector as a base64 string. Open enum: other strings are sent unchanged. |
 | `input_type` | `string` | no | none | Provider-specific classification (e.g. Cohere `"search_query"`/`"search_document"`/`"classification"`/`"clustering"`, Voyage `"query"`/`"document"`). Open-typed deliberately. |
-| `user` | `string` | no | none | End-user identifier forwarded to the provider. |
+| `user` | `string` | no | none | End-user identifier. OpenRouter uses it; it is never sent to the provider. |
+| `provider` | `Record<string, unknown>` | no | `EmbeddingsDefaults.provider` | Provider routing preferences (`order`, `only`, `ignore`, `allow_fallbacks`, ...). Sent unchanged. |
+| `session_id` | `string` | no | none | Session identifier for grouping requests. Sent unchanged. |
+| `trace` | `Record<string, unknown>` | no | none | Tracing metadata. Sent unchanged. |
+| `[key: string]` | `unknown` | no | — | Any other field is sent unchanged. |
 
 ### Example
 
@@ -829,9 +833,10 @@ Per-namespace defaults applied to every `client.embeddings.create` request unles
 | --- | --- | --- | --- | --- |
 | `model` | `string` | no | `"openai/text-embedding-3-small"` | Default embedding model. |
 | `dimensions` | `number` | no | provider default | Default output dimensionality. |
-| `encoding_format` | `"float" \| "base64"` | no | `"float"` | Default output encoding. |
+| `encoding_format` | `"float" \| "base64" \| string` | no | `"float"` | Default output encoding. |
 | `input_type` | `string` | no | none | Default provider-specific input classification. |
-| `user` | `string` | no | none | Default end-user identifier forwarded to the provider. |
+| `user` | `string` | no | none | Default end-user identifier. OpenRouter uses it; it is never sent to the provider. |
+| `provider` | `Record<string, unknown>` | no | none | Default provider routing preferences. Replaced whole by `request.provider`, not merged. |
 
 ### Example
 

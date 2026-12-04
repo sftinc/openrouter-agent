@@ -28,6 +28,16 @@ describe("EmbeddingsNamespace.create", () => {
 		expect(res.data[0]!.embedding).toEqual([0.1, 0.2]);
 	});
 
+	test("sends every request field and fills defaults per field", async () => {
+		(globalThis.fetch as any).mockResolvedValueOnce(
+			new Response(JSON.stringify({ id: "e1", object: "list", model: "m", data: [], usage: { prompt_tokens: 1, total_tokens: 1 } }), { status: 200 }),
+		);
+		const ns = new EmbeddingsNamespace(new Transport({ apiKey: "sk-test" }), { model: "m-default", dimensions: 256 });
+		await ns.create({ input: "x", provider: { order: ["openai"] }, session_id: "s", dimensions: undefined });
+		const body = JSON.parse((globalThis.fetch as any).mock.calls[0][1].body);
+		expect(body).toMatchObject({ input: "x", provider: { order: ["openai"] }, session_id: "s", model: "m-default", dimensions: 256 });
+	});
+
 	test("client default model is used when request omits model", async () => {
 		(globalThis.fetch as any).mockResolvedValueOnce(
 			new Response(JSON.stringify({ id: "e1", object: "list", model: "qwen/qwen3-embedding-8b", data: [], usage: { prompt_tokens: 1, total_tokens: 1 } }), { status: 200, headers: { "Content-Type": "application/json" } }),
