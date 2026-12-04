@@ -11,7 +11,7 @@ import { z } from "zod";
 import { Tool } from "@sftinc/openrouter-agent";
 import type { ToolDeps } from "@sftinc/openrouter-agent";
 
-/** Notes per session id. `server.ts` deletes a chat's entry with the chat. */
+/** Notes per session id. `handleDeleteChat` in `backend.ts` deletes a chat's entry with the chat. */
 export const notes = new Map<string, { text: string; vector: number[] }[]>();
 
 /** Cosine similarity of two equal-length vectors. */

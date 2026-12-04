@@ -10,8 +10,9 @@ Runnable examples, one folder each, run with `npm run demo:<folder-name>`. This 
 
 A `node:http` server (port 3000, or `PORT`) with a browser chat client. It is the reference integration for `handleAgentRun`. It is the only demo run with `tsx --watch`.
 
-- `server.ts` routes `POST /api/chat` to `handleChat` and any `GET` to static files from `public/`.
-- `backend.ts` validates the body `{ message, sessionId }` and calls `handleAgentRun`.
+- `server.ts` routes `POST /api/chat`, `GET /api/models`, `GET` and `DELETE /api/chats/<id>`, `POST /api/transcribe`, and any other `GET` to static files from `public/`.
+- `backend.ts` holds the handlers and the model list (`MODELS`). `handleChat` validates `{ message, sessionId, model, effort, timezone, attachments }` and calls `handleAgentRun`; attachments are PNG, JPEG, WebP, GIF or PDF, 5 MB each and 10 MB total decoded. `handleTranscribe` takes `{ data, format }` (up to 10 MB decoded). Both cap the request body at 14 MiB, then answer `413`. Every error body is `{ "error": "<sentence>" }`, and no body is ever logged.
+- `notes.ts` holds the `remember` and `recall` tools and the notes map; `handleDeleteChat` clears a chat's notes. `triage.ts` holds `triage_ticket`.
 - `agent.ts` registers the client, then defines the tools, a `researcher` subagent, the exported `sessionStore` and the exported `agent`. The client is read when a run starts, so the order of registration and construction doesn't matter.
 - **Session ids are server-owned.** The client sends the id it holds; if the store doesn't know it, the server issues a new UUID. The id comes back in `X-Session-Id` and the browser keeps it in `localStorage`.
 - **`public/chat.js` is plain JS with no SDK import.** It decodes the NDJSON stream by hand and keeps its own copy of `defaultDisplay`; update it when `defaultDisplay` in `src/agent/events.ts` changes.
