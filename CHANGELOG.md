@@ -5,6 +5,50 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0](https://github.com/sftinc/openrouter-agent/compare/v1.7.0...v2.0.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* **openrouter:** TranscriptionProviderOptions is removed and TranscriptionRequest.provider is a plain record, so pass provider routing fields directly.
+* **agent:** every chat request now sends session_id, the run's sessionId (or its runId when there is none or it is over 256 characters), so if your session ids hold personal data change them or override with client: { session_id: "…" }.
+* **agent:** the OpenRouter client is resolved when a run starts, so setOpenRouterClient after new Agent now takes effect, new Agent no longer throws without an API key but run() does, and code that patched the private openrouter field must pass the openrouter option on AgentConfig or run() instead.
+* **agent:** assistant messages now carry reasoning, reasoning_details, refusal and annotations when the model returns them; they are saved to sessions, sent back on the next request and included in message events, so custom SessionStores must accept these fields.
+* **openrouter:** chat.complete() rejects with OpenRouterError when the provider errors mid-stream, and the partial response is on err.body.
+* **types:** Usage.server_tool_use is renamed to server_tool_use_details (tool_calls_requested, tool_calls_executed, web_search_requests), and Result.usage.cost is 0, not absent, when every call cost 0.
+* **tool:** ToolDisplayHooks.progress is removed; it was never called, so delete it from your display hooks.
+* **tool:** new Tool and new Agent throw when inputSchema can't be turned into JSON Schema (for example z.date()), instead of the run ending with an error.
+* **agent:** with cache.tools, the cache marker goes on the last function tool, never on a server tool.
+* **openrouter:** DatetimeServerTool and WebSearchServerTool are replaced by ServerTool ({ type: "openrouter:…", parameters }), and web search's user_location is now a flat object.
+* **openrouter:** LLMConfig no longer types route or max_tokens (both are still sent), so use max_completion_tokens and provider.sort, and note that unknown keys, typos included, now compile.
+* **types:** ContentPart gains file, input_audio and video_url parts and Annotation gains file and web_search_citation variants, so exhaustive switches on their type need new cases.
+* Node 22 or newer is required, and zod ^4.6.6 is now a peer dependency that your project installs (npm 7 or newer installs it for you).
+
+* require Node 22 and take zod as a peer dependency ([d011a5e](https://github.com/sftinc/openrouter-agent/commit/d011a5e898f87ca3ddd55ab7e4f4eea81904d2e2))
+
+
+### Added
+
+* **agent:** keep reasoning, refusals and citations on assistant messages and send reasoning back ([b77be75](https://github.com/sftinc/openrouter-agent/commit/b77be75f4564f2486f789ba276fd9d036d8b8301))
+* **agent:** let an Agent send OpenRouter server tools ([4ac17ef](https://github.com/sftinc/openrouter-agent/commit/4ac17ef6ba535759ecfec239dfedbad716ac223b))
+* **agent:** resolve the OpenRouter client per run and accept one per agent or per run ([5979083](https://github.com/sftinc/openrouter-agent/commit/59790837fb0ea08410ea268aa03ca7e94dfffc30))
+* **agent:** send the run's session id to OpenRouter as session_id ([1c983d2](https://github.com/sftinc/openrouter-agent/commit/1c983d26017405052d571cb59e2f80f8c2138705))
+* **openrouter:** accept every chat request field and cache ttl ([c0a50de](https://github.com/sftinc/openrouter-agent/commit/c0a50de3d374e1507f78072f12031aa10083a8c5))
+* **openrouter:** assemble reasoning, refusals and annotations from the stream ([628fc6d](https://github.com/sftinc/openrouter-agent/commit/628fc6d57fbc8144315471afcc170f029ef9661e))
+* **openrouter:** reject chat.complete() on a mid-stream provider error ([711d04f](https://github.com/sftinc/openrouter-agent/commit/711d04f01b5e23e78b3e3cd1231f432e4a1a3c11))
+* **openrouter:** replace the datetime and web-search tool types with ServerTool ([5023b9c](https://github.com/sftinc/openrouter-agent/commit/5023b9c720f7d111509ddf10e3a3e134dbed6da0))
+* **openrouter:** send every embeddings request field ([1ad5c1a](https://github.com/sftinc/openrouter-agent/commit/1ad5c1ac40556703d934e896fd63b19004de28a0))
+* **openrouter:** send every transcription request field and type the verbose response ([5277154](https://github.com/sftinc/openrouter-agent/commit/527715461a51fc43261518896435de30d0ab43aa))
+* **tool:** build the tool JSON Schema when a Tool is constructed ([c4162b4](https://github.com/sftinc/openrouter-agent/commit/c4162b4cce692ed4888621f6cfca870e7c82fae9))
+* **tool:** remove the progress display hook ([0caa8cb](https://github.com/sftinc/openrouter-agent/commit/0caa8cb43ba3db8c6176402d69bdc18dddb9818a))
+* **types:** read server-tool usage under server_tool_use_details and sum nested usage ([8888a8f](https://github.com/sftinc/openrouter-agent/commit/8888a8f47cd3dad94146817c74e7743c1f4be2f9))
+* **types:** type reasoning, refusals, citations and file, audio and video parts ([2192a20](https://github.com/sftinc/openrouter-agent/commit/2192a206c914327c2cfcd3c55d846469334c7b42))
+
+
+### Fixed
+
+* **agent:** count the usage of a turn attempt that is retried ([fdffae6](https://github.com/sftinc/openrouter-agent/commit/fdffae65a79deefa0aaf19f2ec89510f9a7c324e))
+
 ## [1.7.0](https://github.com/sftinc/openrouter-agent/compare/v1.6.1...v1.7.0) (2026-12-03)
 
 
