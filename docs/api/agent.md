@@ -637,7 +637,6 @@ When an `Agent` is invoked as a tool, the wrapper `execute` (`src/agent/Agent.ts
 | `finish_reason === "error"` after a `message:delta` | `error`; loop breaks (not retried — outside the retry window) | `error` | no |
 | Loop exhausts `maxTurns` | none | `max_turns` | yes |
 | Session store `get` or `set` throws or rejects | `error`; the run resolves and `agent:end` still fires (on `get`, no model call is made) | `error` | no |
-| Tool schema can't be converted to JSON Schema | `error`; no model call is made | `error` | no |
 | Non-retryable error code mid-stream, before any content delta | `error`; loop breaks without retrying | `error` | no |
 | Abort during a tool batch | the running and not-yet-started calls get an `"Error: cancelled"` tool message (a sub-agent is awaited, since it stops on the signal itself) | `aborted` | no |
 
