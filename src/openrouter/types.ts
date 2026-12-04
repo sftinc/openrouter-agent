@@ -276,56 +276,39 @@ export interface FunctionTool {
 }
 
 /**
- * Server-side datetime tool. OpenRouter supplies the current datetime when
- * invoked; your code does not implement it. See OpenRouter's docs for the
- * `openrouter:datetime` server tool.
+ * An OpenRouter-hosted server tool, such as `openrouter:datetime` or
+ * `openrouter:web_search`. OpenRouter runs it on its own infrastructure and
+ * sends no `tool_calls` for it, so your code never executes it and the agent
+ * loop never sees a call for it. The `openrouter:` prefix keeps it apart from
+ * a {@link FunctionTool}.
+ *
+ * `parameters` is passed to OpenRouter untouched, so any option a server tool
+ * accepts can be set without a type change. For `openrouter:web_search`,
+ * `user_location` is a flat object:
+ * `{ type: "approximate", country, city, region, timezone }`.
+ *
+ * @example
+ * import type { ServerTool } from "@sftinc/openrouter-agent";
+ *
+ * const search: ServerTool = {
+ *   type: "openrouter:web_search",
+ *   parameters: { max_results: 5, user_location: { type: "approximate", country: "US" } },
+ * };
+ *
+ * @see {@link OpenRouterTool}
  */
-export interface DatetimeServerTool {
-	/** Discriminator: literal `"openrouter:datetime"`. */
-	type: 'openrouter:datetime'
-}
-
-/**
- * Server-side web search tool. Executes a search on OpenRouter's
- * infrastructure (forwarded to the chosen provider's search backend) and
- * returns results as URL citations attached to the assistant message.
- * See OpenRouter's docs for the `openrouter:web_search` server tool for
- * the full `parameters` shape.
- */
-export interface WebSearchServerTool {
-	/** Discriminator: literal `"openrouter:web_search"`. */
-	type: 'openrouter:web_search'
-	/** Optional search configuration. */
-	parameters?: {
-		/**
-		 * Hint for how much context the model should be given from each
-		 * result. `low` returns short snippets, `high` returns longer
-		 * extracts. Provider default applies when omitted.
-		 */
-		search_context_size?: 'low' | 'medium' | 'high'
-		/** Geographic targeting for region-sensitive queries. */
-		user_location?: {
-			type: 'approximate'
-			approximate: {
-				/** ISO 3166-1 alpha-2 country code. */
-				country?: string
-				/** Free-form city name. */
-				city?: string
-				/** Free-form region/state name. */
-				region?: string
-				/** IANA timezone (e.g. `"America/Los_Angeles"`). */
-				timezone?: string
-			}
-		}
-	}
+export interface ServerTool {
+	/** Discriminator: the tool id, always prefixed `openrouter:` (e.g. `"openrouter:datetime"`). */
+	type: `openrouter:${string}`
+	/** Optional tool configuration, sent to OpenRouter as given. Optional; omitted by default. */
+	parameters?: Record<string, unknown>
 }
 
 /**
  * Any tool OpenRouter accepts: either a client-side {@link FunctionTool}
- * (you implement `execute`) or an OpenRouter-hosted server tool
- * ({@link DatetimeServerTool}, {@link WebSearchServerTool}).
+ * (you implement `execute`) or an OpenRouter-hosted {@link ServerTool}.
  */
-export type OpenRouterTool = FunctionTool | DatetimeServerTool | WebSearchServerTool
+export type OpenRouterTool = FunctionTool | ServerTool
 
 /**
  * Non-streaming choice shape from OpenRouter — one entry per

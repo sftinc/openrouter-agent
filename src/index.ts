@@ -132,8 +132,9 @@ export {
  *   (`apiKey`, `title`, `referer`) accepted by
  *   `new OpenRouterClient(options)` and {@link setOpenRouterClient}.
  * - {@link OpenRouterTool} — the wire shape advertised to the model for a
- *   callable tool (function tool, datetime server tool, web-search server
- *   tool).
+ *   callable tool (a function tool or a {@link ServerTool}).
+ * - {@link ServerTool} — an OpenRouter-hosted tool (`{ type: "openrouter:…",
+ *   parameters? }`) such as `openrouter:datetime` or `openrouter:web_search`.
  * - {@link CompletionsRequest} — the request body posted to
  *   `/chat/completions`: `LLMConfig` + `messages` + optional `tools`.
  * - {@link CompletionsResponse} — the parsed response body returned from
@@ -144,6 +145,7 @@ export type {
   LLMConfig,
   OpenRouterClientOptions,
   OpenRouterTool,
+  ServerTool,
   CompletionsRequest,
   CompletionsResponse,
   RetryConfig,

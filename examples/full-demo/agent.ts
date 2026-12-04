@@ -150,7 +150,7 @@ const webSearch = new Tool({
 				{ role: 'user', content: query },
 			],
 			{
-				tools: [{ type: 'openrouter:web_search', engine: 'exa', max_results: 5 } as never],
+				tools: [{ type: 'openrouter:web_search', parameters: { engine: 'exa', max_results: 5 } }],
 			},
 		)
 		const sources =

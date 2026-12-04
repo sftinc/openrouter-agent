@@ -20,6 +20,7 @@ import {
   type LLMConfig,
   type OpenRouterClientOptions,
   type OpenRouterTool,
+  type ServerTool,
   type CompletionsRequest,
   type CompletionsResponse,
   type RetryConfig,
@@ -609,13 +610,13 @@ Prompt-cache marker. `ttl` picks how long the cached prefix lives: `"5m"` (the p
 
 ## `OpenRouterTool`
 
-Discriminated union of tool declarations sent to the model. Source: `src/openrouter/types.ts:250`.
+Discriminated union of tool declarations sent to the model. Source: `src/openrouter/types.ts`.
 
 ```ts
-type OpenRouterTool = FunctionTool | DatetimeServerTool | WebSearchServerTool;
+type OpenRouterTool = FunctionTool | ServerTool;
 ```
 
-The three variants below describe the shape the model receives. Application code that uses the high-level `Tool` class never builds these by hand — the `Agent` advertises tools by serializing each registered `Tool` into a `FunctionTool`. Build these manually only for OpenRouter-hosted server tools or when bypassing the `Agent`.
+Application code that uses the high-level `Tool` class never builds these by hand — the `Agent` advertises tools by serializing each registered `Tool` into a `FunctionTool`. Build these manually only for OpenRouter-hosted server tools or when bypassing the `Agent`.
 
 ### Variant: `FunctionTool` (client-side function tool)
 
@@ -626,23 +627,14 @@ The three variants below describe the shape the model receives. Application code
 | `function.description` | `string` | yes | — | Natural-language description shown to the model. |
 | `function.parameters` | `object` | yes | — | JSON Schema (subset) describing arguments. The model emits `arguments` as a JSON string conforming to this schema. |
 
-### Variant: `DatetimeServerTool` (server-side, OpenRouter-hosted)
+### Variant: `ServerTool` (server-side, OpenRouter-hosted)
+
+OpenRouter runs the tool and sends no `tool_calls` for it, so your code never executes it. The `openrouter:` prefix keeps it apart from a `FunctionTool`. `parameters` is passed through untouched, so any option the tool accepts can be set.
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `type` | `"openrouter:datetime"` | yes | — | Discriminator. OpenRouter supplies the current datetime; your code does not implement it. |
-
-### Variant: `WebSearchServerTool` (server-side, OpenRouter-hosted)
-
-| Field | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `type` | `"openrouter:web_search"` | yes | — | Discriminator. |
-| `parameters.search_context_size` | `"low" \| "medium" \| "high"` | no | provider default | Hint for context length per result. `low` = short snippets, `high` = longer extracts. |
-| `parameters.user_location.type` | `"approximate"` | yes if `user_location` set | — | Discriminator for the location envelope. |
-| `parameters.user_location.approximate.country` | `string` | no | — | ISO 3166-1 alpha-2 country code. |
-| `parameters.user_location.approximate.city` | `string` | no | — | Free-form city name. |
-| `parameters.user_location.approximate.region` | `string` | no | — | Free-form region/state name. |
-| `parameters.user_location.approximate.timezone` | `string` | no | — | IANA timezone (e.g. `"America/Los_Angeles"`). |
+| `type` | `` `openrouter:${string}` `` | yes | — | The tool id, for example `"openrouter:datetime"` or `"openrouter:web_search"`. |
+| `parameters` | `Record<string, unknown>` | no | omitted | Tool configuration, sent to OpenRouter as given. For `openrouter:web_search`, `user_location` is a flat object: `{ type: "approximate", country, city, region, timezone }`. |
 
 ### Example
 
@@ -660,15 +652,12 @@ const tools: OpenRouterTool[] = [
       },
     },
   },
-  { type: "openrouter:datetime" },
+  { type: "openrouter:datetime", parameters: { timezone: "America/New_York" } },
   {
     type: "openrouter:web_search",
     parameters: {
-      search_context_size: "medium",
-      user_location: {
-        type: "approximate",
-        approximate: { country: "US", city: "Brooklyn" },
-      },
+      max_results: 5,
+      user_location: { type: "approximate", country: "US", city: "Brooklyn" },
     },
   },
 ];
@@ -1062,9 +1051,9 @@ See [`UrlCitationAnnotation`](./types.md#urlcitationannotation).
 
 ---
 
-## `FunctionTool`, `DatetimeServerTool`, `WebSearchServerTool`
+## `FunctionTool`
 
-The three variants of `OpenRouterTool`. These are folder-level exports (re-exported from `src/openrouter/index.ts`) but **not** re-exported from the package root — external consumers should reference `OpenRouterTool` and discriminate on `type`. See the variant tables under `OpenRouterTool` above for every field.
+The client-side variant of `OpenRouterTool`. It is a folder-level export (re-exported from `src/openrouter/index.ts`) but **not** re-exported from the package root — external consumers should reference `OpenRouterTool` and discriminate on `type`. `ServerTool`, the other variant, is a root export. See the variant tables under `OpenRouterTool` above for every field.
 
 ---
 
@@ -1236,11 +1225,11 @@ The following symbols live in `src/openrouter/` but are **not** re-exported from
 | --- | --- | --- | --- |
 | `getOpenRouterClient` | `src/openrouter/default.ts:68-70` | Folder-exported, **not** package-exported | Internal accessor used by the `Agent` constructor to read the project-singleton client (returns `undefined` if none registered). External consumers should not rely on it. |
 | `parseSseStream` | `src/openrouter/sse.ts:47-93` | Folder-exported, **not** package-exported | Low-level SSE parser used by `client.chat.completeStream`. Yields the JSON-parsed payload of each non-empty `data:` frame; terminates on the `[DONE]` sentinel. Exported from the folder so callers that want to consume an OpenRouter SSE stream directly can do so without going through the client. |
-| `FunctionTool` / `DatetimeServerTool` / `WebSearchServerTool` (types) | `src/openrouter/types.ts` | Folder-exported, **not** package-exported | The three variants of `OpenRouterTool`. Use `OpenRouterTool` from the package root and discriminate on `type`. |
+| `FunctionTool` (type) | `src/openrouter/types.ts` | Folder-exported, **not** package-exported | The client-side variant of `OpenRouterTool`. Use `OpenRouterTool` from the package root and discriminate on `type`. |
 | `NonStreamingChoice` / `StreamingChoice` / `CompletionChunk` / `ToolCallDelta` / `ErrorResponse` | `src/openrouter/types.ts` | Folder-exported, **not** package-exported | Wire-shape detail types. Useful when consuming raw `OpenRouterClient` responses or building an SSE consumer; not needed for the high-level `Agent` API. |
 | `assembleCompletionsResponse` | `src/openrouter/client.ts:417-509` | **Not exported** | Folds streaming chunks into a single `CompletionsResponse` for `OPENROUTER_DEBUG` logging only; not on any export path. |
 | `BASE_URL` | `src/openrouter/client.ts:122` | **Not exported** | Module-private constant `"https://openrouter.ai/api/v1"`. |
 | `projectClient` | `src/openrouter/default.ts:23` | **Not exported** | Module-scope singleton holder. Mutated by `setOpenRouterClient`, read by `getOpenRouterClient`. |
 | `findFrameSeparator` / `extractData` | `src/openrouter/sse.ts:107-142` | **Not exported** | Helpers used by `parseSseStream`. |
 
-> **Note on type re-exports:** several wire-shape types (`NonStreamingChoice`, `StreamingChoice`, `CompletionChunk`, `ToolCallDelta`, `ErrorResponse`, `UrlCitationAnnotation`, `FunctionTool`, `DatetimeServerTool`, `WebSearchServerTool`) are exported from `src/openrouter/index.ts` but **not** from `src/index.ts`. If you need them in application code, the recommended path is to discriminate on the public union types (`OpenRouterTool`; `Annotation` is a root export from `src/types`) or — at your own risk — deep-import from the package's internal path. A future minor version may promote some of these to the public root.
+> **Note on type re-exports:** several wire-shape types (`NonStreamingChoice`, `StreamingChoice`, `CompletionChunk`, `ToolCallDelta`, `ErrorResponse`, `UrlCitationAnnotation`, `FunctionTool`) are exported from `src/openrouter/index.ts` but **not** from `src/index.ts`. If you need them in application code, the recommended path is to discriminate on the public union types (`OpenRouterTool`; `Annotation` is a root export from `src/types`) or — at your own risk — deep-import from the package's internal path. A future minor version may promote some of these to the public root.
