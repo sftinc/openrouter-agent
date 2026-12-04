@@ -127,16 +127,15 @@ describe("OpenRouterClient.embed — errors and cancellation", () => {
 
   test("aborted signal → AbortError", async () => {
     fetchSpy.mockImplementation(async (_url: string | URL | Request, init?: RequestInit) => {
-      const sig = (init as RequestInit).signal as AbortSignal | undefined;
-      if (sig?.aborted) throw new DOMException("aborted", "AbortError");
-      throw new DOMException("aborted", "AbortError");
+      if (init?.signal?.aborted) throw new DOMException("aborted", "AbortError");
+      return okResponse();
     });
     const ac = new AbortController();
     ac.abort();
-    const client = new OpenRouterClient({ apiKey: "sk-test" });
     await expect(
-      client.embeddings.create({ model: "m", input: "hi" }, ac.signal),
-    ).rejects.toSatisfy((e: unknown) => (e as Error).name === "AbortError");
+      new OpenRouterClient({ apiKey: "sk-test" }).embeddings.create({ model: "m", input: "hi" }, ac.signal),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });
 

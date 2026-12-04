@@ -78,10 +78,8 @@ describe("end-to-end", () => {
     const toolStart = events.find((e) => e.type === "tool:start");
     const toolEnd = events.find((e) => e.type === "tool:end");
     expect(toolStart).toBeDefined();
-    expect(toolEnd).toBeDefined();
-    if (toolEnd?.type === "tool:end") {
-      expect("error" in toolEnd).toBe(false);
-    }
+    if (toolEnd?.type !== "tool:end") throw new Error("missing tool:end");
+    expect("error" in toolEnd).toBe(false);
 
     // Second HTTP call should include the tool result fed back to the model.
     const secondBody = JSON.parse(fetchSpy.mock.calls[1]![1]!.body as string);

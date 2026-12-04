@@ -112,7 +112,9 @@ function collect(events: AgentEvent[]): (ev: AgentEvent) => void {
 
 /** The `agent:end` event's result; `runLoop` resolves to void, so tests read it here. */
 function endOf(events: AgentEvent[]) {
-  return (events.find((e) => e.type === "agent:end") as Extract<AgentEvent, { type: "agent:end" }>).result;
+  const end = events.find((e) => e.type === "agent:end");
+  if (end?.type !== "agent:end") throw new Error("missing agent:end");
+  return end.result;
 }
 
 function echoTool(execute = vi.fn(async () => "ran")) {
@@ -128,14 +130,11 @@ describe("runLoop", () => {
 
     await runLoop(cfg, "hi", {}, collect(events));
 
-    const end = events.find((e) => e.type === "agent:end");
-    expect(end?.type).toBe("agent:end");
-    if (end?.type === "agent:end") {
-      expect(end.result.stopReason).toBe("done");
-      expect(end.result.content).toBe("hello");
-      expect(end.result.usage.total_tokens).toBe(15);
-      expect(end.result.generationIds).toEqual(["gen-1"]);
-    }
+    const result = endOf(events);
+    expect(result.stopReason).toBe("done");
+    expect(result.content).toBe("hello");
+    expect(result.usage.total_tokens).toBe(15);
+    expect(result.generationIds).toEqual(["gen-1"]);
   });
 
   test("a top-level cache_control in the client config reaches the request body", async () => {
@@ -283,10 +282,8 @@ describe("runLoop", () => {
     const toolEnd = events.find((e) => e.type === "tool:end");
     expect(toolStart).toBeDefined();
     expect(toolEnd).toBeDefined();
-    if (toolEnd?.type === "tool:end") {
-      expect("error" in toolEnd).toBe(false);
-      if (!("error" in toolEnd)) expect(toolEnd.content).toBe("ECHO:hi");
-    }
+    expect(toolEnd).toMatchObject({ type: "tool:end", content: "ECHO:hi" });
+    expect(toolEnd).not.toHaveProperty("error");
   });
 
   test("tool receives a snapshot of loop messages via deps.getMessages", async () => {
@@ -465,10 +462,7 @@ describe("runLoop", () => {
     const secondCall = client.completeStream.mock.calls[1]?.[0];
     const toolMsg = (secondCall.messages as any[]).find((m) => m.role === "tool");
     expect(toolMsg.content).toContain("boom");
-    const end = events.find((e) => e.type === "agent:end");
-    if (end?.type === "agent:end") {
-      expect(end.result.stopReason).toBe("done");
-    }
+    expect(endOf(events).stopReason).toBe("done");
   });
 
   test("maxTurns bailout sets stopReason to max_turns", async () => {
@@ -492,10 +486,7 @@ describe("runLoop", () => {
 
     await runLoop(cfg, "go", {}, collect(events));
 
-    const end = events.find((e) => e.type === "agent:end");
-    if (end?.type === "agent:end") {
-      expect(end.result.stopReason).toBe("max_turns");
-    }
+    expect(endOf(events).stopReason).toBe("max_turns");
     expect(client.completeStream).toHaveBeenCalledTimes(2);
   });
 
@@ -521,10 +512,7 @@ describe("runLoop", () => {
 
     await runLoop(cfg, "go", { signal: ac.signal }, collect(events));
 
-    const end = events.find((e) => e.type === "agent:end");
-    if (end?.type === "agent:end") {
-      expect(end.result.stopReason).toBe("aborted");
-    }
+    expect(endOf(events).stopReason).toBe("aborted");
     expect(client.completeStream).toHaveBeenCalledTimes(1);
   });
 
@@ -606,11 +594,9 @@ describe("runLoop", () => {
 
     await runLoop(cfg, "hi", {}, collect(events));
 
-    const end = events.find((e) => e.type === "agent:end");
-    if (end?.type === "agent:end") {
-      expect(end.result.stopReason).toBe("error");
-      expect(end.result.error?.message).toBe("rate limited");
-    }
+    const result = endOf(events);
+    expect(result.stopReason).toBe("error");
+    expect(result.error?.message).toBe("rate limited");
     expect(client.completeStream).toHaveBeenCalledTimes(1);
   });
 
@@ -817,10 +803,7 @@ describe("runLoop", () => {
 
     const persisted = await store.get("s1");
     expect(persisted?.messages).toEqual(before);
-    const end = events.find((e) => e.type === "agent:end");
-    if (end?.type === "agent:end") {
-      expect(end.result.stopReason).toBe("aborted");
-    }
+    expect(endOf(events).stopReason).toBe("aborted");
   });
 
   test("emits message:delta events as text chunks arrive and assembles final message", async () => {
@@ -886,18 +869,14 @@ describe("runLoop", () => {
     expect(deltas.map((e: any) => e.content)).toEqual(["Hel", "lo ", "world"]);
 
     const msg = events.find((e) => e.type === "message");
-    expect(msg?.type).toBe("message");
-    if (msg?.type === "message") {
-      expect(msg.message.role).toBe("assistant");
-      expect(msg.message.content).toBe("Hello world");
-    }
+    if (msg?.type !== "message") throw new Error("missing message");
+    expect(msg.message.role).toBe("assistant");
+    expect(msg.message.content).toBe("Hello world");
 
-    const end = events.find((e) => e.type === "agent:end");
-    if (end?.type === "agent:end") {
-      expect(end.result.content).toBe("Hello world");
-      expect(end.result.stopReason).toBe("done");
-      expect(end.result.usage.total_tokens).toBe(4);
-    }
+    const result = endOf(events);
+    expect(result.content).toBe("Hello world");
+    expect(result.stopReason).toBe("done");
+    expect(result.usage.total_tokens).toBe(4);
   });
 
   test("assembles tool_calls from streaming deltas across chunks", async () => {
@@ -969,10 +948,7 @@ describe("runLoop", () => {
     await runLoop(cfg, "hi", {}, collect(events));
 
     const toolEnd = events.find((e) => e.type === "tool:end");
-    expect(toolEnd?.type).toBe("tool:end");
-    if (toolEnd?.type === "tool:end" && "content" in toolEnd) {
-      expect(toolEnd.content).toBe("ECHO:hi");
-    }
+    expect(toolEnd).toMatchObject({ type: "tool:end", content: "ECHO:hi" });
   });
 
   test("transport error during stream yields stopReason error", async () => {
@@ -988,11 +964,9 @@ describe("runLoop", () => {
     const events: AgentEvent[] = [];
     const cfg = mkConfig({ openrouter: openrouter as any, retry: { maxAttempts: 1 } });
     await runLoop(cfg, "hi", {}, collect(events));
-    const end = events.find((e) => e.type === "agent:end");
-    if (end?.type === "agent:end") {
-      expect(end.result.stopReason).toBe("error");
-      expect(end.result.error?.message).toBe("boom");
-    }
+    const result = endOf(events);
+    expect(result.stopReason).toBe("error");
+    expect(result.error?.message).toBe("boom");
     expect(openrouter.completeStream).toHaveBeenCalledTimes(1);
   });
 
@@ -1005,20 +979,14 @@ describe("runLoop", () => {
 
     const start = events.find((e) => e.type === "agent:start");
     const end = events.find((e) => e.type === "agent:end");
-    expect(start?.type).toBe("agent:start");
-    expect(end?.type).toBe("agent:end");
-    if (start?.type === "agent:start") {
-      expect(start.startedAt).toBeGreaterThanOrEqual(before);
-      expect(start.startedAt).toBeLessThanOrEqual(after);
-    }
-    if (end?.type === "agent:end") {
-      expect(end.endedAt).toBeGreaterThanOrEqual(end.startedAt);
-      expect(end.elapsedMs).toBe(end.endedAt - end.startedAt);
-      expect(end.endedAt).toBeLessThanOrEqual(after);
-    }
-    if (start?.type === "agent:start" && end?.type === "agent:end") {
-      expect(start.startedAt).toBe(end.startedAt);
-    }
+    if (start?.type !== "agent:start") throw new Error("missing agent:start");
+    if (end?.type !== "agent:end") throw new Error("missing agent:end");
+    expect(start.startedAt).toBeGreaterThanOrEqual(before);
+    expect(start.startedAt).toBeLessThanOrEqual(after);
+    expect(end.endedAt).toBeGreaterThanOrEqual(end.startedAt);
+    expect(end.elapsedMs).toBe(end.endedAt - end.startedAt);
+    expect(end.endedAt).toBeLessThanOrEqual(after);
+    expect(start.startedAt).toBe(end.startedAt);
   });
 
   test("tool:start and tool:end carry timing fields", async () => {
@@ -1055,13 +1023,11 @@ describe("runLoop", () => {
 
     const toolStart = events.find((e) => e.type === "tool:start");
     const toolEnd = events.find((e) => e.type === "tool:end");
-    expect(toolStart?.type).toBe("tool:start");
-    expect(toolEnd?.type).toBe("tool:end");
-    if (toolStart?.type === "tool:start" && toolEnd?.type === "tool:end") {
-      expect(toolEnd.startedAt).toBe(toolStart.startedAt);
-      expect(toolEnd.endedAt).toBeGreaterThanOrEqual(toolEnd.startedAt);
-      expect(toolEnd.elapsedMs).toBe(toolEnd.endedAt - toolEnd.startedAt);
-    }
+    if (toolStart?.type !== "tool:start") throw new Error("missing tool:start");
+    if (toolEnd?.type !== "tool:end") throw new Error("missing tool:end");
+    expect(toolEnd.startedAt).toBe(toolStart.startedAt);
+    expect(toolEnd.endedAt).toBeGreaterThanOrEqual(toolEnd.startedAt);
+    expect(toolEnd.elapsedMs).toBe(toolEnd.endedAt - toolEnd.startedAt);
   });
 
   test("runLoop forwards options.context to ToolDeps.context", async () => {
@@ -1138,14 +1104,12 @@ describe("runLoop", () => {
 
     const toolStart = events.find((e) => e.type === "tool:start");
     const toolEnd = events.find((e) => e.type === "tool:end");
-    expect(toolStart?.type).toBe("tool:start");
-    expect(toolEnd?.type).toBe("tool:end");
-    if (toolStart?.type === "tool:start" && toolEnd?.type === "tool:end") {
-      expect("error" in toolEnd).toBe(true);
-      expect(toolEnd.startedAt).toBe(toolStart.startedAt);
-      expect(toolEnd.endedAt).toBeGreaterThanOrEqual(toolEnd.startedAt);
-      expect(toolEnd.elapsedMs).toBe(toolEnd.endedAt - toolEnd.startedAt);
-    }
+    if (toolStart?.type !== "tool:start") throw new Error("missing tool:start");
+    if (toolEnd?.type !== "tool:end") throw new Error("missing tool:end");
+    expect("error" in toolEnd).toBe(true);
+    expect(toolEnd.startedAt).toBe(toolStart.startedAt);
+    expect(toolEnd.endedAt).toBeGreaterThanOrEqual(toolEnd.startedAt);
+    expect(toolEnd.elapsedMs).toBe(toolEnd.endedAt - toolEnd.startedAt);
   });
 
   test("emits message (not message:preamble) for a final-answer turn", async () => {
@@ -1476,9 +1440,7 @@ describe("Usage accumulation — multimodal & cost", () => {
       });
       const end = events.find((e) => e.type === "agent:end");
       expect(end?.display).toBeUndefined();
-      if (end?.type === "agent:end") {
-        expect(end.result.stopReason).toBe("done");
-      }
+      expect(endOf(events).stopReason).toBe("done");
     });
 
     test("no title anywhere emits no display", async () => {

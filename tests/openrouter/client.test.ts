@@ -201,44 +201,26 @@ describe("OpenRouterClient", () => {
   });
 
   test("completeStream propagates abort via AbortSignal", async () => {
-    const encoder = new TextEncoder();
-    let cancelled = false;
-    const stream = new ReadableStream<Uint8Array>({
-      start(ctrl) {
-        ctrl.enqueue(
-          encoder.encode(
-            `data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"finish_reason":null,"native_finish_reason":null,"delta":{"content":"a"}}]}\n\n`
-          )
-        );
-        // keep the stream open so abort has something to interrupt
-      },
-      cancel() {
-        cancelled = true;
-      },
-    });
     fetchSpy.mockImplementation(async (_url: string | URL | Request, init?: RequestInit) => {
-      const signal = (init as RequestInit).signal as AbortSignal | undefined;
-      if (signal?.aborted) throw new DOMException("aborted", "AbortError");
-      return new Response(stream, {
-        status: 200,
-        headers: { "Content-Type": "text/event-stream" },
+      const signal = init?.signal;
+      const body = new ReadableStream<Uint8Array>({
+        start(ctrl) {
+          ctrl.enqueue(new TextEncoder().encode(
+            `data: {"id":"gen-1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"finish_reason":null,"native_finish_reason":null,"delta":{"content":"a"}}]}\n\n`,
+          ));
+          signal?.addEventListener("abort", () => ctrl.error(new DOMException("aborted", "AbortError")));
+        },
       });
+      return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
     });
-
     const ac = new AbortController();
-    const client = new OpenRouterClient({ apiKey: "sk-test" });
-    const it = client.chat.completeStream(
-      { model: "m", messages: [{ role: "user", content: "hi" }] },
-      ac.signal
-    )[Symbol.asyncIterator]();
-
-    const first = await it.next();
-    expect(first.done).toBe(false);
-
+    const it = new OpenRouterClient({ apiKey: "sk-test" }).chat
+      .completeStream({ model: "m", messages: [{ role: "user", content: "hi" }] }, ac.signal)
+      [Symbol.asyncIterator]();
+    expect((await it.next()).done).toBe(false);
     ac.abort();
-    // next() after abort should cancel the underlying reader
-    await it.return?.();
-    expect(cancelled).toBe(true);
+    await expect(it.next()).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   test("exposes the resolved retry policy", () => {
