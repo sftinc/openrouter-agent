@@ -41,7 +41,7 @@ function sessionIdOf(deps: ToolDeps): string {
   return id;
 }
 
-/** Saves a note for the rest of the chat. */
+/** Saves a note for the rest of the chat, once the user approves it. */
 export const remember = new Tool({
   name: "remember",
   description:
@@ -49,6 +49,7 @@ export const remember = new Tool({
   inputSchema: z.object({
     note: z.string().min(1).max(500).describe("The fact to remember, in one sentence."),
   }),
+  needsApproval: true,
   execute: async ({ note }, deps) => {
     const sessionId = sessionIdOf(deps);
     const vector = await embedText(note, deps);

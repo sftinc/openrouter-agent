@@ -788,7 +788,8 @@ h2 {
   background: var(--jade);
   border: 2px solid var(--panel);
 }
-.call[data-state="running"]::before {
+.call[data-state="running"]::before,
+.call[data-state="waiting"]::before {
   background: var(--violet);
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -914,4 +915,61 @@ h2 {
 .total-label {
   font-size: 12px;
   color: var(--muted);
+}
+
+/* trace.js: a call waiting for the user's answer */
+.call[data-state="waiting"] {
+  border-color: var(--violet);
+  outline: 2px solid var(--violet);
+  outline-offset: -1px;
+}
+.ask {
+  margin-top: 8px;
+}
+.ask-note {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.ask-actions {
+  margin-top: 10px;
+  display: flex;
+  gap: 8px;
+}
+.ask-button {
+  position: relative;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+}
+/* Looks 32 px tall, hits 44 px. */
+.ask-button::before {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+.ask-button.primary {
+  border-color: var(--violet);
+  background: var(--violet);
+  color: var(--panel);
+}
+.ask-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ask-status {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ask-status:empty {
+  display: none;
 }

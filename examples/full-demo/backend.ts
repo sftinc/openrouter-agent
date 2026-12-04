@@ -43,6 +43,9 @@ const ATTACHMENT_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", 
 const AUDIO_FORMATS = ["webm", "ogg", "m4a", "mp3", "wav"];
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
+/** Tool calls waiting for the user's answer, by `<sessionId>:<toolUseId>`. */
+const pendingApprovals = new Map<string, (allow: boolean) => void>();
+
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(body));
@@ -179,6 +182,18 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse): Pro
         reasoning: { effort: effort as (typeof EFFORTS)[number] },
       },
       context: { timezone, sessionId },
+      // Waits for `POST /api/chats/<id>/approvals/<toolUseId>`; Stop or a closed tab denies.
+      approve: (request, signal) =>
+        new Promise<boolean>((resolve) => {
+          const key = `${sessionId}:${request.toolUseId}`;
+          const settle = (allow: boolean) => {
+            pendingApprovals.delete(key);
+            resolve(allow);
+          };
+          if (signal?.aborted) return settle(false);
+          pendingApprovals.set(key, settle);
+          signal?.addEventListener("abort", () => settle(false), { once: true });
+        }),
     },
   });
 }
@@ -199,6 +214,26 @@ export async function handleGetChat(id: string, res: ServerResponse): Promise<vo
 export async function handleDeleteChat(id: string, res: ServerResponse): Promise<void> {
   await sessionStore.delete(id);
   notes.delete(id);
+  res.writeHead(204).end();
+}
+
+/**
+ * `POST /api/chats/<id>/approvals/<toolUseId>`: `{ allow }` answers a call the run is waiting on.
+ * 204 once answered; 404 when nothing waits (already answered, stopped or never asked).
+ */
+export async function handleApproval(
+  id: string,
+  toolUseId: string,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  const body = await readBody(req, res);
+  if (!body) return;
+  if (typeof body.allow !== "boolean")
+    return sendJson(res, 400, { error: "Send allow as true or false." });
+  const settle = pendingApprovals.get(`${id}:${toolUseId}`);
+  if (!settle) return sendJson(res, 404, { error: "Nothing is waiting for that answer." });
+  settle(body.allow);
   res.writeHead(204).end();
 }
 

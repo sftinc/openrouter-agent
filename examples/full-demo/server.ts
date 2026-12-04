@@ -19,6 +19,7 @@
  *   GET    /api/models      the model picker's list
  *   GET    /api/chats/<id>  a chat's stored messages
  *   DELETE /api/chats/<id>  drop a chat's history and notes
+ *   POST   /api/chats/<id>/approvals/<toolUseId>  `{ allow }` answers a tool call waiting for approval
  *   POST   /api/transcribe  `{ data, format }` to `{ text }`
  *   GET    anything else    static files from `public/`
  *
@@ -32,6 +33,7 @@
  */
 import { createServer } from "node:http";
 import {
+  handleApproval,
   handleChat,
   handleDeleteChat,
   handleGetChat,
@@ -42,6 +44,7 @@ import {
 
 const PORT = Number(process.env.PORT ?? 3000);
 const CHAT_ROUTE = /^\/api\/chats\/([^/]+)$/;
+const APPROVAL_ROUTE = /^\/api\/chats\/([^/]+)\/approvals\/([^/]+)$/;
 
 const server = createServer(async (req, res) => {
   try {
@@ -50,6 +53,11 @@ const server = createServer(async (req, res) => {
     const chatId = CHAT_ROUTE.exec(pathname)?.[1];
     const id = chatId === undefined ? undefined : decodeURIComponent(chatId);
 
+    const approval = APPROVAL_ROUTE.exec(pathname);
+    if (req.method === "POST" && approval) {
+      const [, chat, call] = approval;
+      return await handleApproval(decodeURIComponent(chat!), decodeURIComponent(call!), req, res);
+    }
     if (req.method === "POST" && pathname === "/api/chat") return await handleChat(req, res);
     if (req.method === "POST" && pathname === "/api/transcribe") {
       return await handleTranscribe(req, res);

@@ -26,6 +26,10 @@ export function retryNote(event, count) {
   return `Retried ${count === 1 ? "once" : `${count} times`}: ${code ?? message}, waited ${event.delayMs} ms`;
 }
 
+/** What the SDK puts in a `tool:end` error when the user said no. */
+export const DECLINED = "the user declined this tool call";
+const NOT_WAITING = "This request is no longer waiting.";
+
 const NO_CALLS_HINT = "This chat made no tool calls.";
 
 const pretty = (value) =>
@@ -86,11 +90,13 @@ export function createTrace() {
 
   function refreshRun(run) {
     if (run.settled) return;
-    run.stateEl.textContent = run.running
-      ? `Running ${plural(run.running, "tool")}`
-      : run.writing
-        ? "Writing the answer"
-        : "Thinking";
+    run.stateEl.textContent = run.waiting
+      ? "Waiting for you"
+      : run.running
+        ? `Running ${plural(run.running, "tool")}`
+        : run.writing
+          ? "Writing the answer"
+          : "Thinking";
   }
 
   const setNodeState = (node, state, label) => {
@@ -101,6 +107,34 @@ export function createTrace() {
     node.statusEl = null;
   };
 
+  /** Adds a call's node to its run: name, time and the arguments. */
+  function addCall(run, event, state) {
+    const timeEl = el("span", "call-time", formatMs(0));
+    const summary = el("summary");
+    summary.append(el("b", undefined, event.toolName), timeEl);
+    const call = el("details", "call");
+    call.dataset.state = state;
+    call.append(
+      summary,
+      el("div", "call-label", "Arguments"),
+      el("pre", undefined, pretty(event.input)),
+    );
+    run.rail.append(call);
+    const node = {
+      el: call,
+      timeEl,
+      run,
+      name: event.toolName,
+      state,
+      claimed: false,
+      startMs: performance.now(),
+      elapsedMs: 0,
+    };
+    run.nodes.push(node);
+    nodes.set(event.toolUseId, node);
+    return node;
+  }
+
   function makeRun(name, isChild) {
     const stateEl = el("div", "run-state", "Thinking");
     const textEl = el("div");
@@ -110,7 +144,7 @@ export function createTrace() {
     const rail = el("div", "rail");
     const block = el("div", "run-block");
     block.append(row, rail);
-    return { block, rail, textEl, stateEl, isChild, nodes: [], running: 0, retries: 0 };
+    return { block, rail, textEl, stateEl, isChild, nodes: [], running: 0, waiting: 0, retries: 0 };
   }
 
   return {
@@ -174,32 +208,69 @@ export function createTrace() {
       runs.get(runId)?.rail.append(el("p", "note", text));
     },
 
+    /**
+     * A call waits for the user. `onAnswer(allow)` sends the answer and resolves "ok", or "gone"
+     * when nothing waits for it any more. The call's `tool:start` moves the node on.
+     */
+    approval(event, onAnswer) {
+      const run = runs.get(event.runId);
+      if (!run) return;
+      const node = addCall(run, event, "waiting");
+      node.timeEl.textContent = "Waiting for you";
+      node.el.open = true;
+      const note = typeof event.input?.note === "string" ? event.input.note : pretty(event.input);
+      const statusEl = el("p", "ask-status");
+      statusEl.setAttribute("role", "status");
+      const approve = el("button", "ask-button primary", "Approve");
+      const deny = el("button", "ask-button", "Deny");
+      approve.type = deny.type = "button";
+      const actions = el("div", "ask-actions");
+      actions.append(approve, deny);
+      const ask = el("div", "ask");
+      ask.setAttribute("role", "group");
+      ask.setAttribute("aria-label", `Approval needed to run ${event.toolName}`);
+      ask.append(el("div", "call-label", "Approval needed"), el("p", "ask-note", note));
+      ask.append(actions, statusEl);
+      node.el.append(ask);
+      node.ask = { actions, statusEl };
+      run.waiting += 1;
+      refreshRun(run);
+      const answer = async (allow) => {
+        node.answering = true;
+        approve.disabled = deny.disabled = true;
+        try {
+          const result = await onAnswer(allow);
+          actions.remove();
+          statusEl.textContent =
+            result === "ok" ? (allow ? "You approved this." : "You denied this.") : NOT_WAITING;
+        } catch {
+          node.answering = false;
+          approve.disabled = deny.disabled = false;
+          statusEl.textContent = "Couldn't send your answer. Try again.";
+        }
+      };
+      approve.addEventListener("click", () => answer(true));
+      deny.addEventListener("click", () => answer(false));
+    },
+
     toolStart(event) {
       const run = runs.get(event.runId);
       if (!run) return;
-      const timeEl = el("span", "call-time", formatMs(0));
-      const summary = el("summary");
-      summary.append(el("b", undefined, event.toolName), timeEl);
-      const call = el("details", "call");
-      call.dataset.state = "running";
-      call.append(
-        summary,
-        el("div", "call-label", "Arguments"),
-        el("pre", undefined, pretty(event.input)),
-      );
-      run.rail.append(call);
-      const node = {
-        el: call,
-        timeEl,
-        run,
-        name: event.toolName,
-        state: "running",
-        claimed: false,
-        startMs: performance.now(),
-        elapsedMs: 0,
-      };
-      run.nodes.push(node);
-      nodes.set(event.toolUseId, node);
+      const waiting = nodes.get(event.toolUseId);
+      if (waiting?.state === "waiting") {
+        // Answered here, in another tab, or by the server: the buttons are done either way.
+        run.waiting -= 1;
+        if (!waiting.answering) {
+          waiting.ask.actions.remove();
+          waiting.ask.statusEl.textContent = NOT_WAITING;
+        }
+        waiting.state = "running";
+        waiting.el.dataset.state = "running";
+        waiting.startMs = performance.now();
+        waiting.timeEl.textContent = formatMs(0);
+      } else {
+        addCall(run, event, "running");
+      }
       run.running += 1;
       run.writing = false;
       refreshRun(run);
@@ -209,8 +280,13 @@ export function createTrace() {
       const node = nodes.get(event.toolUseId);
       if (!node || node.state !== "running") return;
       const failed = "error" in event;
+      const declined = failed && event.error === DECLINED;
       node.elapsedMs = event.elapsedMs;
-      setNodeState(node, failed ? "failed" : "done", failed ? "Failed" : "");
+      setNodeState(
+        node,
+        declined ? "declined" : failed ? "failed" : "done",
+        declined ? "Declined" : failed ? "Failed" : "",
+      );
       const result = el("pre", undefined, failed ? event.error : pretty(event.content));
       result.tabIndex = 0;
       node.el.append(el("div", "call-label", failed ? "Error" : "Result"), result);
@@ -320,9 +396,15 @@ export function createTrace() {
     settleRunning(label) {
       const now = performance.now();
       for (const node of nodes.values()) {
-        if (node.state !== "running") continue;
+        if (node.state !== "running" && node.state !== "waiting") continue;
         node.elapsedMs = now - node.startMs;
-        node.run.running -= 1;
+        if (node.state === "waiting") {
+          node.run.waiting -= 1;
+          if (!node.answering) {
+            node.ask.actions.remove();
+            node.ask.statusEl.textContent = NOT_WAITING;
+          }
+        } else node.run.running -= 1;
         setNodeState(node, label === "Failed" ? "failed" : "stopped", label);
       }
       for (const run of runs.values()) {

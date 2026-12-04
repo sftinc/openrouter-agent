@@ -8,7 +8,7 @@ import {
   triageChips,
 } from "./chat-view.js";
 import { initComposer } from "./composer.js";
-import { createTrace } from "./trace.js";
+import { createTrace, DECLINED } from "./trace.js";
 
 const messagesEl = document.getElementById("messages");
 const traceEl = document.getElementById("trace");
@@ -35,6 +35,8 @@ export function defaultDisplay(event) {
       return { title: "Message" };
     case "message:preamble":
       return { title: "Preamble" };
+    case "tool:approval":
+      return { title: `Waiting for approval to run ${event.toolName}` };
     case "tool:start":
       return { title: `Running ${event.toolName}` };
     case "tool:progress":
@@ -122,6 +124,7 @@ function makeState(id, title) {
     controller: null,
     topRunId: null,
     turn: null,
+    waiting: new Set(),
   };
   states.set(key, state);
   return state;
@@ -146,7 +149,7 @@ function show(state) {
   traceEl.replaceChildren(state.trace.el);
   titleEl.textContent = state.title || NEW_TITLE;
   composer.setRunning(Boolean(state.controller));
-  composer.note("");
+  composer.note(state.waiting.size ? WAITING_NOTE : "");
   refreshList();
 }
 
@@ -198,6 +201,28 @@ export async function deleteChat(id) {
   newChatButton.focus();
 }
 
+const WAITING_NOTE = "Waiting for your answer: Approve or Deny in the run trace.";
+
+/** A call that waited for approval has an answer (or the run ended): drops its "waiting" note. */
+function answered(state, toolUseId) {
+  if (state.waiting.delete(toolUseId) && !state.waiting.size && state === active) composer.note("");
+}
+
+/** Sends the user's answer for a waiting call: "ok" once taken, "gone" when nothing waits for it. */
+async function answerApproval(state, toolUseId, allow) {
+  const response = await fetch(
+    `/api/chats/${encodeURIComponent(state.id)}/approvals/${encodeURIComponent(toolUseId)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ allow }),
+    },
+  );
+  if (response.ok) return "ok";
+  if (response.status === 404) return "gone";
+  throw new Error(`HTTP ${response.status}`);
+}
+
 // Every event feeds the trace by runId, child runs included; only the top run paints the chat.
 function traceEvent(state, event) {
   const { trace } = state;
@@ -213,6 +238,8 @@ function traceEvent(state, event) {
       if (typeof text === "string" && text.trim()) trace.note(event.runId, text.trim());
       return;
     }
+    case "tool:approval":
+      return trace.approval(event, (allow) => answerApproval(state, event.toolUseId, allow));
     case "tool:start":
       return trace.toolStart(event);
     case "tool:progress":
@@ -251,10 +278,21 @@ function handleEvent(state, event, run) {
     case "message":
       turn.finish(event.message);
       break;
+    case "tool:approval":
+      turn.addToolChip(event.toolUseId, defaultDisplay(event).title);
+      state.waiting.add(event.toolUseId);
+      if (state === active) composer.note(WAITING_NOTE);
+      break;
     case "tool:start":
+      answered(state, event.toolUseId);
       turn.addToolChip(event.toolUseId, displayOf(event).title);
       break;
     case "tool:end":
+      answered(state, event.toolUseId);
+      if (event.error === DECLINED) {
+        turn.settleToolChip(event.toolUseId, `Declined ${event.toolName}`, "declined");
+        break;
+      }
       if ("error" in event) {
         turn.settleToolChip(event.toolUseId, displayOf(event).title, "error");
         break;
@@ -302,6 +340,7 @@ export async function send(state, { message, attachments = [], model, effort }) 
   state.controller = controller;
   state.topRunId = null;
   state.turn = null;
+  state.waiting.clear();
   const run = { errorShown: false, ended: false };
   if (state === active) composer.setRunning(true);
   const bubble = addUserMessage(state.listEl, message, attachments);
@@ -357,6 +396,10 @@ export async function send(state, { message, attachments = [], model, effort }) 
     if (!run.errorShown) showBanner(state.listEl, "error", errorBanner(err.message ?? String(err)));
   } finally {
     state.controller = null;
+    if (state.waiting.size) {
+      state.waiting.clear();
+      if (state === active) composer.note("");
+    }
     // A new chat that is not shown and never got an id has no list row to come back to.
     if (!state.id && state !== active) states.delete(state.key);
     if (state === active) {

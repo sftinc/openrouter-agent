@@ -190,6 +190,12 @@ export class Turn {
   }
 
   addToolChip(toolUseId, label) {
+    const known = this.chips.get(toolUseId);
+    if (known) {
+      // The call was already waiting for approval: it starts running now.
+      known.textContent = label;
+      return;
+    }
     const chip = el("span", "chip running", label);
     this.chips.set(toolUseId, chip);
     this.toolChips.append(chip);
