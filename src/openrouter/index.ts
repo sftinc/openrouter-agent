@@ -22,12 +22,8 @@ export type {
 export type { Annotation, UrlCitationAnnotation } from "../types/index.js";
 
 export { OpenRouterClient } from "./client.js";
-export type {
-	OpenRouterClientOptions,
-	EmbedRequest,
-	EmbedResponse,
-	EmbeddingsDefaults,
-} from "./client.js";
+export type { OpenRouterClientOptions } from "./client.js";
+export type { EmbedRequest, EmbedResponse, EmbeddingsDefaults } from "./embeddings.js";
 export type { RequestOptions } from "./transport.js";
 
 export type {

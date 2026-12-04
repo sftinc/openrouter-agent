@@ -757,7 +757,7 @@ See also: `CompletionsRequest`, `NonStreamingChoice`, `Annotation`, `Usage`.
 
 ## `EmbedRequest`
 
-Body POSTed to `/embeddings`. Every field is sent as given, and the type has an index signature, so a field the type does not name compiles and is sent too. `model` is optional because it falls back through `EmbeddingsDefaults.model` and then to a hardcoded fallback. Source: `src/openrouter/client.ts`.
+Body POSTed to `/embeddings`. Every field is sent as given, and the type has an index signature, so a field the type does not name compiles and is sent too. `model` is optional because it falls back through `EmbeddingsDefaults.model` and then to a hardcoded fallback. Source: `src/openrouter/embeddings.ts` (`EmbedRequest`).
 
 ### Fields
 
@@ -790,7 +790,7 @@ See also: `OpenRouterClient` (`embeddings.create`), `EmbedResponse`, `Embeddings
 
 ## `EmbedResponse`
 
-Parsed response from `client.embeddings.create`. Faithful to the OpenRouter (OpenAI-compatible) embeddings response — `cost` and `prompt_tokens_details` are inconsistently populated and so are typed as optional, mirroring how `CompletionsResponse` handles partial provider support. Source: `src/openrouter/client.ts`.
+Parsed response from `client.embeddings.create`. Faithful to the OpenRouter (OpenAI-compatible) embeddings response — `cost` and `prompt_tokens_details` are inconsistently populated and so are typed as optional, mirroring how `CompletionsResponse` handles partial provider support. Source: `src/openrouter/embeddings.ts` (`EmbedResponse`).
 
 ### Fields
 
@@ -824,7 +824,7 @@ See also: `EmbedRequest`, `EmbeddingsDefaults`, `OpenRouterClient` (`embeddings.
 
 ## `EmbeddingsDefaults`
 
-Per-namespace defaults applied to every `client.embeddings.create` request unless overridden per call. Field-level resolution: per-call request → these defaults → hardcoded fallback (`model` only). Source: `src/openrouter/client.ts`.
+Per-namespace defaults applied to every `client.embeddings.create` request unless overridden per call. Field-level resolution: per-call request → these defaults → hardcoded fallback (`model` only). Source: `src/openrouter/embeddings.ts` (`EmbeddingsDefaults`).
 
 ### Fields
 
