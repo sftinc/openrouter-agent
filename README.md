@@ -382,7 +382,7 @@ Runnable examples ship in `examples/`:
   npm run demo:scoped-sessions
   ```
 
-- `examples/full-demo/` — Node HTTP server that streams `AgentEvent` NDJSON to a browser chat client. Useful as a reference integration for `handleAgentRun`.
+- `examples/full-demo/` — Node HTTP server with a full-featured browser chat: live streaming, a run trace with tool arguments and results, sub-agents, tool approval, parallel calls, a spending cap, several chats, attachments and voice notes. The reference integration for `handleAgentRun`.
 
   ```bash
   npm run demo:full-demo
