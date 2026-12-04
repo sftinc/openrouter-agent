@@ -4,34 +4,207 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>openrouter-agent demo</title>
+    <script>
+      // Runs before the stylesheet paints, so the page never flashes the wrong theme.
+      {
+        const pick = localStorage.getItem("openrouter-agent-demo-theme");
+        document.documentElement.dataset.theme =
+          pick === "light" || pick === "dark"
+            ? pick
+            : matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+      }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&amp;family=Martian+Mono:wght@400;500&amp;display=swap"
+    />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <header>
-      <div class="header-row">
-        <h1>openrouter-agent demo</h1>
-        <button type="button" id="new-chat">New chat</button>
+    <nav aria-label="Conversations">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 18 18"
+            fill="none"
+            stroke="#FFFFFF"
+            stroke-width="2.2"
+            stroke-linecap="round"
+          >
+            <path d="M4 3v12" />
+            <path d="M4 9h6l4-5" />
+            <path d="M10 9l4 5" />
+          </svg>
+        </span>
+        <span class="brand-name">Demo assistant</span>
       </div>
-      <p class="subtitle">
-        Tools available: <code>calculator</code>, <code>current_time</code>,
-        <code>web_search</code>, and a <code>research_assistant</code> sub-agent
+      <button type="button" id="new-chat">New chat</button>
+      <ul id="chat-list"></ul>
+      <p class="footnote">
+        Chats are kept on the server for 24 hours. This list lives in this browser.
       </p>
-    </header>
+    </nav>
 
-    <main>
-      <div id="messages" aria-live="polite"></div>
-    </main>
+    <div class="chat">
+      <header>
+        <h1 id="chat-title">New chat</h1>
+        <div class="theme" role="group" aria-label="Color theme">
+          <button type="button" aria-label="Light" aria-pressed="false">
+            <svg
+              aria-hidden="true"
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+              />
+            </svg>
+          </button>
+          <button type="button" aria-label="Match my device" aria-pressed="false">
+            <svg
+              aria-hidden="true"
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="3" y="4" width="18" height="12" rx="2" />
+              <path d="M8 20h8M12 16v4" />
+            </svg>
+          </button>
+          <button type="button" aria-label="Dark" aria-pressed="false">
+            <svg
+              aria-hidden="true"
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
+            </svg>
+          </button>
+        </div>
+      </header>
 
-    <form id="composer">
-      <input
-        id="input"
-        type="text"
-        autocomplete="off"
-        placeholder="Ask something — try 'what's 347*29?' or 'what time is it in Tokyo?'"
-        required
-      />
-      <button type="submit" id="send">Send</button>
-    </form>
+      <main id="messages" aria-live="polite">
+        <p class="empty">Ask anything, or attach an image, a PDF or a voice note.</p>
+      </main>
+
+      <form id="composer">
+        <label for="input" class="visually-hidden">Message</label>
+        <div class="box">
+          <textarea
+            id="input"
+            rows="2"
+            required
+            placeholder="Ask anything, or attach an image, a PDF or a voice note."
+          ></textarea>
+          <div id="attachments" class="attachments"></div>
+          <div class="tools">
+            <button type="button" id="attach" class="icon-button" aria-label="Attach a file">
+              <svg
+                aria-hidden="true"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              >
+                <path
+                  d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"
+                />
+              </svg>
+            </button>
+            <input
+              type="file"
+              id="file"
+              hidden
+              multiple
+              accept="image/png,image/jpeg,image/webp,image/gif,application/pdf"
+            />
+            <button type="button" id="record" class="icon-button" aria-label="Record a voice note">
+              <svg
+                aria-hidden="true"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              >
+                <rect x="9" y="3" width="6" height="11" rx="3" />
+                <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+              </svg>
+            </button>
+            <label class="field"
+              >Model
+              <select id="model">
+                <option value="">Default</option>
+              </select></label
+            >
+            <label class="field">
+              Reasoning
+              <select id="effort">
+                <option value="low" selected>Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </label>
+            <button type="button" id="stop" hidden>
+              <span class="stop-mark" aria-hidden="true"></span>Stop
+            </button>
+            <button type="submit" id="send">Send</button>
+          </div>
+        </div>
+        <p id="composer-note" role="status"></p>
+      </form>
+    </div>
+
+    <aside id="trace" aria-label="Run trace">
+      <h2>This run</h2>
+      <div id="trace-body">
+        <p class="trace-empty">
+          Runs show up here. Open a call to see exactly what was sent and what came back.
+        </p>
+      </div>
+      <div class="totals">
+        <div>
+          <div class="total" id="total-cost">—</div>
+          <div class="total-label">cost</div>
+        </div>
+        <div>
+          <div class="total" id="total-tokens">—</div>
+          <div class="total-label">tokens</div>
+        </div>
+        <div>
+          <div class="total" id="total-cached">—</div>
+          <div class="total-label">cached</div>
+        </div>
+      </div>
+    </aside>
 
     <script
       src="https://cdn.jsdelivr.net/npm/marked@18.0.2/lib/marked.umd.js"
@@ -43,6 +216,7 @@
       integrity="sha384-ikETfzsmSTEkyr7smbhW6mdO8o44Zro09Sk1uC9pbG6ZTJA0wK6v37pwx8h+3VRC"
       crossorigin="anonymous"
     ></script>
+    <script type="module" src="/theme.js"></script>
     <script type="module" src="/chat.js"></script>
   </body>
 </html>
