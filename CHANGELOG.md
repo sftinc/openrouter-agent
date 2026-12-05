@@ -5,6 +5,59 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0](https://github.com/sftinc/openrouter-agent/compare/v2.0.0...v2.1.0) (2026-12-05)
+
+### ⚠ BREAKING CHANGES
+
+* **agent:** a turn's tool calls now run at the same time by default. Set parallelTools: false on the agent to run them one at a time, as before.
+* **agent:** AgentEvent has a new member, "tool:approval", so code that handles every event type must add a case for it.
+* **openrouter:** chat.complete is now chat.create and chat.completeStream is now chat.createStream. The old names are removed.
+* **tool:** deps.complete is now deps.chat. The old name is removed.
+* **agent:** Result.stopReason has a new value, "max_cost", so code that handles every stop reason must add a case for it.
+* **tool:** ToolDeps has a new required member, decide, so a hand-built ToolDeps must supply it, and UsageLogSource has a new member, "decide".
+* **tool:** ToolDeps has two new required members, toolUseId and startedAt, so a hand-built ToolDeps must supply them.
+* **types:** Usage.cost_details, and its upstream_inference_cost and server_tool_cost fields, can be null. Code that reads them must handle null.
+
+### Added
+
+* **agent:** ask for approval before a tool runs ([3a89e6a](https://github.com/sftinc/openrouter-agent/commit/3a89e6a7b6bf1ffbb5bd9283db9dcdbc999b7171))
+* **agent:** run a turn's tool calls in parallel ([9865603](https://github.com/sftinc/openrouter-agent/commit/986560310cdf11d8d074829a4bf05912bfc05bff))
+* **agent:** stop a run at a spending cap with stopReason "max_cost" ([ff36659](https://github.com/sftinc/openrouter-agent/commit/ff366597e8d8eb9aa9ef7e9cb9f40b0a88930499))
+* default to gpt-6.1-terra for chat and gpt-transcribe for transcription ([74451e0](https://github.com/sftinc/openrouter-agent/commit/74451e0318916207dbdc0f3a643510e2092f4531))
+* **examples:** add model and effort pickers, image and PDF attachments and voice notes to the full demo composer ([58aaae3](https://github.com/sftinc/openrouter-agent/commit/58aaae3047265f3cd130173bd78373b97a53e5f1))
+* **examples:** add model, attachment, history, delete and transcription routes to the full demo server ([f1f152d](https://github.com/sftinc/openrouter-agent/commit/f1f152d6fb67f8949842ff531d5b2dc825619c53))
+* **examples:** add ticket triage, a session memory and prompt caching to the full demo agent ([2dfd071](https://github.com/sftinc/openrouter-agent/commit/2dfd07139bba2d2be2cf1984f752ffbf6614623f))
+* **examples:** ask before the full demo saves a note, with approve and deny in the trace ([7aec0a7](https://github.com/sftinc/openrouter-agent/commit/7aec0a7fedc6fa39f5421952d826ad9106d2388a))
+* **examples:** cap each full demo run at $1 and show spend against the cap ([ada2265](https://github.com/sftinc/openrouter-agent/commit/ada22657c0b704c15287c936f255c20e0e09c55e))
+* **examples:** give the full demo a three-pane layout with light, dark and device themes ([3f6858d](https://github.com/sftinc/openrouter-agent/commit/3f6858d3a8b0f1a756c204c33c8e5342a855c51a))
+* **examples:** keep several chats in the full demo, with history reload and an in-row delete confirm ([c16b773](https://github.com/sftinc/openrouter-agent/commit/c16b773f107cb0b0e8d2718bf0e9c730dfb2a0d7))
+* **examples:** show a live run trace in the full demo, with arguments, results, retries, sub-agents and usage ([c47217b](https://github.com/sftinc/openrouter-agent/commit/c47217bafba07b1c4296e6243fd58d3142d411d6))
+* **examples:** show web search progress and parallel tool calls in the full demo trace ([a9748a6](https://github.com/sftinc/openrouter-agent/commit/a9748a6a07c280cc11d40a0937b0ac4d0be59dd0))
+* **examples:** stream full demo answers live, with reasoning, tool chips, sources, triage and stop banners ([fc38252](https://github.com/sftinc/openrouter-agent/commit/fc38252874ca56ebd2a89b8fd67f1cbdebb5ab38))
+* **openrouter:** add client.decisions.create for the alpha Decisions endpoint ([688ce22](https://github.com/sftinc/openrouter-agent/commit/688ce22b672f8018d9da04238d0660a814178df6))
+* **openrouter:** define the default models in one file and export them ([7b773c8](https://github.com/sftinc/openrouter-agent/commit/7b773c85e814bc32f41891ced7a243e644800b80))
+* **tool:** add deps.decide ([d2844de](https://github.com/sftinc/openrouter-agent/commit/d2844de04743a6c544a08c7b9d87714d61fd2eeb))
+* **tool:** give tools their call id and start time in deps ([a9fbde1](https://github.com/sftinc/openrouter-agent/commit/a9fbde19d31c4ee19224745ef7664348483f857a))
+* **types:** export CompletionChunk, StreamingChoice, ToolCallDelta, NonStreamingChoice, ErrorResponse, FunctionTool and RetryBudget from the package root ([98c4cf3](https://github.com/sftinc/openrouter-agent/commit/98c4cf3361488b014b36e256aa635494562c3239))
+
+### Fixed
+
+* **types:** allow null in Usage.cost_details, as OpenRouter sends it ([e60a6ef](https://github.com/sftinc/openrouter-agent/commit/e60a6efb52fe3def44da6d0376e8e551fa036013))
+
+### Changed
+
+* **agent:** merge duplicated display, tool:end and error-envelope code in the run loop ([9f5f890](https://github.com/sftinc/openrouter-agent/commit/9f5f890fc823633653b79332b819786f2f3d97c0))
+* **agent:** run a sub-agent without keeping a copy of its events ([2a66c16](https://github.com/sftinc/openrouter-agent/commit/2a66c16f9c545af9306b27b48cf30ca289542281))
+* define INNER_RESULT_KEY in src/types and remove the runtime import cycles ([96482c5](https://github.com/sftinc/openrouter-agent/commit/96482c5ff4f3e7c9abbf48ece0c62f6a86e78d80))
+* import across folders only through folder indexes ([06b3734](https://github.com/sftinc/openrouter-agent/commit/06b37348ea26bcfa3f65c4dc7caa878e3330a370))
+* **openrouter:** define the embeddings types in embeddings.ts ([941edf9](https://github.com/sftinc/openrouter-agent/commit/941edf9881d6a3d36baccb006e6fe7a47baf4342))
+* **openrouter:** log chat.complete's response once under OPENROUTER_DEBUG ([4b3ec85](https://github.com/sftinc/openrouter-agent/commit/4b3ec858c05a852c25358bb530e45107695aff31))
+* **openrouter:** make the transport's base URL the API root ([0ed7b65](https://github.com/sftinc/openrouter-agent/commit/0ed7b6598b348d9b1ff616298c76342ef2352f48))
+* **openrouter:** rename chat.complete and chat.completeStream to create and createStream ([b27bd2c](https://github.com/sftinc/openrouter-agent/commit/b27bd2cefd32e16a56a7d5f5ca391ee20a1dea5d))
+* **openrouter:** share request-option parsing and withoutUndefined across namespaces ([619af5a](https://github.com/sftinc/openrouter-agent/commit/619af5ac26bc716bb69cfce202283ca8e2b27bf9))
+* remove unused exports and re-exports outside folder indexes ([93f1e25](https://github.com/sftinc/openrouter-agent/commit/93f1e25e02475127c46c290ad1bc778c8886adcf))
+* **tool:** rename deps.complete to deps.chat ([4a2d0e0](https://github.com/sftinc/openrouter-agent/commit/4a2d0e094fd767cc50b123783e7a11fea2ac29d4))
+
 ## [2.0.0](https://github.com/sftinc/openrouter-agent/compare/v1.7.0...v2.0.0) (2026-12-04)
 
 
