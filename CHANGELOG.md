@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.1](https://github.com/sftinc/openrouter-agent/compare/v2.1.0...v2.1.1) (2026-12-05)
+
+### Added
+
+* **examples:** pin a sent message to the top of the full demo and keep the cursor in the message box ([04a35de](https://github.com/sftinc/openrouter-agent/commit/04a35de081dc0ec3672797390a0f7f0310b79d7a))
+
 ## [2.1.0](https://github.com/sftinc/openrouter-agent/compare/v2.0.0...v2.1.0) (2026-12-05)
 
 ### ⚠ BREAKING CHANGES
