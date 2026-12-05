@@ -82,8 +82,26 @@ export function addUserMessage(listEl, text, attachments = []) {
     listEl.append(group);
     added = group;
   }
-  scrollDown(listEl);
   return added;
+}
+
+/**
+ * Scrolls the pane so `messageEl` sits at its top, with the answer to come shown below it.
+ * It lands where the previous message ends, so none of that message shows above it. The list
+ * gets a min-height so there is room to scroll that far while the answer is still short.
+ */
+export function pinToTop(listEl, messageEl) {
+  const pane = listEl.parentElement;
+  if (!pane) return;
+  const { paddingTop, paddingBottom } = getComputedStyle(pane);
+  const above = messageEl.previousElementSibling;
+  const edge = above
+    ? above.getBoundingClientRect().bottom
+    : messageEl.getBoundingClientRect().top - parseFloat(paddingTop);
+  const target = pane.scrollTop + edge - pane.getBoundingClientRect().top;
+  const padding = parseFloat(paddingTop) + parseFloat(paddingBottom);
+  listEl.style.minHeight = `${target + pane.clientHeight - padding}px`;
+  pane.scrollTop = target;
 }
 
 /** `kind` is "error" for a red banner; any other kind is a neutral one. */
@@ -129,8 +147,6 @@ export class Turn {
 
   render() {
     this.frame = 0;
-    const pane = this.listEl.parentElement;
-    const stick = !pane || pane.scrollHeight - pane.scrollTop - pane.clientHeight < 80;
     if (this.buffer) renderMarkdown(this.answer, this.buffer);
     else this.answer.replaceChildren();
     this.answer.hidden = this.ended && !this.buffer;
@@ -138,7 +154,6 @@ export class Turn {
       const last = this.answer.lastElementChild;
       (last?.matches("p") ? last : this.answer).append(this.caret);
     }
-    if (stick) scrollDown(this.listEl);
   }
 
   appendDelta(text) {

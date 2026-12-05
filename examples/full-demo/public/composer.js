@@ -143,6 +143,7 @@ export function initComposer({ onSend, onStop }) {
     renderChips();
     note("");
     onSend({ message, attachments, model: modelSelect.value, effort: effortSelect.value });
+    input.focus();
   });
 
   input.addEventListener("keydown", (e) => {

@@ -3,6 +3,7 @@ import {
   addUserMessage,
   createMessageList,
   createTurn,
+  pinToTop,
   renderHistory,
   showBanner,
   triageChips,
@@ -164,6 +165,7 @@ export function newChat() {
   // An empty chat is already the one to type in.
   const fresh = active && !active.id && !active.controller && !active.listEl.hasChildNodes();
   show(fresh ? active : makeState(null, ""));
+  composer.focus();
 }
 
 /** Shows a chat from this page, or loads it from the server first. */
@@ -347,10 +349,12 @@ export async function send(state, { message, attachments = [], model, effort }) 
   const run = { errorShown: false, ended: false };
   if (state === active) composer.setRunning(true);
   const bubble = addUserMessage(state.listEl, message, attachments);
+  pinToTop(state.listEl, bubble);
   // The server refused the message before any run began: take the bubble back out and give
   // the draft back, so sending again does not show it twice.
   const restore = () => {
     bubble.remove();
+    state.listEl.style.minHeight = "";
     composer.setText(message);
     composer.setAttachments(attachments);
   };
@@ -425,4 +429,3 @@ export function stop(state) {
 newChatButton.addEventListener("click", newChat);
 
 newChat();
-composer.focus();
