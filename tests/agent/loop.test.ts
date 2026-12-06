@@ -2976,6 +2976,35 @@ describe("runLoop — assistant message fields", () => {
     ).toMatchObject(expected);
   });
 
+  test("drops reasoning from earlier runs but replays this run's", async () => {
+    const store = new InMemorySessionStore();
+    await store.set("s1", [
+      { role: "user", content: "earlier" },
+      {
+        role: "assistant",
+        content: "earlier reply",
+        reasoning: "old",
+        reasoning_details: [{ type: "reasoning.text", index: 0, text: "old", signature: "s0" }],
+      },
+    ]);
+    const cfg = mkConfig({ tools: [echoTool()], sessionStore: store });
+    (cfg.openrouter.createStream as any).mockImplementationOnce(() =>
+      mockStream([
+        deltaChunk({
+          reasoning: "new",
+          reasoning_details: [{ type: "reasoning.text", index: 0, text: "new", signature: "s1" }],
+        }),
+        deltaChunk({ content: null, tool_calls: [{ index: 0, ...echoCall }] }, "tool_calls"),
+      ]),
+    );
+    await runLoop(cfg, "hi", { sessionId: "s1" }, collect([]));
+    const [earlier, current] = (
+      cfg.openrouter.createStream as any
+    ).mock.calls[1][0].messages.filter((m: any) => m.role === "assistant");
+    expect(earlier).toEqual({ role: "assistant", content: "earlier reply" });
+    expect(current).toMatchObject({ reasoning: "new", reasoning_details: [{ signature: "s1" }] });
+  });
+
   test("keeps a refusal on the last message of a content_filter turn", async () => {
     const cfg = mkConfig();
     (cfg.openrouter.createStream as any).mockImplementationOnce(() =>

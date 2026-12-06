@@ -644,7 +644,7 @@ Source: `src/agent/loop.ts`. `runLoop` is the lower-level driver behind `Agent.r
 ### Lifecycle
 
 1. **`agent:start`** — emitted immediately with the assigned `runId`, before any I/O (`src/agent/loop.ts`, `runLoop`).
-2. **Session load** — if both `options.sessionId` and `config.sessionStore` are set, prior messages are read; a `get` that throws ends the run with `stopReason = "error"` (an `error` event, then `agent:end`) and no turn runs. `system`-role messages from the store are stripped (the system prompt is agent config, not conversation) (`src/agent/loop.ts`, `runLoop` and `resolveInitialMessages`).
+2. **Session load** — if both `options.sessionId` and `config.sessionStore` are set, prior messages are read; a `get` that throws ends the run with `stopReason = "error"` (an `error` event, then `agent:end`) and no turn runs. `system`-role messages from the store are stripped (the system prompt is agent config, not conversation), and so are `reasoning` and `reasoning_details` on stored assistant messages: providers can reject a thinking block once the system prompt or tools differ from the request that produced it, and only the current run's tool loop needs them (`src/agent/loop.ts`, `runLoop` and `resolveInitialMessages`).
 3. **Initial messages** — built per `resolveInitialMessages` precedence (`options.system` > embedded `system` in `input` > `config.systemPrompt`). The system message is prepended only on the wire, never stored on the in-memory conversation list (`src/agent/loop.ts`, `resolveInitialMessages`).
 4. **Turn loop**, up to `maxTurns`:
    - If `signal.aborted`, set `stopReason = "aborted"` and break.
@@ -652,7 +652,7 @@ Source: `src/agent/loop.ts`. `runLoop` is the lower-level driver behind `Agent.r
    - Stream a completion (`config.openrouter.createStream`). Collect chunks, emit `message:delta` per non-empty content; fold the turn with the assembler (`assembleCompletionsResponse` in `src/openrouter/assembleCompletionsResponse.ts`). A retried attempt's chunks are dropped, so only the successful attempt is folded.
    - On thrown stream error: if aborted, `stopReason = "aborted"`; otherwise `stopReason = "error"`, emit `error`, break.
    - If `finish_reason` is `length` or `content_filter` (a cut-off turn), drop the turn's tool calls: they may be truncated and would never be answered.
-   - Append the assembled assistant message and emit `message` (`message:preamble` when it has tool calls). The message carries `reasoning`, `reasoning_details`, `refusal` and `annotations` when the model sent them, so they are saved to the session and sent back on the next request. A tool call with no id gets a `call_…` id.
+   - Append the assembled assistant message and emit `message` (`message:preamble` when it has tool calls). The message carries `reasoning`, `reasoning_details`, `refusal` and `annotations` when the model sent them, so they are sent back on the rest of this run's requests and saved to the session (a later run drops the reasoning on load, see step 2). A tool call with no id gets a `call_…` id.
    - On a provider error (chunk-level, choice-level, or `finish_reason === "error"`, which is reported as code 502): `stopReason = "error"`, emit `error`, break.
    - On a cut-off turn (`length` → `length`, `content_filter` → `content_filter`): set the mapped `stopReason`, break. The saved assistant message has no `tool_calls`.
    - If no tool calls: `stopReason = "done"`, break.

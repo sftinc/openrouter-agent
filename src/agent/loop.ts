@@ -753,7 +753,9 @@ async function executeToolCall(
  * @param systemFromConfig Default system prompt from
  *   {@link RunLoopConfig.systemPrompt}.
  * @param sessionMessages Persisted prior messages from the session store,
- *   or `null` if no session is in use.
+ *   or `null` if no session is in use. Their assistant messages lose
+ *   `reasoning` and `reasoning_details`: a thinking block is signed against
+ *   the request that produced it, and the system prompt or tools may differ now.
  * @returns An object with three fields:
  *   - `system`: the resolved system prompt value — either a `string`,
  *     a `(ctx) => string` function (evaluated lazily by `wireMessages`
@@ -793,7 +795,14 @@ function resolveInitialMessages(
   let sessionCount = 0;
   if (sessionMessages) {
     for (const m of sessionMessages) {
-      if (m.role !== "system") {
+      if (m.role === "assistant") {
+        // Thinking blocks are signed against the request they came from, and some
+        // providers reject them once the system prompt or tools change. Only the
+        // current run's tool loop needs them, so earlier runs' are dropped.
+        const { reasoning: _r, reasoning_details: _rd, ...rest } = m;
+        messages.push(rest);
+        sessionCount++;
+      } else if (m.role !== "system") {
         messages.push(m);
         sessionCount++;
       }
@@ -839,7 +848,8 @@ const withToolCallIds = (calls: ToolCall[]): ToolCall[] =>
  *
  * Lifecycle:
  *  1. Emit `agent:start` with the assigned `runId`.
- *  2. Load prior session messages (if `sessionId` and `sessionStore` are set).
+ *  2. Load prior session messages (if `sessionId` and `sessionStore` are set),
+ *     dropping `reasoning` and `reasoning_details` from their assistant messages.
  *  3. Loop up to `maxTurns` times:
  *     - Stream a completion, collecting its chunks and emitting `message:delta`
  *       per non-empty text chunk, then fold the turn with
@@ -848,7 +858,7 @@ const withToolCallIds = (calls: ToolCall[]): ToolCall[] =>
  *     - Emit the assembled assistant message as `message` (or
  *       `message:preamble` when it has tool calls). It keeps `reasoning`,
  *       `reasoning_details`, `refusal` and `annotations` when the model sent
- *       them, so they are saved and replayed on the next request; a missing
+ *       them, so they are saved and replayed on this run's next request; a missing
  *       tool-call id is filled with a `call_…` id.
  *     - On a chunk-level or choice-level error, or finish_reason `"error"`
  *       (reported as code 502): terminate with `stopReason: "error"`. Before
