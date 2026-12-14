@@ -216,7 +216,10 @@ const webSearch = new Tool({
  * be configured on a subagent:
  *
  * - **`client`** — per-agent {@link LLMConfig} overrides. The researcher
- *   runs on a different model with a higher token budget and
+ *   sets no model, so it always runs on the default chat model
+ *   (`DEFAULT_CHAT_MODEL`); the browser's model picker changes only the
+ *   orchestrator, because a subagent doesn't inherit the parent run's
+ *   per-run `client`. It does set its own token budget, temperature and
  *   `reasoning.effort: 'medium'`, layered on top of the global defaults
  *   registered above. Transport-level fields (`title`, `referer`, `apiKey`)
  *   live on the client itself, not here.
