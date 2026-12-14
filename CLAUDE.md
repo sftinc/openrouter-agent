@@ -29,6 +29,7 @@ Only `docs/api/` is tracked under `docs/`; the rest is gitignored and local.
 
 - `npm install` — install dependencies
 - `npm run typecheck` — typecheck `src/`, `tests/`, `examples/` and the README and docs/api code samples
+- `npm run lint` — oxlint with type-aware rules (`.oxlintrc.json`), then `tsc --noEmit`. `require-yield` is off under `tests/`, where mock streams that throw before yielding must still be generators
 - `npm test` — run the Vitest suite once
 - `npm run test:watch` — watch mode
 - `npm run build` — emit `dist/`

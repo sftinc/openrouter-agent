@@ -55,7 +55,8 @@
     "release": "commit-and-tag-version",
     "release:minor": "commit-and-tag-version --release-as minor",
     "release:patch": "commit-and-tag-version --release-as patch",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "lint": "oxlint --type-aware && tsc --noEmit"
   },
   "peerDependencies": {
     "zod": "^4.6.6"
@@ -63,6 +64,8 @@
   "devDependencies": {
     "@types/node": "^22.20.7",
     "commit-and-tag-version": "^13.5.0",
+    "oxlint": "^1.98.0",
+    "oxlint-tsgolint": "^7.0.2009",
     "prettier": "^3.10.2",
     "tsx": "^4.7.0",
     "typescript": "^7.0.2",
