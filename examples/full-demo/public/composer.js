@@ -17,7 +17,8 @@ const PDF_ICON =
 function toBase64(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
+    reader.onload = () =>
+      resolve(/** @type {string} */ (reader.result).replace(/^data:[^,]*,/, ""));
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
@@ -130,7 +131,7 @@ export function initComposer({ onSend, onStop }) {
   fileInput.addEventListener("change", () => {
     const picked = [...fileInput.files];
     fileInput.value = "";
-    addFiles(picked);
+    void addFiles(picked);
   });
 
   form.addEventListener("submit", (e) => {
@@ -208,7 +209,7 @@ export function initComposer({ onSend, onStop }) {
         const { mimeType } = current;
         const format = Object.entries(AUDIO_FORMATS).find(([p]) => mimeType.startsWith(p))?.[1];
         if (!format) return note("This browser records audio in a format the demo can't send.");
-        transcribe(new Blob(chunks, { type: mimeType }), format);
+        void transcribe(new Blob(chunks, { type: mimeType }), format);
       });
       current.start();
       recorder = current;

@@ -134,7 +134,6 @@ export async function consumeAgentEvents(
         // exhaustiveness check — TS errors here if a new AgentEvent variant
         // is added without updating this switch and AgentEventHandlers.
         const _never: never = event;
-        void _never;
       }
     }
     if (handlers.onAny) await handlers.onAny(event);

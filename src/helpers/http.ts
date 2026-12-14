@@ -97,7 +97,7 @@ export async function handleAgentRun(
     run = agent.run(input, {
       sessionId,
       signal: abort.signal,
-      ...(options.runOptions ?? {}),
+      ...options.runOptions,
     });
   } catch (err) {
     if (err instanceof SessionBusyError) {
@@ -108,7 +108,7 @@ export async function handleAgentRun(
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
         ...sessionHeader,
-        ...(options.headers ?? {}),
+        ...options.headers,
       };
       res.writeHead(409, headers);
       res.write(JSON.stringify({ error: "session busy", sessionId }));
@@ -120,7 +120,7 @@ export async function handleAgentRun(
 
   await pipeEventsToNodeResponse(run, res, {
     abort,
-    headers: { ...sessionHeader, ...(options.headers ?? {}) },
+    headers: { ...sessionHeader, ...options.headers },
   });
 }
 
@@ -170,14 +170,14 @@ export async function handleAgentRunWebResponse(
     run = agent.run(input, {
       sessionId,
       signal: abort.signal,
-      ...(options.runOptions ?? {}),
+      ...options.runOptions,
     });
   } catch (err) {
     if (err instanceof SessionBusyError) {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
         ...sessionHeader,
-        ...(options.headers ?? {}),
+        ...options.headers,
       };
       return new Response(JSON.stringify({ error: "session busy", sessionId }), {
         status: 409,
@@ -189,6 +189,6 @@ export async function handleAgentRunWebResponse(
 
   return eventsToWebResponse(run, {
     abort,
-    headers: { ...sessionHeader, ...(options.headers ?? {}) },
+    headers: { ...sessionHeader, ...options.headers },
   });
 }

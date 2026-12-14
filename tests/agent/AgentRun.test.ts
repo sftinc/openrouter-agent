@@ -84,7 +84,7 @@ describe("AgentRun", () => {
       throw new Error("kaboom");
     });
     await expect(async () => {
-      for await (const _ of run2) void _;
+      for await (const _ of run2);
     }).rejects.toThrow("kaboom");
   });
 

@@ -14,7 +14,7 @@ import {
 } from "../../src/openrouter/index.js";
 import type { Message, ToolCall, Usage } from "../../src/types/index.js";
 import { flattenUsageLog } from "../../src/index.js";
-import { mockCompletionChunks, sseOfChunks, mockOkSse } from "../fixtures/completions.js";
+import { mockOkSse } from "../fixtures/completions.js";
 
 /**
  * Build a series of CompletionChunks that emit `content` as a single text
@@ -2197,7 +2197,10 @@ describe("runLoop — function-form systemPrompt", () => {
     await runLoop(
       cfg,
       "hi",
-      { context: { user: "alice" }, system: (ctx) => `override for ${ctx?.user ?? "?"}` },
+      {
+        context: { user: "alice" },
+        system: (ctx) => `override for ${(ctx?.user as string | undefined) ?? "?"}`,
+      },
       () => {},
     );
 

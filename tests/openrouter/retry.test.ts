@@ -7,7 +7,6 @@ import {
   abortableSleep,
   createRetryBudget,
   withRetry,
-  type RetryBudget,
   type RetryConfig,
 } from "../../src/openrouter/retry.js";
 import { StreamTruncatedError, IdleTimeoutError } from "../../src/openrouter/errors.js";
@@ -114,7 +113,7 @@ describe("abortableSleep", () => {
     vi.useFakeTimers();
     const p = abortableSleep(100);
     let resolved = false;
-    p.then(() => {
+    void p.then(() => {
       resolved = true;
     });
     await vi.advanceTimersByTimeAsync(99);

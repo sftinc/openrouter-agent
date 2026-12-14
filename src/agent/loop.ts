@@ -40,13 +40,7 @@ import type { ToolCall } from "../types/index.js";
 import { Tool } from "../tool/index.js";
 import type { ToolDeps, ToolResult } from "../tool/index.js";
 import type { SessionStore } from "../session/index.js";
-import type {
-  AgentDisplayHooks,
-  AgentEvent,
-  EventDisplay,
-  EventEmit,
-  ToolApprovalRequest,
-} from "./events.js";
+import type { AgentDisplayHooks, EventDisplay, EventEmit, ToolApprovalRequest } from "./events.js";
 import {
   generateId,
   mergeNumericRecords,

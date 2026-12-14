@@ -1,5 +1,4 @@
 import { describe, test, expect, vi } from "vitest";
-import { z } from "zod";
 import { Agent, SessionBusyError, setOpenRouterClient } from "../../src/index.js";
 import type { AgentEvent } from "../../src/agent/events.js";
 import { handleAgentRun, handleAgentRunWebResponse } from "../../src/helpers/http.js";

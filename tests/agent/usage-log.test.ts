@@ -60,7 +60,7 @@ describe("usageLog — tool entries", () => {
   test("deps.chat from a tool appends a 'tool' entry attributed to the calling tool", async () => {
     const client = new OpenRouterClient({ apiKey: "test" });
     let mainTurn = 0;
-    vi.spyOn(client.chat, "createStream").mockImplementation(async function* (req: any) {
+    vi.spyOn(client.chat, "createStream").mockImplementation(async function* () {
       mainTurn++;
       if (mainTurn === 1) {
         yield {

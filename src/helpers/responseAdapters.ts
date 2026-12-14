@@ -94,7 +94,7 @@ export async function pipeEventsToNodeResponse(
   res: NodeResponseLike,
   options: ResponseAdapterOptions = {},
 ): Promise<void> {
-  const headers = { ...NDJSON_DEFAULT_HEADERS, ...(options.headers ?? {}) };
+  const headers = { ...NDJSON_DEFAULT_HEADERS, ...options.headers };
   res.writeHead(options.status ?? 200, headers);
   const abort = options.abort;
   if (abort) {
@@ -147,7 +147,7 @@ export function eventsToWebResponse(
   source: AsyncIterable<AgentEvent>,
   options: ResponseAdapterOptions = {},
 ): Response {
-  const headers = { ...NDJSON_DEFAULT_HEADERS, ...(options.headers ?? {}) };
+  const headers = { ...NDJSON_DEFAULT_HEADERS, ...options.headers };
   const encoder = new TextEncoder();
   let iterator: AsyncIterator<string> | undefined;
   const stream = new ReadableStream<Uint8Array>({

@@ -140,6 +140,8 @@ export class AgentRun implements PromiseLike<Result>, AsyncIterable<AgentEvent> 
    * @param onrejected Optional callback invoked with the rejection reason.
    * @returns A `PromiseLike` resolving to whichever handler value applies.
    */
+  // A thenable on purpose: `await agent.run(...)` gives the Result.
+  // oxlint-disable-next-line unicorn/no-thenable
   then<TResult1 = Result, TResult2 = never>(
     onfulfilled?: ((value: Result) => TResult1 | PromiseLike<TResult1>) | null,
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
@@ -166,7 +168,6 @@ export class AgentRun implements PromiseLike<Result>, AsyncIterable<AgentEvent> 
     }
     this.iteratorAttached = true;
 
-    const self = this;
     return {
       /**
        * Advance the iterator. Drains buffered events first; otherwise waits
@@ -176,17 +177,17 @@ export class AgentRun implements PromiseLike<Result>, AsyncIterable<AgentEvent> 
        *   terminated and the buffer is empty.
        * @throws Re-throws any error captured from the run's start callback.
        */
-      async next(): Promise<IteratorResult<AgentEvent>> {
+      next: async (): Promise<IteratorResult<AgentEvent>> => {
         while (true) {
-          if (self.buffer.length > 0) {
-            return { value: self.buffer.shift()!, done: false };
+          if (this.buffer.length > 0) {
+            return { value: this.buffer.shift()!, done: false };
           }
-          if (self.done) {
-            if (self.error) throw self.error;
+          if (this.done) {
+            if (this.error) throw this.error;
             return { value: undefined as any, done: true };
           }
           await new Promise<void>((resolve) => {
-            self.resolveNext = resolve;
+            this.resolveNext = resolve;
           });
         }
       },

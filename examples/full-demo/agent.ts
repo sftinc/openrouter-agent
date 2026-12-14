@@ -73,6 +73,7 @@ const calculator = new Tool({
       throw new Error(`"${expression}" contains non-math characters`);
     }
     await randomDelay(1000, 2000);
+    // oxlint-disable-next-line typescript/no-implied-eval -- checked to be arithmetic only above
     const result = Function(`"use strict"; return (${expression});`)() as number;
     return String(result);
   },

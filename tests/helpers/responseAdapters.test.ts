@@ -109,7 +109,6 @@ describe("pipeEventsToNodeResponse", () => {
 describe("pipeEventsToNodeResponse — Gap 1 (error listener)", () => {
   test("aborts the run when the response emits an 'error' event", async () => {
     const writes: string[] = [];
-    let closeListener: (() => void) | undefined;
     let errorListener: ((err: Error) => void) | undefined;
     const res = {
       writeHead: () => {},
@@ -120,12 +119,9 @@ describe("pipeEventsToNodeResponse — Gap 1 (error listener)", () => {
       end: () => {},
       writableEnded: false,
       on: (ev: string, listener: (...args: unknown[]) => void) => {
-        if (ev === "close") closeListener = listener as () => void;
         if (ev === "error") errorListener = listener as (err: Error) => void;
       },
     };
-
-    void closeListener; // declared for symmetry; only errorListener is exercised
 
     const ctrl = new AbortController();
     const events = (async function* () {
