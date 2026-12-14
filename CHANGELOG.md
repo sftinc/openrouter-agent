@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.2](https://github.com/sftinc/openrouter-agent/compare/v2.2.1...v2.2.2) (2026-12-14)
+
+### Changed
+
+* drop parameter properties and enable erasableSyntaxOnly ([84e0df3](https://github.com/sftinc/openrouter-agent/commit/84e0df39a54a4a1aec1463553c7d20697c509722))
+
 ## [2.2.1](https://github.com/sftinc/openrouter-agent/compare/v2.2.0...v2.2.1) (2026-12-14)
 
 ### Fixed
