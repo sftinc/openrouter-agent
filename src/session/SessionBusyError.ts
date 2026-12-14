@@ -38,6 +38,8 @@ export class SessionBusyError extends Error {
    * would fail (e.g. duplicated module copies).
    */
   readonly code = "SESSION_BUSY";
+  /** The session that already has a run in flight. */
+  readonly sessionId: string;
   /**
    * Construct a new {@link SessionBusyError}.
    *
@@ -50,8 +52,9 @@ export class SessionBusyError extends Error {
    *   running. Exposed publicly as a readonly property so handlers can
    *   include it in user-facing error responses.
    */
-  constructor(public readonly sessionId: string) {
+  constructor(sessionId: string) {
     super(`session "${sessionId}" already has an active run`);
+    this.sessionId = sessionId;
     this.name = "SessionBusyError";
   }
 }

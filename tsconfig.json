@@ -7,6 +7,7 @@
     "moduleResolution": "NodeNext",
     "strict": true,
     "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
     "skipLibCheck": true,
     "noUncheckedIndexedAccess": true,
     "outDir": "dist",

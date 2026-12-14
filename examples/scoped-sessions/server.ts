@@ -56,7 +56,11 @@ setOpenRouterClient({
 class ClientScopedInMemorySessionStore implements SessionStore {
   private static readonly db = new Map<string, { ownerId: string; record: SessionRecord }>();
 
-  constructor(private readonly clientId: string) {}
+  private readonly clientId: string;
+
+  constructor(clientId: string) {
+    this.clientId = clientId;
+  }
 
   async get(sessionId: string): Promise<SessionRecord | null> {
     const entry = ClientScopedInMemorySessionStore.db.get(sessionId);
