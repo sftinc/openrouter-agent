@@ -25,6 +25,10 @@ Two `src/` folders have no file of their own:
 
 Only `docs/api/` is tracked under `docs/`; the rest is gitignored and local.
 
+## Overrides of the repo standards
+
+- **Node floor stays at 22** (`engines` `>=22`, `@types/node` `^22`), not the standards' `>=26.15`. This is a published library, and Node 22 and 24 are still supported releases its users run. CI tests Node 22, 24 and 26. Raise the floor only as a deliberate breaking change.
+
 ## Commands
 
 - `npm install` — install dependencies
