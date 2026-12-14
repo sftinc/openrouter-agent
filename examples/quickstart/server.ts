@@ -28,8 +28,11 @@ setOpenRouterClient({
 const calculator = new Tool<{ expression: string }>({
   name: "calculator",
   description: "Evaluate a basic arithmetic expression.",
-  inputSchema: z.object({ expression: z.string() }),
-  execute: async ({ expression }) => String(Function(`"use strict"; return (${expression});`)()),
+  // Only digits, operators, parentheses and spaces reach the evaluator below.
+  inputSchema: z.object({ expression: z.string().regex(/^[0-9+\-*/().\s]+$/) }),
+  execute: async ({ expression }) =>
+    // oxlint-disable-next-line typescript/no-implied-eval -- input is arithmetic only (schema above)
+    String(Function(`"use strict"; return (${expression});`)()),
 });
 
 const agent = new Agent({
