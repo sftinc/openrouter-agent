@@ -1000,6 +1000,11 @@ export async function runLoop(
     usageLog.push(e);
   };
 
+  // The model a chat request asked for: its own `model`, else the client's
+  // chat default. Logged only when the response names no model.
+  const requestedModel = (model: string | undefined): string | undefined =>
+    model ?? config.openrouterClient?.chat.defaults.model;
+
   // Index of the assistant message currently invoking a tool batch. Set just
   // before the batch starts and reset to -1 once its results are appended.
   // Sibling calls may run at the same time, so `getMessages()` cuts here and
@@ -1037,6 +1042,8 @@ export async function runLoop(
               generationId: res.id || undefined,
               toolUseId: toolCallId,
               toolName,
+              model: res.model || requestedModel(opts?.client?.model ?? overrides.model),
+              provider: res.provider,
               usage: res.usage,
             });
           }
@@ -1124,6 +1131,8 @@ export async function runLoop(
             generationId: response.id || undefined,
             toolUseId: toolCallId,
             toolName,
+            model: response.model,
+            provider: response.provider,
             decisionModel: response.model,
             usage: u,
           });
@@ -1222,6 +1231,8 @@ export async function runLoop(
     let assembled: CompletionsResponse | undefined;
     let turnError: OpenRouterError | undefined;
     let generationId: string | null = null;
+    let servedModel: string | undefined;
+    let servedProvider: string | undefined;
     let turnUsage: Usage | undefined;
     // Sticky across attempts within a turn: once any content delta has been
     // emitted to the consumer, the B2 boundary is crossed permanently for
@@ -1236,6 +1247,8 @@ export async function runLoop(
             assembled = undefined;
             turnError = undefined;
             generationId = null;
+            servedModel = undefined;
+            servedProvider = undefined;
             turnUsage = undefined;
           }
 
@@ -1246,6 +1259,8 @@ export async function runLoop(
           )) {
             chunks.push(chunk);
             if (!generationId && chunk.id) generationId = chunk.id;
+            if (!servedModel && chunk.model) servedModel = chunk.model;
+            if (chunk.provider) servedProvider = chunk.provider;
             if (chunk.usage) turnUsage = chunk.usage;
             const content = chunk.choices?.[0]?.delta?.content;
             if (typeof content === "string" && content.length > 0) {
@@ -1282,11 +1297,15 @@ export async function runLoop(
                 runId,
                 parentRunId,
                 generationId: generationId ?? undefined,
+                model: servedModel ?? requestedModel(overrides.model),
+                provider: servedProvider,
                 usage: turnUsage,
               });
             }
             // Counted now; the turn's `finally` must not count them again.
             generationId = null;
+            servedModel = undefined;
+            servedProvider = undefined;
             turnUsage = undefined;
             const retryError = errorEnvelope(info.error);
             emit({
@@ -1330,6 +1349,8 @@ export async function runLoop(
           runId,
           parentRunId,
           generationId: generationId ?? undefined,
+          model: servedModel ?? requestedModel(overrides.model),
+          provider: servedProvider,
           usage: turnUsage,
         });
       }

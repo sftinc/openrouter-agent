@@ -353,6 +353,7 @@ describe("usageLog — decide entries", () => {
     const create = vi.spyOn(client.decisions, "create").mockResolvedValue({
       id: "gen-dec-1",
       model: "typesafe/jev-1.14-20261014",
+      provider: "Typesafe",
       answers: { ok: { type: "noul", noul: 0.9 } },
       usage: {
         input_tokens: 40,
@@ -391,6 +392,8 @@ describe("usageLog — decide entries", () => {
       generationId: "gen-dec-1",
       toolUseId: "tu_d",
       toolName: "judge",
+      model: "typesafe/jev-1.14-20261014",
+      provider: "Typesafe",
       decisionModel: "typesafe/jev-1.14-20261014",
       usage: {
         prompt_tokens: 40,
@@ -909,5 +912,160 @@ describe("usageLog — null cost fields", () => {
       upstream_inference_prompt_cost: 0,
       upstream_inference_completions_cost: 0.002,
     });
+  });
+});
+
+describe("usageLog — served model and provider", () => {
+  beforeEach(() => {
+    process.env.OPENROUTER_API_KEY = "sk-test";
+  });
+
+  afterEach(() => {
+    delete process.env.OPENROUTER_API_KEY;
+  });
+
+  const usage = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 };
+
+  test("turn and deps.chat entries log the model and provider from the response", async () => {
+    const client = new OpenRouterClient({ apiKey: "test" });
+    const requested: (string | undefined)[] = [];
+    let call = 0;
+    vi.spyOn(client.chat, "createStream").mockImplementation(async function* (req: any) {
+      call++;
+      requested.push(req.model);
+      if (call === 1) {
+        yield {
+          id: "gen_1",
+          model: "openai/gpt-5.2-20261201",
+          provider: "OpenAI",
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "tu_1",
+                    type: "function",
+                    function: { name: "ask", arguments: "{}" },
+                  },
+                ],
+              },
+              finish_reason: "tool_calls",
+            },
+          ],
+          usage,
+        } as any;
+        return;
+      }
+      if (call === 2) {
+        yield {
+          id: "gen_2",
+          model: "anthropic/claude-haiku-4.5",
+          provider: "Anthropic",
+          choices: [{ delta: { content: "side" }, finish_reason: "stop" }],
+          usage,
+        } as any;
+        return;
+      }
+      yield {
+        id: "gen_3",
+        model: "openai/gpt-5.2-20261201",
+        provider: "OpenAI",
+        choices: [{ delta: { content: "done" }, finish_reason: "stop" }],
+        usage,
+      } as any;
+    });
+
+    const ask = new Tool({
+      name: "ask",
+      description: "ask",
+      inputSchema: z.object({}),
+      execute: async (_args, deps) => {
+        const sub = await deps.chat([{ role: "user", content: "x" }], {
+          client: { model: "~anthropic/claude-haiku-latest" },
+        });
+        return sub.content ?? "";
+      },
+    });
+
+    const agent = new Agent({
+      name: "test",
+      description: "t",
+      systemPrompt: "s",
+      client: { model: "~openai/gpt-latest" },
+      tools: [ask],
+      openrouter: client,
+    });
+
+    const result = await agent.run("hi");
+    expect(requested[1]).toBe("~anthropic/claude-haiku-latest");
+    expect(result.usageLog.map((e) => [e.source, e.model, e.provider])).toEqual([
+      ["turn", "openai/gpt-5.2-20261201", "OpenAI"],
+      ["tool", "anthropic/claude-haiku-4.5", "Anthropic"],
+      ["turn", "openai/gpt-5.2-20261201", "OpenAI"],
+    ]);
+  });
+
+  test("a response without a model falls back to the requested one", async () => {
+    const client = new OpenRouterClient({ apiKey: "test" });
+    let call = 0;
+    vi.spyOn(client.chat, "createStream").mockImplementation(async function* () {
+      call++;
+      if (call === 1) {
+        yield {
+          id: "gen_1",
+          choices: [
+            {
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: "tu_1",
+                    type: "function",
+                    function: { name: "ask", arguments: "{}" },
+                  },
+                ],
+              },
+              finish_reason: "tool_calls",
+            },
+          ],
+          usage,
+        } as any;
+        return;
+      }
+      yield {
+        id: `gen_${call}`,
+        choices: [{ delta: { content: "ok" }, finish_reason: "stop" }],
+        usage,
+      } as any;
+    });
+
+    const ask = new Tool({
+      name: "ask",
+      description: "ask",
+      inputSchema: z.object({}),
+      execute: async (_args, deps) => {
+        const sub = await deps.chat([{ role: "user", content: "x" }], {
+          client: { model: "tool/model" },
+        });
+        return sub.content ?? "";
+      },
+    });
+
+    const agent = new Agent({
+      name: "test",
+      description: "t",
+      systemPrompt: "s",
+      client: { model: "agent/model" },
+      tools: [ask],
+      openrouter: client,
+    });
+
+    const result = await agent.run("hi");
+    expect(result.usageLog.map((e) => [e.source, e.model, e.provider])).toEqual([
+      ["turn", "agent/model", undefined],
+      ["tool", "tool/model", undefined],
+      ["turn", "agent/model", undefined],
+    ]);
   });
 });

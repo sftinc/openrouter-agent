@@ -645,8 +645,26 @@ export interface UsageLogEntry {
   embeddingModel?: string;
   /** Transcription model id. Present only on `"transcribe"` entries. */
   transcriptionModel?: string;
-  /** Model id that served the Decisions call. Present only on `"decide"` entries. */
+  /** Model id that served the Decisions call. Present only on `"decide"` entries. Same value as {@link UsageLogEntry.model}; kept for backward compatibility. */
   decisionModel?: string;
+  /**
+   * Model that served the call, as OpenRouter reports it in the response's
+   * `model` field: the concrete model, not a requested alias such as
+   * `"~openai/gpt-latest"`, and after any fallback in `models`. When the
+   * response names none, the requested model (the request's `model`, else
+   * the client's chat default) if known. Set on `"turn"`, `"tool"` and
+   * `"decide"` entries; unset on `"agent"` (use {@link flattenUsageLog} for the
+   * subagent's own entries), `"embed"` and `"transcribe"` (see
+   * {@link UsageLogEntry.embeddingModel} and
+   * {@link UsageLogEntry.transcriptionModel}).
+   */
+  model?: string;
+  /**
+   * Upstream provider that served the call (e.g. `"OpenAI"`), from the
+   * response's `provider` field. Set on `"turn"`, `"tool"` and `"decide"`
+   * entries when OpenRouter returns one.
+   */
+  provider?: string;
   /** Per-call usage. For `"agent"` entries this is the subagent's aggregated `Result.usage`. */
   usage: Usage;
 }
