@@ -265,7 +265,7 @@ Defined at `src/session/SessionBusyError.ts`. Thrown by `Agent` when a second ru
 | Property    | Type                 | Description                                                                                                                                                                          |
 | ----------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `code`      | `"SESSION_BUSY"`     | Stable, machine-readable code. Always the literal string `"SESSION_BUSY"`. Use this for cross-realm checks where `instanceof` is unreliable (e.g. duplicated CJS/ESM module copies). |
-| `sessionId` | `string`             | The id of the session that was already running. Constructor parameter, exposed as a `public readonly` field.                                                                         |
+| `sessionId` | `string`             | The id of the session that was already running. Set by the constructor, exposed as a `readonly` field.                                                                               |
 | `name`      | `"SessionBusyError"` | Set to `"SessionBusyError"` so structured loggers and stack traces identify the subclass correctly.                                                                                  |
 | `message`   | `string`             | Set to `` `session "${sessionId}" already has an active run` ``.                                                                                                                     |
 
@@ -319,11 +319,19 @@ interface StoredEnvelope {
 }
 
 export class RedisSessionStore implements SessionStore {
+  private readonly redis: RedisClientType;
+  private readonly prefix: string;
+  private readonly ttlSeconds: number;
+
   constructor(
-    private readonly redis: RedisClientType,
-    private readonly prefix = "agent:session:",
-    private readonly ttlSeconds = 60 * 60 * 24 * 7, // 7 days
-  ) {}
+    redis: RedisClientType,
+    prefix = "agent:session:",
+    ttlSeconds = 60 * 60 * 24 * 7, // 7 days
+  ) {
+    this.redis = redis;
+    this.prefix = prefix;
+    this.ttlSeconds = ttlSeconds;
+  }
 
   private key(sessionId: string): string {
     return `${this.prefix}${sessionId}`;
@@ -378,7 +386,11 @@ import type { Pool } from "pg";
 //   );
 
 export class PgSessionStore implements SessionStore {
-  constructor(private readonly pool: Pool) {}
+  private readonly pool: Pool;
+
+  constructor(pool: Pool) {
+    this.pool = pool;
+  }
 
   async get(sessionId: string): Promise<SessionRecord | null> {
     const { rows } = await this.pool.query<{
@@ -453,10 +465,13 @@ import type { Pool } from "pg";
 //   create index on agent_sessions (client_id);
 
 export class ClientScopedPgSessionStore implements SessionStore {
-  constructor(
-    private readonly pool: Pool,
-    private readonly clientId: string,
-  ) {}
+  private readonly pool: Pool;
+  private readonly clientId: string;
+
+  constructor(pool: Pool, clientId: string) {
+    this.pool = pool;
+    this.clientId = clientId;
+  }
 
   async get(sessionId: string): Promise<SessionRecord | null> {
     const { rows } = await this.pool.query<{
@@ -564,15 +579,19 @@ If you must use a `SessionStore` you didn't write — and can't add a `client_id
 
 ```ts
 class ClientScopedSessionStore implements SessionStore {
-  constructor(
-    private readonly inner: SessionStore,
-    private readonly clientId: string,
-    private readonly owners: {
-      get(sessionId: string): Promise<string | null>;
-      set(sessionId: string, clientId: string): Promise<void>;
-      delete(sessionId: string): Promise<void>;
-    },
-  ) {}
+  private readonly inner: SessionStore;
+  private readonly clientId: string;
+  private readonly owners: {
+    get(sessionId: string): Promise<string | null>;
+    set(sessionId: string, clientId: string): Promise<void>;
+    delete(sessionId: string): Promise<void>;
+  };
+
+  constructor(inner: SessionStore, clientId: string, owners: ClientScopedSessionStore["owners"]) {
+    this.inner = inner;
+    this.clientId = clientId;
+    this.owners = owners;
+  }
 
   async get(sessionId: string): Promise<SessionRecord | null> {
     const owner = await this.owners.get(sessionId);
