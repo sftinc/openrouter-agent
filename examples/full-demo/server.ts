@@ -11,8 +11,8 @@
  *
  * From a project that has installed `@sftinc/openrouter-agent`:
  *   1. Copy the entire `examples/full-demo/` folder into your project.
- *   2. Install runners: `npm i -D tsx zod`
- *   3. Run: `OPENROUTER_API_KEY=sk-... npx tsx server.ts`
+ *   2. Run: `OPENROUTER_API_KEY=sk-... node server.ts`
+ *      (Node 22.18 or later runs TypeScript directly.)
  *
  * Routes:
  *   POST   /api/chat        stream a run as NDJSON; the session id comes back in `X-Session-Id`
@@ -40,7 +40,7 @@ import {
   handleModels,
   handleTranscribe,
   serveStatic,
-} from "./backend.js";
+} from "./backend.ts";
 
 const PORT = Number(process.env.PORT ?? 3000);
 const CHAT_ROUTE = /^\/api\/chats\/([^/]+)$/;

@@ -17,8 +17,8 @@
  *
  * From a project that has installed `@sftinc/openrouter-agent`:
  *   1. Copy this file into your project.
- *   2. Install the runner: `npm i -D tsx`
- *   3. Run: `OPENROUTER_API_KEY=sk-... npx tsx server.ts`
+ *   2. Run: `OPENROUTER_API_KEY=sk-... node server.ts`
+ *      (Node 22.18 or later runs TypeScript directly.)
  *
  * Env vars:
  *   OPENROUTER_API_KEY (required) — OpenRouter API key.

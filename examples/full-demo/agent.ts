@@ -19,8 +19,8 @@
 
 import { z } from "zod";
 import { setOpenRouterClient, Tool, Agent, InMemorySessionStore } from "@sftinc/openrouter-agent";
-import { triageTicket } from "./triage.js";
-import { remember, recall } from "./notes.js";
+import { triageTicket } from "./triage.ts";
+import { remember, recall } from "./notes.ts";
 
 /**
  * Registers a process-wide OpenRouter client. Every {@link Agent} run picks

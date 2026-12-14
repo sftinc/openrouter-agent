@@ -1,14 +1,15 @@
 Runnable examples, one folder each, run with `npm run demo:<folder-name>`. This folder is published to npm (`files` in `package.json`), and each file's header tells users to copy it into their own project.
 
 - **Import only from `@sftinc/openrouter-agent`**, never from `../src`. A copied file must work as is.
-- **Each `demo:*` script builds first** (`npm run build && tsx …`), because under `tsx` the package name resolves through `exports` to `dist/index.js`. `demo:full-demo` builds once at start; restart it after a `src/` change.
+- **Node runs the `.ts` files directly** (type stripping; Node 22.18 or later), with no `tsx`. Relative imports here end in `.ts`, not `.js` as in `src/`, and `examples/tsconfig.json` sets `allowImportingTsExtensions` for that.
+- **Each `demo:*` script builds first** (`npm run build && node …`), because the package name resolves through `exports` to `dist/index.js`. `demo:full-demo` builds once at start; restart it after a `src/` change.
 - **`npm run typecheck` covers this folder** through `examples/tsconfig.json`, which maps the package name to `../src/index.ts`.
 - All demos need `OPENROUTER_API_KEY` in a `.env` at the repo root and call the paid API. `demo:direct-client` and `demo:stream-client` take an optional prompt argument.
 - A new example needs its folder, a `demo:*` script and an entry in the README's Examples list.
 
 ## full-demo
 
-A `node:http` server (port 3000, or `PORT`) with a browser chat client. It is the reference integration for `handleAgentRun`. It is the only demo run with `tsx --watch`.
+A `node:http` server (port 3000, or `PORT`) with a browser chat client. It is the reference integration for `handleAgentRun`. It is the only demo run with `node --watch`.
 
 - `server.ts` routes `POST /api/chat`, `GET /api/models`, `GET` and `DELETE /api/chats/<id>`, `POST /api/transcribe`, `POST /api/chats/<id>/approvals/<toolUseId>`, and any other `GET` to static files from `public/`.
 - `backend.ts` holds the handlers and the model list (`MODELS`). `handleChat` validates `{ message, sessionId, model, effort, timezone, attachments }` and calls `handleAgentRun`; attachments are PNG, JPEG, WebP, GIF or PDF, 5 MB each and 10 MB total decoded. `handleTranscribe` takes `{ data, format }` (up to 10 MB decoded). Both cap the request body at 14 MiB, then answer `413`. Every error body is `{ "error": "<sentence>" }`, and no body is ever logged.

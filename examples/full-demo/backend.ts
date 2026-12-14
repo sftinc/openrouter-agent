@@ -4,8 +4,8 @@ import { extname, join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { handleAgentRun, DEFAULT_CHAT_MODEL } from "@sftinc/openrouter-agent";
 import type { ContentPart, Message } from "@sftinc/openrouter-agent";
-import { agent, client, sessionStore } from "./agent.js";
-import { notes } from "./notes.js";
+import { agent, client, sessionStore } from "./agent.ts";
+import { notes } from "./notes.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const PUBLIC_DIR = resolve(__dirname, "public");
