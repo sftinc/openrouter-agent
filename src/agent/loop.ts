@@ -8,6 +8,7 @@
  * This module is the lower-level engine behind {@link Agent.run}. Most
  * consumers should use `Agent` rather than calling `runLoop` directly.
  */
+import { debugOn } from "../lib/index.js";
 import { INNER_RESULT_KEY } from "../types/index.js";
 import type { Message, Result, Usage, UsageLogEntry } from "../types/index.js";
 import type {
@@ -695,7 +696,7 @@ async function executeToolCall(
     }
   }
 
-  if (process.env.OPENROUTER_DEBUG) {
+  if (debugOn()) {
     const payload =
       "error" in result
         ? { error: result.error, metadata: result.metadata }

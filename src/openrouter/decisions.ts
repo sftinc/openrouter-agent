@@ -13,6 +13,7 @@
  *   3. {@link DecisionsRequest.model} per call.
  */
 
+import { debugOn } from "../lib/index.js";
 import { toRequestOptions, type Transport, type RequestOptions } from "./transport.js";
 import { OpenRouterError } from "./errors.js";
 import { DEFAULT_DECISIONS_MODEL } from "./models.js";
@@ -572,7 +573,7 @@ export class DecisionsNamespace {
         body: json,
       });
     }
-    if (process.env.OPENROUTER_DEBUG) {
+    if (debugOn()) {
       // eslint-disable-next-line no-console
       console.log("[openrouter:decide] response:", JSON.stringify(json));
     }

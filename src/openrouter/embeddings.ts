@@ -10,6 +10,7 @@
  *   3. {@link EmbedRequest.model} per call.
  */
 
+import { debugOn } from "../lib/index.js";
 import { toRequestOptions, type Transport, type RequestOptions } from "./transport.js";
 import { OpenRouterError } from "./errors.js";
 import { DEFAULT_EMBEDDINGS_MODEL } from "./models.js";
@@ -232,7 +233,7 @@ export class EmbeddingsNamespace {
         body: json,
       });
     }
-    if (process.env.OPENROUTER_DEBUG) {
+    if (debugOn()) {
       const redacted = {
         ...json,
         data: json.data?.map((d) => {

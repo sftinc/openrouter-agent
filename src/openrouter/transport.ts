@@ -9,6 +9,7 @@
  * non-2xx responses into typed {@link OpenRouterError}s.
  */
 
+import { debugOn } from "../lib/index.js";
 import { OpenRouterError } from "./errors.js";
 import {
   parseRetryAfter,
@@ -191,7 +192,7 @@ export class Transport {
         });
         if (!res.ok) {
           const errBody = await this.safeParseJson(res);
-          if (process.env.OPENROUTER_DEBUG) {
+          if (debugOn()) {
             // eslint-disable-next-line no-console
             console.error(`${logPrefix} error response:`, res.status, JSON.stringify(errBody));
           }

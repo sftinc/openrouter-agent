@@ -17,6 +17,8 @@
  *   items with their inner subagent's leaf entries (see `./usageLog.ts`).
  * - {@link withoutUndefined} — drops keys set to `undefined` before an
  *   override is spread on top of defaults (see `./withoutUndefined.ts`).
+ * - {@link debugOn} — whether `OPENROUTER_DEBUG` is set, safe without a
+ *   global `process` (see `./debugOn.ts`).
  *
  * @module lib
  */
@@ -31,3 +33,5 @@ export { buildToolResultMessage, buildToolErrorMessage } from "./messages.js";
 export { flattenUsageLog } from "./usageLog.js";
 /** See {@link ./withoutUndefined!withoutUndefined}. */
 export { withoutUndefined } from "./withoutUndefined.js";
+/** See {@link ./debugOn!debugOn}. */
+export { debugOn } from "./debugOn.js";

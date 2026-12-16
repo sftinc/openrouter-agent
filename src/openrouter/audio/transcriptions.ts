@@ -8,6 +8,7 @@
  *   3. {@link TranscriptionRequest.model} per call.
  */
 
+import { debugOn } from "../../lib/index.js";
 import { toRequestOptions, type Transport, type RequestOptions } from "../transport.js";
 import { OpenRouterError } from "../errors.js";
 import { DEFAULT_TRANSCRIPTION_MODEL } from "../models.js";
@@ -106,7 +107,7 @@ export class TranscriptionsNamespace {
         body: json,
       });
     }
-    if (process.env.OPENROUTER_DEBUG) {
+    if (debugOn()) {
       // Request side: log only metadata, never the base64 audio data.
       const requestMeta = {
         model,

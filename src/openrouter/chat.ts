@@ -19,7 +19,7 @@
  */
 
 import { toRequestOptions, type Transport, type RequestOptions } from "./transport.js";
-import { withoutUndefined } from "../lib/index.js";
+import { debugOn, withoutUndefined } from "../lib/index.js";
 import { DEFAULT_CHAT_MODEL } from "./models.js";
 import { parseSseStream } from "./sse.js";
 import { StreamTruncatedError } from "./errors.js";
@@ -149,7 +149,7 @@ export class ChatNamespace {
       });
     }
 
-    const debug = !!process.env.OPENROUTER_DEBUG;
+    const debug = debugOn();
     const debugChunks: CompletionChunk[] = [];
     let sawTerminalFinishReason = false;
     let partialContentLength = 0;
