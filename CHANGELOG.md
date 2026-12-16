@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.4](https://github.com/sftinc/openrouter-agent/compare/v2.2.3...v2.2.4) (2026-12-16)
+
+### Fixed
+
+* work on Cloudflare Workers without nodejs_compat ([caae879](https://github.com/sftinc/openrouter-agent/commit/caae87900b5ac5ff235ce37e23b665fb28aa32cb))
+
 ## [2.2.3](https://github.com/sftinc/openrouter-agent/compare/v2.2.2...v2.2.3) (2026-12-14)
 
 ### Fixed
